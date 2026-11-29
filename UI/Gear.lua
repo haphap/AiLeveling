@@ -9,6 +9,12 @@ end
 
 local function comparison(upgrade,label)
     if not upgrade or upgrade.provisional then return end
+    if upgrade.tank then
+        local text=label..A.Gear.TankText(upgrade.tank,true)
+        if upgrade.mixed then text=text.." · 有取舍" end
+        if upgrade.lostShield then text=text.." · 卸盾，失去格挡" end
+        return text
+    end
     local delta=upgrade.delta
     local color=delta>0 and "78d973" or delta<0 and "eb6b61" or "a8adbd"
     local text
@@ -38,14 +44,16 @@ local function scoreRows(item,state,slot,compare)
                 local text=comparison(A.Gear.Loadout({[slot]=item},view),"#"..index.." ")
                 if text then parts[#parts+1]=text end
             end
-            if #parts>0 then row=spec.label.."  "..table.concat(parts," · ") end
+            if #parts>0 then row=spec.label.."  "..table.concat(parts,spec.role=="tank" and "\n    " or " · ") end
         elseif compare then
             local upgrade=A.Gear.Upgrade(item,view)
             row=comparison(upgrade,spec.label.." ")
             if upgrade then scoreSlot=upgrade.replacements[17]==item and 17 or slot end
         end
-        local score,pending=A.Gear.Score(item,view,scoreSlot)
+        local score,pending,tank=A.Gear.Score(item,view,scoreSlot)
         if pending then rows[#rows+1]=spec.label.."  武器伤害读取中"
+        elseif score and tank then
+            rows[#rows+1]=row or (spec.label.."  "..A.Gear.TankText(tank,false))
         elseif score then
             local points=string.format("%.2f 分",score)
             if bothHands and not scoreSlot and not row then

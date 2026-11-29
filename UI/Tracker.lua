@@ -469,7 +469,7 @@ function UI.TrackerModel(state,plan,action,paused,along)
         local pick=choice.rewardPick
         if (A.settings or {}).rewardAdvice~=false and not paused and not (state.skipped or {})[action.questId] and
             not (state.chainDeferred or {})[action.questId] and pick and
-            (model.kind=="turnin" or model.kind=="accept" and pick.upgrade.delta>0) then model.reward=pick end
+            (model.kind=="turnin" or model.kind=="accept" and A.Gear.IsImprovement(pick.upgrade)) then model.reward=pick end
     end
     if A.TaskGuide then groups,byQuest=A.TaskGuide.DeliveryGroups(plan.taskPool or plan.taskChoices,state,plan.taskOrder) end
     local currentGroup=action and byQuest[action.questId]
@@ -1562,7 +1562,7 @@ function UI:RenderTracker(along)
     local dialogQuest=A.QuestAssist and (state.quests or {})[A.QuestAssist.rewardQuest]
     if T.reward.details and dialogQuest and dialogQuest.title then T.reward.details=dialogQuest.title.."\n"..T.reward.details end
     local reward=model.reward and model.reward.item
-    local upgrade=reward and model.reward.upgrade.delta>0
+    local upgrade=reward and A.Gear.IsImprovement(model.reward.upgrade)
     T.reward.icon:SetShown(not rewardLines[1] and upgrade and model.kind=="turnin" or false)
     local prefix=model.kind=="accept" and "奖励：" or upgrade and "" or "选择 "
     T.reward.text:SetText(rewardLines[1] or reward and (prefix..(reward.link or reward.name)..

@@ -650,6 +650,7 @@ function Q.CompareRewards(items,state)
             end
         end
     end
+    manual=manual or A.Gear.RewardTradeoff(best,comparisons)
     return not manual and best or nil,unknown,manual and comparisons or nil
 end
 
@@ -675,15 +676,16 @@ function Q:RewardLines()
     if comparisons then
         local lines={"交付奖励：悬停比较"}
         for _,entry in ipairs(comparisons) do
-            lines[#lines+1]=string.format("第 %d 项 %s · 属性评分变化 %+.1f",entry.index,
-                entry.item.link or entry.item.name or ("#"..entry.item.id),entry.upgrade.delta)
+            local change=entry.upgrade.tank and A.Gear.TankText(entry.upgrade.tank,true) or string.format("属性评分变化 %+.1f",entry.upgrade.delta)
+            lines[#lines+1]=string.format("第 %d 项 %s · %s",entry.index,
+                entry.item.link or entry.item.name or ("#"..entry.item.id),change)
             for _,note in ipairs(entry.upgrade.notes or {}) do lines[#lines+1]=note end
         end
         return lines
     end
     if not best then return {} end
     return {string.format("交付奖励：第 %d 项 %s%s",best.index,best.item.link or best.item.name or ("#"..best.item.id),
-        best.upgrade.delta>0 and (" · "..A.Gear.UpgradeText(best)) or "")}
+        A.Gear.IsImprovement(best.upgrade) and (" · "..A.Gear.UpgradeText(best)) or "")}
 end
 
 function Q:Notice(action,rows,quiet)
