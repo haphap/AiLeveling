@@ -516,7 +516,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
         C_Timer.After(0,A.Navigation.TaxiMapDrawn)
     elseif event=="TRAIT_CONFIG_UPDATED" or event=="ACTIVE_COMBAT_CONFIG_CHANGED" then
         A.Talents.treeDirty=true
-        if A.Talents:MainTree()~=A.state.talentTree then A:RequestRefresh() end
+        A.Gear.snapshot=nil
+        A:RequestRefresh()
     elseif event=="TAXIMAP_CLOSED" then
         A.Transport:CloseTaxiMap()
     elseif event=="HEARTHSTONE_BOUND" then
@@ -537,6 +538,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             A:RequestRefresh(true)
         end
     else
+        if event=="SPELLS_CHANGED" or event=="PLAYER_ENTERING_WORLD" then A.Gear.snapshot=nil end
         if A.Merchant then A.Merchant:Event(event) end
         if event=="TAXI_NODE_STATUS_CHANGED" or event=="PLAYER_ENTERING_WORLD" or event=="UPDATE_FACTION" then
             A.Transport.dirty=true

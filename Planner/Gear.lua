@@ -53,7 +53,11 @@ end
 
 function G.Model(state)
     local spec=selectedSpec(state)
-    if spec then return levelWeights(spec,state.level),spec.label,spec.key end
+    if spec then
+        local snapshot=state.gearSnapshot
+        local model=snapshot and snapshot.spec==spec and snapshot.level==state.level and snapshot.weights
+        return model or levelWeights(spec,state.level),spec.label,spec.key
+    end
     local style=state.damageStyle or "auto"
     local key=state.role=="HEALER" and "healer" or state.role=="TANK" and "tank" or
         (style~="auto" and style or default[state.class])
@@ -111,12 +115,22 @@ end
 -- Forever 1.60.1: Holy Strike applies its weapon percentage to the spell-power term.
 local holyStrikeRanks={679,678,1866,680,2495,5569,10332,10333}
 local holyStrikePercent={25,29,32,36,39,43,46,50}
+local righteousRanks={20154,21084,20287,20288,20289,20290,20291,20292,20293}
+local furyRanks={1311649,1311656,20163,20419,20421,20422,20423}
+local function learnedRank(ranks,known)
+    for rank=#ranks,1,-1 do
+        if known(ranks[rank]) then return rank end
+    end
+end
+
 function G.PaladinSpells(version)
     local known=C_SpellBook and C_SpellBook.IsSpellKnown
     if version~="1.60.1" or not known then return end
-    local spells={judgement=known(20271),righteousFury=known(25780),righteous=known(20154) or known(21084),fury=known(1311649),
+    local spells={judgement=known(20271),righteousFury=known(25780),righteous=learnedRank(righteousRanks,known),fury=learnedRank(furyRanks,known),
         consecration=known(26573) or known(20116) or known(20922) or known(20923) or known(20924),
         shield=known(20925) or known(20927) or known(20928) or known(1239570)}
+    spells.command=known(20375) or known(20915) or known(20918) or known(20919) or known(20920)
+    spells.exorcism=known(879) or known(5614) or known(5615) or known(10312) or known(10313) or known(10314)
     for rank=#holyStrikeRanks,1,-1 do
         if known(holyStrikeRanks[rank]) then spells.strike=holyStrikePercent[rank]/100;break end
     end
@@ -130,22 +144,135 @@ function G.PaladinSpells(version)
 end
 
 -- Convert the marginal Holy damage from one spell-power point to the same scale as weapon DPS.
--- Fixed Protection reference: one hand and shield, one active seal, two effective Consecration targets.
-local function holyWeight(key,model,state)
-    local spells=state.paladinSpells
-    if key~="prot_paladin" or not spells then return end
+-- Protection uses a shield, Retribution a two-hander; both use one seal and two effective Consecration targets.
+local function holyWeight(key,model,spells,threatMultiplier)
+    local ret=key=="retribution"
     local holyPerSecond=0
-    if spells.righteous or spells.fury then
-        local seal=0.10/2.5
+    if spells.righteous or spells.fury or ret and spells.command then
+        local seal=ret and 0.12/3.3 or 0.10/2.5
+        if ret and spells.command then seal=0.29*0.70*7/60 end
         if spells.judgement then seal=seal+0.429/10 end
         holyPerSecond=seal*(1+(spells.sealBonus or 0)/100)
     end
     if spells.strike then holyPerSecond=holyPerSecond+0.429*spells.strike/8 end
-    if spells.shield then holyPerSecond=holyPerSecond+0.08/4 end
+    if ret and spells.exorcism then holyPerSecond=holyPerSecond+0.429/30 end
+    if not ret and spells.shield then holyPerSecond=holyPerSecond+0.08/4 end
     if spells.consecration then holyPerSecond=holyPerSecond+0.042*2 end
     -- The 33% all-threat modifier also applies to white hits and cancels in this comparison.
-    local relativeThreat=spells.righteousFury and state.holyThreatMultiplier and state.holyThreatMultiplier/1.33 or 1
+    local relativeThreat=not ret and spells.righteousFury and threatMultiplier and threatMultiplier/1.33 or 1
     return model.MAIN_DPS*holyPerSecond*relativeThreat
+end
+
+local function castWeights(model,casts,role,known)
+    local rates,availableTime,totalTime,referenceRate={},0,0,0
+    local mana,healing,referenceMana,referenceHealing=0,0,0,0
+    for _,cast in ipairs(casts) do
+        local spell=cast.spell
+        local maximum=spell.coefficient or spell.coefficients[#spell.ranks]
+        local rank=learnedRank(spell.ranks,known)
+        local yield=cast.time*cast.targets
+        referenceRate=referenceRate+yield*maximum
+        totalTime=totalTime+cast.time
+        if spell.manaRate then
+            local last=#spell.ranks
+            referenceMana=referenceMana+cast.time*spell.manaRate[last]
+            referenceHealing=referenceHealing+yield*spell.healingRate[last]
+            if rank then
+                mana=mana+cast.time*spell.manaRate[rank]
+                healing=healing+yield*spell.healingRate[rank]
+            end
+        end
+        rates[cast.stat]=rates[cast.stat] or 0
+        if rank then
+            rates[cast.stat]=rates[cast.stat]+yield*(spell.coefficient or spell.coefficients[rank])
+            availableTime=availableTime+cast.time
+        end
+    end
+    if mana>0 then
+        model.MANA_REGENERATION=model.MANA_REGENERATION*(healing/mana)/(referenceHealing/referenceMana)
+    end
+    local stat=role=="healer" and "HEALING" or "SPELL_POWER"
+    local scale=model[stat]/referenceRate
+    -- Dedicated casters fill freed casting time with their remaining spells.
+    if availableTime>0 and role~="melee" then scale=scale*totalTime/availableTime end
+    model[stat]=0
+    for school,rate in pairs(rates) do
+        model[stat]=model[stat]+rate*scale
+        if school~=stat then model[school]=rate*scale end
+    end
+end
+
+local function physicalWeights(model,profile,known,class,spec)
+    local meleeDelta,rangedDelta=0,0
+    for _,channel in ipairs(profile.channels or {}) do
+        local available,total=channel.base,channel.base
+        for _,action in ipairs(channel) do
+            total=total+action.yield
+            if learnedRank(action.spell.ranks,known) then available=available+action.yield end
+        end
+        local stat=channel.stat
+        local before=model[stat]
+        model[stat]=before*available/total
+        local delta=model[stat]-before
+        -- 14 AP contributes one weapon DPS before each attack's multiplier.
+        if stat=="MAIN_DPS" or stat=="OFF_DPS" then
+            meleeDelta=meleeDelta+delta/14
+        elseif stat=="RANGED_DPS" then
+            rangedDelta=rangedDelta+delta/14
+        elseif stat=="RANGED_ATTACK_POWER" then
+            rangedDelta=rangedDelta+delta
+            model[stat]=before
+        elseif stat=="ATTACK_POWER" then
+            meleeDelta=meleeDelta+delta
+            model[stat]=before
+        elseif stat=="SPELL_POWER" and before>0 then
+            for _,school in ipairs({"SHADOW_DAMAGE_DONE","FIRE_DAMAGE_DONE"}) do
+                if model[school] then model[school]=model[school]*available/total end
+            end
+        end
+    end
+    if meleeDelta~=0 then
+        model.ATTACK_POWER=model.ATTACK_POWER+meleeDelta
+        model.STRENGTH=model.STRENGTH+(class=="ROGUE" and 1 or 2)*meleeDelta
+        if class=="ROGUE" or spec=="feral_cat" then model.AGILITY=model.AGILITY+meleeDelta end
+        if model.FERAL_ATTACK_POWER then model.FERAL_ATTACK_POWER=model.ATTACK_POWER end
+    end
+    if rangedDelta~=0 then
+        model.ATTACK_POWER=model.ATTACK_POWER+rangedDelta
+        model.RANGED_ATTACK_POWER=model.RANGED_ATTACK_POWER+rangedDelta
+        model.AGILITY=model.AGILITY+2*rangedDelta
+    end
+end
+
+-- Collected once per character/spec/level or spellbook change, never in an item tooltip.
+function G.Snapshot(state)
+    local spec=selectedSpec(state)
+    local known=C_SpellBook and C_SpellBook.IsSpellKnown
+    if not spec or state.clientVersion~="1.60.1" or not known then return end
+    if G.snapshot and G.snapshot.spec==spec and G.snapshot.level==state.level and G.snapshot.build==state.clientBuild then
+        return G.snapshot
+    end
+    if C_SpellBook.GetNumSpellBookSkillLines then
+        if (C_SpellBook.GetNumSpellBookSkillLines() or 0)==0 then return end
+    elseif not known(6603) then return end
+    local snapshot={spec=spec,level=state.level,build=state.clientBuild}
+    local model={}
+    for stat,weight in pairs(levelWeights(spec,state.level)) do model[stat]=weight end
+    local profile=A.GearSkillProfiles and A.GearSkillProfiles[spec.key]
+    if profile then
+        if profile.casts then castWeights(model,profile.casts,spec.role,known) end
+        physicalWeights(model,profile,known,state.class,spec.key)
+    elseif spec.key=="prot_paladin" or spec.key=="retribution" then
+        local spells=G.PaladinSpells(state.clientVersion)
+        local holy=holyWeight(spec.key,model,spells,spec.role=="tank" and G.HolyThreatMultiplier(state.clientBuild))
+        model.SPELL_POWER,model.HOLY_DAMAGE_DONE=holy,holy
+    end
+    local signature={}
+    for stat,weight in pairs(model) do signature[#signature+1]=stat.."="..string.format("%.6f",weight) end
+    table.sort(signature)
+    snapshot.weights,snapshot.key=model,spec.key..":"..table.concat(signature,",")
+    G.snapshot=snapshot
+    return snapshot
 end
 
 function G.IsImprovement(upgrade)
@@ -160,13 +287,12 @@ local function statValue(stats,stat)
     return value
 end
 
-local function scoreItem(item,model,slot,holy)
+local function scoreItem(item,model,slot)
     if not item or not item.stats or not model then return end
     local stats=item.stats
     local dps=stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT or item.weaponDPS or 0
     local score=dps*(weaponWeight(item,model,slot) or 0)
     for stat,weight in pairs(model) do
-        if holy and (stat=="SPELL_POWER" or stat=="HOLY_DAMAGE_DONE") then weight=holy end
         score=score+statValue(stats,stat)*weight
     end
     return math.floor(score*100+0.5)/100
@@ -177,8 +303,8 @@ local function missingWeapon(item,model,slot)
 end
 
 function G.Score(item,state,slot)
-    local model,_,key=G.Model(state)
-    return scoreItem(item,model,slot,holyWeight(key,model,state)),missingWeapon(item,model,slot)
+    local model=G.Model(state)
+    return scoreItem(item,model,slot),missingWeapon(item,model,slot)
 end
 
 function G.Usable(item,state)
@@ -217,7 +343,6 @@ end
 
 function G.Loadout(replacements,state,candidateSlot)
     local model,_,key=G.Model(state)
-    local holy=holyWeight(key,model,state)
     local itemScore
     local after,removed,added,setUnknown={},0,0
     for slot,item in pairs(state.equipment) do
@@ -227,14 +352,14 @@ function G.Loadout(replacements,state,candidateSlot)
     end
     for slot,item in pairs(replacements) do
         if after[slot] then
-            local score=scoreItem(after[slot],model,slot,holy)
+            local score=scoreItem(after[slot],model,slot)
             if not score then return nil,"当前装备属性加载中" end
             removed=removed+score
         end
         if item~=false then
             local ok,reason=G.Usable(item,state)
             if not ok then return nil,reason end
-            local score=scoreItem(item,model,slot,holy)
+            local score=scoreItem(item,model,slot)
             if not score then return nil,"候选装备属性加载中" end
             added=added+score
             if slot==candidateSlot then itemScore=score end

@@ -295,10 +295,8 @@ function State:Refresh(force, manual)
     s.role, s.groupSize = A.settings.role, GetNumGroupMembers()
     s.damageStyle=A.settings.damageStyle or "auto"
     s.talentTree=A.Talents and A.Talents:MainTree()
-    if class=="PALADIN" and A.Gear and A.Gear.HolyThreatMultiplier then
-        s.holyThreatMultiplier=A.Gear.HolyThreatMultiplier(s.clientBuild)
-        s.paladinSpells=A.Gear.PaladinSpells(s.clientVersion)
-    end
+    s.gearSnapshot=A.Gear and A.Gear.Snapshot and A.Gear.Snapshot(s)
+    if s.gearSnapshot then fingerprint[#fingerprint+1]=s.gearSnapshot.key end
     self.Movement(s)
     s.now, s.freeSlots = GetTime(), 0
     s.groupSize = math.max(1, s.groupSize)

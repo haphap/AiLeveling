@@ -240,6 +240,16 @@
       "methodology": "https://github.com/cachila/gearguide/blob/34697c4f78b0af71dbbaec13afd931fd097670ac/docs/stat-weights.md",
       "license": "MIT; notice included in Data/GearSpecs.lua",
       "scope": "28 talent and role profiles. Rating units and leveling adjustments from GearGuide. AILeveling retains its Protection Paladin survival weights and omits parry and shield stats for Feral bear. Talent group skill IDs from Forever SkillLine 1.60.1.70862."
+    },
+    {
+      "name": "Forever role and spellbook gear scoring",
+      "file": "Data/GearSkills.lua and Planner/Gear.lua",
+      "clientEffects": "https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139&locale=zhCN",
+      "clientSpellbook": "https://wago.tools/db2/SkillLineAbility/csv?build=1.60.1.70862&locale=zhCN",
+      "reference": "https://github.com/wowsims/forever/tree/0b9749a0819915d51d08582be57fd43499e2a895/sim",
+      "license": "WoWSims Forever, MIT (2022 wowsims team). Spell IDs, effect parameters, timings and class mechanics used as reference data.",
+      "method": "Highest known rank per representative spell. Magic rates include relevant periodic ticks, triggers, cast/channel time or the instant global cooldown. Healing and mana rates use base healing or absorption, spell cost and effective targets. Physical abilities adjust the corresponding weapon, AP and block contributions. Armor, stamina and remaining utility use specialization reference weights.",
+      "assumptions": "Fixed leveling cast-time shares, weapon speeds, attack intervals and effective targets are modeling assumptions. Group casts generally count two effective targets with reduced bounce on chained spells. No per-encounter logs or individual player rotations are inputs."
     }
   ],
   "api_references": [

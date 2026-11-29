@@ -85,10 +85,10 @@ end) end)
 test("当前专精只显示一个综合分，背包、已装备和奖励共用同一口径",function() native(function()
     local B,s=fixture()
     s.class,s.role,s.level="PALADIN","TANK",39
-    s.holyThreatMultiplier=B.Gear.HolyThreatMultiplier("71139")
-    local learned={[20271]=true,[25780]=true,[20154]=true,[1311649]=true,[26573]=true,[2495]=true,[679]=true,[20925]=true}
+    s.clientVersion,s.clientBuild=B.clientVersion,"71139"
+    local learned={[6603]=true,[20271]=true,[25780]=true,[20154]=true,[1311649]=true,[26573]=true,[2495]=true,[679]=true,[20925]=true}
     C_SpellBook={IsSpellKnown=function(id) return learned[id]==true end}
-    s.paladinSpells=B.Gear.PaladinSpells(B.clientVersion)
+    B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
     local helm={id=252456,link="item:252456",instanceKey="0:2",usable=true,equipLoc="INVTYPE_HEAD",
         stats={ITEM_MOD_STAMINA_SHORT=13,RESISTANCE0_NAME=84,ITEM_MOD_SPELL_POWER_SHORT=12}}
     local hoodStats={ITEM_MOD_STAMINA_SHORT=8,RESISTANCE0_NAME=152,ITEM_MOD_HIT_RATING_SHORT=5}
@@ -131,7 +131,7 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     B.state=setmetatable({},{__index=s});lines={};post(GameTooltip,data)
     assert(lines[3]:find("综合评分 15.00 · 建议换装（戒指栏 2）",1,true))
     -- The Daylight bag and comparison tooltips for Hand of Righteousness and Sword of Serenity.
-    s.level=38
+    s.level=38;s.gearSnapshot=B.Gear.Snapshot(s)
     local mace={id=7721,link="item:7721",instanceKey="0:2",equipLoc="INVTYPE_WEAPONMAINHAND",classID=2,
         usable=false,requiredLevel=39,weaponDPS=19.8,stats={ITEM_MOD_STAMINA_SHORT=7,ITEM_MOD_SPIRIT_SHORT=8,
         ITEM_MOD_SPELL_HEALING_DONE_SHORT=94,ITEM_MOD_SPELL_DAMAGE_DONE_SHORT=31}}
@@ -146,7 +146,7 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     lines={};post(GameTooltip,data);eq(#lines,3)
     info={getterName="GetHyperlink"};link=nil;lines={};post(ShoppingTooltip2,{hyperlink=sword.link,lines=data.lines})
     assert(lines[3]:find("综合评分 169.50",1,true))
-    s.level=40;mace.usable=true;B.state=setmetatable({},{__index=s})
+    s.level=40;s.gearSnapshot=B.Gear.Snapshot(s);mace.usable=true;B.state=setmetatable({},{__index=s})
     info={getterName="GetBagItem",getterArgs={0,2}};link=mace.link;lines={};post(GameTooltip,data)
     assert(lines[3]:find("综合评分 178.42 · 建议换装",1,true));eq(#lines,3)
     local swap=B.Gear.Upgrade(mace,s);eq(swap.delta,8.92);eq(#swap.notes,0)
@@ -156,9 +156,9 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     eq(chosen.index,2);eq(chosen.upgrade.itemScore,swap.itemScore);eq(choices,nil)
     C_ClassTalents={GetActiveConfigID=function() return 1 end}
     C_Traits={GetNodeInfo=function(config,id) eq(config,1);eq(id,105334);return {activeRank=5,currentRank=1,maxRanks=5,activeEntry={entryID=130028}} end}
-    s.paladinSpells=B.Gear.PaladinSpells(B.clientVersion)
+    B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
     eq(B.Gear.Score(mace,s),182.33)
-    learned[26573]=false;s.paladinSpells=B.Gear.PaladinSpells(B.clientVersion)
+    learned[26573]=false;B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
     eq(B.Gear.Score(mace,s),155.86)
     eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"综合评分 155.86 · 保留当前装备")
     s.equipment={[1]={id=51,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_STAMINA_SHORT=10}}}
@@ -237,6 +237,83 @@ test("专精决定单系法伤、治疗与武器栏位的收益",function() nati
     B.indexReady=true;B.Gear:ScanBagOffers(s)
     s.bagEquipment[2]=improved;s.bags[5]=2;B.Gear:ScanBagOffers(s)
     eq(B.Gear.BagUpgrade(s).item.link,improved.link)
+end) end)
+
+test("28 个专精按已学技能更新同一装备评分",function() native(function()
+    local B,s=fixture()
+    local learned,all,reads={},false,0
+    C_SpellBook={IsSpellKnown=function(id)
+        reads=reads+1
+        return all or id==6603 or learned[id]==true
+    end}
+    s.clientVersion,s.clientBuild,s.level=B.clientVersion,B.build,40
+    local function refresh()
+        B.Gear.snapshot=nil
+        s.gearSnapshot=assert(B.Gear.Snapshot(s))
+        return B.Gear.Model(s)
+    end
+    local n=0
+    for class,specs in pairs(B.GearSpecs) do
+        for _,spec in ipairs(specs) do
+            n=n+1
+            s.class,s.talentTree=class,spec.tree
+            s.role=spec.role=="tank" and "TANK" or spec.role=="healer" and "HEALER" or "DAMAGER"
+            all=false
+            local starter,_,key=refresh()
+            eq(key,spec.key)
+            local old=s.gearSnapshot
+            all=true
+            local trained=refresh()
+            assert(old.key~=s.gearSnapshot.key,spec.key)
+            eq(starter.STAMINA,trained.STAMINA)
+            for stat,weight in pairs(trained) do
+                assert(weight>=0 and weight<math.huge and (starter[stat] or 0)>=0,spec.key.." "..stat)
+            end
+            local readCount=reads
+            eq(B.Gear.Snapshot(s),s.gearSnapshot)
+            B.Gear.Score({stats={ITEM_MOD_STAMINA_SHORT=10}},s)
+            eq(reads,readCount)
+        end
+    end
+    eq(n,28)
+    all=false
+    s.class,s.talentTree,s.role="MAGE",6,"DAMAGER"
+    learned={[133]=true}
+    local fire={id=1,usable=true,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_FIRE_DAMAGE_DONE_SHORT=12}}
+    local frost={id=2,usable=true,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_FROST_DAMAGE_DONE_SHORT=12}}
+    refresh()
+    eq(B.Gear.Score(frost,s),0)
+    s.equipment={}
+    eq(B.QuestAssist.CompareRewards({fire,frost},s).index,1)
+    learned[10181]=true -- only the trained higher rank is exposed
+    refresh()
+    assert(B.Gear.Score(frost,s)>B.Gear.Score(fire,s))
+    eq(B.Gear.Upgrade(frost,s).itemScore,B.Gear.Score(frost,s))
+    eq(B.QuestAssist.CompareRewards({fire,frost},s).index,2)
+    s.class,s.talentTree,s.role="WARRIOR",257,"TANK"
+    learned={}
+    local tank=refresh()
+    learned[23922],learned[6343]=true,true
+    local trained=refresh()
+    assert(trained.BLOCK_VALUE>tank.BLOCK_VALUE and trained.ATTACK_POWER>tank.ATTACK_POWER)
+    eq(trained.ARMOR,tank.ARMOR)
+    s.class,s.talentTree,s.role="DRUID",134,"DAMAGER"
+    learned={}
+    local cat=refresh()
+    learned[9830]=true
+    trained=refresh()
+    assert(trained.ATTACK_POWER>cat.ATTACK_POWER)
+    eq(trained.FERAL_ATTACK_POWER,trained.ATTACK_POWER)
+    s.class,s.talentTree,s.role="SHAMAN",374,"HEALER"
+    learned={[331]=true}
+    local first=refresh()
+    learned[25357],learned[1064]=true,true
+    local later=refresh()
+    assert(later.MANA_REGENERATION>first.MANA_REGENERATION)
+    eq(B.Gear.Score(frost,s),0)
+    C_SpellBook.GetNumSpellBookSkillLines=function() return 0 end
+    B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
+    eq(s.gearSnapshot,nil);eq(B.Gear.Model(s).HEALING,1)
 end) end)
 
 test("原生装备后被动触发进入新旧装备效果比较且不重复附加数据库说明",function() native(function()

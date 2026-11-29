@@ -82,7 +82,7 @@ A.GearSpecs={
         }),
         spec("feral_cat",134,"猫德","melee",{
             AGILITY=1, STRENGTH=0.94, HIT_RATING=0.79, EXPERTISE_RATING=0.77, CRIT_RATING=0.75,
-            HASTE_RATING=0.51, ATTACK_POWER=0.39, ARMOR_PENETRATION_RATING=0.13, MAIN_DPS=3.31, STAMINA=0.3,
+            HASTE_RATING=0.51, ATTACK_POWER=0.39, FERAL_ATTACK_POWER=0.39, ARMOR_PENETRATION_RATING=0.13, MAIN_DPS=3.31, STAMINA=0.3,
             ARMOR=0.02,
         }),
         spec("feral_bear",134,"熊德","tank",{
