@@ -297,6 +297,7 @@ function State:Refresh(force, manual)
     s.talentTree=A.Talents and A.Talents:MainTree()
     if class=="PALADIN" and A.Gear and A.Gear.HolyThreatMultiplier then
         s.holyThreatMultiplier=A.Gear.HolyThreatMultiplier(s.clientBuild)
+        s.paladinSpells=A.Gear.PaladinSpells(s.clientVersion)
     end
     self.Movement(s)
     s.now, s.freeSlots = GetTime(), 0

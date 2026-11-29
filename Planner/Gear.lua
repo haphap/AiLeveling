@@ -94,8 +94,6 @@ local function skillNote(item,old,state,model,slot)
     end
 end
 
--- The first two axes are specialization-weighted gear points. The pack axis
--- isolates a repeatable area ability, in the units stated on the tooltip.
 local survivalStats={STAMINA=true,ARMOR=true,DEFENSE_SKILL_RATING=true,DODGE_RATING=true,
     PARRY_RATING=true,BLOCK_RATING=true,BLOCK_VALUE=true,AGILITY=true}
 local areaSkills={
@@ -114,22 +112,45 @@ function G.HolyThreatMultiplier(build)
             if description:match("%f[%d]60%s*%%") then return 1.33*1.60 end
         end
     end
-    -- SpellEffect rows for Righteous Fury in Forever build 70862.
-    if tonumber(build)==70862 then return 1.33*1.90 end
+    -- Righteous Fury, SpellEffect indices 0 and 4 in the verified Forever builds.
+    if tonumber(build)==70862 or tonumber(build)==71139 then return 1.33*1.90 end
+end
+
+-- Forever 1.60.1: Holy Strike applies its weapon percentage to the spell-power term.
+local holyStrikeRanks={679,678,1866,680,2495,5569,10332,10333}
+local holyStrikePercent={25,29,32,36,39,43,46,50}
+function G.PaladinSpells(version)
+    local known=C_SpellBook and C_SpellBook.IsSpellKnown
+    if version~="1.60.1" or not known then return end
+    local spells={judgement=known(20271),righteousFury=known(25780),righteous=known(20154) or known(21084),fury=known(1311649),
+        shield=known(20925) or known(20927) or known(20928) or known(1239570)}
+    for rank=#holyStrikeRanks,1,-1 do
+        if known(holyStrikeRanks[rank]) then spells.strike=holyStrikePercent[rank]/100;break end
+    end
+    -- Improved Seals is one trait with five ranks, all sharing the same spell ID.
+    local config=C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+    local node=config and C_Traits and C_Traits.GetNodeInfo and C_Traits.GetNodeInfo(config,105334)
+    if node and node.activeEntry and node.activeEntry.entryID==130028 and node.activeRank and node.activeRank>0 and node.maxRanks==5 then
+        spells.sealBonus=3*node.activeRank -- TraitDefinition 134829, curve 82975.
+    end
+    return spells
 end
 
 local function tankAxes(key,state)
     local skill=areaSkills[key]
     if not skill and key~="tank" then return end
-    if key=="prot_paladin" and not state.holyThreatMultiplier then skill=consecrationDamage end
+    local multiplier=state.holyThreatMultiplier
+    if key=="prot_paladin" then
+        if state.paladinSpells and not state.paladinSpells.righteousFury then multiplier=nil end
+        if not multiplier then skill=consecrationDamage end
+    end
     if skill and (state.level or 0)<skill.level then skill=nil end
-    return {key=key,survival=0,single=0,area=0,skill=skill,multiplier=state.holyThreatMultiplier}
+    return {key=key,survival=0,single=0,area=0,skill=skill,multiplier=multiplier,
+        holy=0,weapon=0,spells=state.paladinSpells}
 end
 
-local function areaContribution(tank,stats)
+local function areaContribution(tank,stats,holy)
     if tank.key=="prot_paladin" then
-        local holy=(stats.ITEM_MOD_SPELL_POWER_SHORT or 0)+(stats.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT or 0)
-            +(stats.ITEM_MOD_HOLY_DAMAGE_DONE_SHORT or 0)
         -- Model the spell damage bonus on the first four targets, once per second.
         return holy*0.042*(tank.multiplier or 1)
     end
@@ -141,7 +162,31 @@ end
 function G.TankText(tank,delta)
     local fmt=delta and "%+.2f" or "%.2f"
     local function number(n) return string.format(fmt,math.abs(n)<0.005 and 0 or n) end
-    local text="生存 "..number(tank.survival).." 分 · 单体仇恨 "..number(tank.single).." 分"
+    local text="生存 "..number(tank.survival).." 分"
+    if tank.key=="prot_paladin" then
+        if tank.weapon~=0 then text=text.." · 武器秒伤 "..number(tank.weapon) end
+        if tank.holy~=0 then text=text.." · 神圣法伤 "..number(tank.holy) end
+        if math.abs(tank.single)>0.00001 then text=text.." · 其他进攻属性 "..number(tank.single).." 分" end
+        local spells=tank.spells
+        if spells and tank.holy~=0 then
+            local sealPower=tank.holy*(1+(spells.sealBonus or 0)/100)
+            local seal=spells.righteous and spells.fury and "正义或愤怒" or spells.righteous and "正义" or spells.fury and "愤怒"
+            if seal and spells.judgement then
+                local damage=sealPower*0.429
+                text=text.."\n    "..seal.."审判 "..number(damage).." 伤害/次"
+                if tank.multiplier then text=text.." · "..number(damage*tank.multiplier).." 仇恨/次（正义之怒）" end
+                text=text..(spells.sealBonus and (" · 强化圣印 "..spells.sealBonus.."%") or " · 基础")
+            end
+            local hits={}
+            if spells.righteous and tank.sealCoeff then hits[#hits+1]="正义圣印 "..number(sealPower*tank.sealCoeff) end
+            if spells.fury then hits[#hits+1]="愤怒圣印 "..number(sealPower*0.10) end
+            if spells.strike then hits[#hits+1]="神圣打击 "..number(tank.holy*0.429*spells.strike) end
+            if spells.shield and tank.hasShield then hits[#hits+1]="神圣之盾 "..number(tank.holy*0.08) end
+            if #hits>0 then text=text.."\n    每击法伤贡献 · "..table.concat(hits," · ") end
+        end
+    else
+        text=text.." · 单体仇恨 "..number(tank.single).." 分"
+    end
     if tank.skill then
         text=text.."\n    群拉·"..tank.skill.label.." "..number(tank.area)..tank.skill.unit
     end
@@ -153,8 +198,10 @@ local function tankOrder(a,b)
     local survival=a.survival-(b and b.survival or 0)
     local single=a.single-(b and b.single or 0)
     local area=a.area-(b and b.area or 0)
-    local gain=math.max(survival,single,area)>0.00001
-    local loss=math.min(survival,single,area)<-0.00001
+    local weapon=a.weapon-(b and b.weapon or 0)
+    local holy=a.holy-(b and b.holy or 0)
+    local gain=math.max(survival,single,area,weapon,holy)>0.00001
+    local loss=math.min(survival,single,area,weapon,holy)<-0.00001
     if gain and loss then return nil end
     return gain and 1 or loss and -1 or 0
 end
@@ -167,6 +214,7 @@ end
 local function scoreItem(item,model,slot,tank,sign)
     if not item or not item.stats or not model then return end
     local stats,score,guard,shared=item.stats,0,0,0
+    local holy,holyPoints=0,0
     for stat,weight in pairs(model) do
         local value=stats["ITEM_MOD_"..stat.."_SHORT"] or 0
         if stat=="SPELL_POWER" then value=value+(stats.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT or 0) end
@@ -174,17 +222,27 @@ local function scoreItem(item,model,slot,tank,sign)
         if stat=="ARMOR" then value=stats.RESISTANCE0_NAME or stats.ITEM_MOD_ARMOR_SHORT or 0 end
         local points=value*weight
         score=score+points
+        if tank and tank.key=="prot_paladin" and (stat=="SPELL_POWER" or stat=="HOLY_DAMAGE_DONE") then
+            holy,holyPoints=holy+value,holyPoints+points
+        end
         if tank and survivalStats[stat] then
             guard=guard+points
             if stat=="AGILITY" then shared=shared+points end
         end
     end
     local dps=stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT or item.weaponDPS
-    if dps then score=score+dps*(weaponWeight(item,model,slot) or 0) end
+    local weaponPoints=(dps or 0)*(weaponWeight(item,model,slot) or 0)
+    score=score+weaponPoints
     if tank then
         tank.survival=tank.survival+sign*guard
-        tank.single=tank.single+sign*(score-guard+shared)
-        if tank.skill then tank.area=tank.area+sign*areaContribution(tank,stats) end
+        local offense=score-guard+shared
+        if tank.key=="prot_paladin" then
+            if weaponPoints~=0 then tank.weapon=tank.weapon+sign*dps end
+            tank.holy=tank.holy+sign*holy
+            offense=offense-weaponPoints-holyPoints
+        end
+        tank.single=tank.single+sign*offense
+        if tank.skill then tank.area=tank.area+sign*areaContribution(tank,stats,holy) end
     end
     return score
 end
@@ -193,9 +251,21 @@ local function missingWeapon(item,model,slot)
     return item and model and item.stats and weaponWeight(item,model,slot) and not (item.weaponDPS or item.stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT)
 end
 
+local function sealCoefficient(weapon)
+    if not weapon then return end
+    if weapon.equipLoc=="INVTYPE_2HWEAPON" then return 0.12 end
+    if weapon.equipLoc=="INVTYPE_WEAPON" or weapon.equipLoc=="INVTYPE_WEAPONMAINHAND" then return 0.10 end
+end
+
 function G.Score(item,state,slot)
     local model,_,key=G.Model(state)
     local tank=tankAxes(key,state)
+    if tank and tank.spells and key=="prot_paladin" then
+        local worn=state.equipment or {}
+        tank.sealCoeff=sealCoefficient(item) or sealCoefficient(worn[16])
+        tank.hasShield=item and item.equipLoc~="INVTYPE_2HWEAPON" and
+            (item.equipLoc=="INVTYPE_SHIELD" or worn[17] and worn[17].equipLoc=="INVTYPE_SHIELD")
+    end
     return scoreItem(item,model,slot,tank,1),missingWeapon(item,model,slot),tank
 end
 
@@ -259,6 +329,11 @@ function G.Loadout(replacements,state)
         else after[slot]=nil end
     end
     local cap=state.capabilities or {}
+    if tank and tank.spells and key=="prot_paladin" then
+        local coeff=sealCoefficient(after[16])
+        if not state.equipment[16] or sealCoefficient(state.equipment[16])==coeff then tank.sealCoeff=coeff end
+        tank.hasShield=after[17] and after[17].equipLoc=="INVTYPE_SHIELD"
+    end
     if after[16] and after[16].equipLoc=="INVTYPE_2HWEAPON" and after[17] and not cap.titanGrip then return nil,"双手武器占用主副手" end
     if after[17] and isOffWeapon(after[17]) and not cap.dualWield then return nil,"双持技能未确认" end
     local categories,limits,unique={},{},{}
@@ -476,7 +551,9 @@ function G.UpgradeText(value)
     if upgrade.tank then
         local gains={}
         if upgrade.tank.survival>0.00001 then gains[#gains+1]="生存↑" end
-        if upgrade.tank.single>0.00001 then gains[#gains+1]="单体↑" end
+        if upgrade.tank.weapon>0.00001 then gains[#gains+1]="武器秒伤↑" end
+        if upgrade.tank.holy>0.00001 then gains[#gains+1]="神圣法伤↑" end
+        if upgrade.tank.single>0.00001 then gains[#gains+1]=upgrade.tank.key=="prot_paladin" and "进攻属性↑" or "单体↑" end
         if upgrade.tank.area>0.00001 then gains[#gains+1]="群拉↑" end
         return table.concat(gains," ")
     end
