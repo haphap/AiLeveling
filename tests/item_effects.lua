@@ -113,7 +113,7 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     local data={lines={{type=0,leftText="头部"}}}
     link=helm.link;post(GameTooltip,data)
     eq(#lines,3);assert(lines[2]:find("AILeveling · 防骑",1,true))
-    assert(lines[3]:find("综合评分 34.60 · 建议换装",1,true));eq(s.role,"TANK")
+    assert(lines[3]:find("综合评分 34.54 · 建议换装",1,true));eq(s.role,"TANK")
     B.UI.tracker={gear={advice={}}}
     GameTooltip.GetOwner=function() return B.UI.tracker.gear end
     lines={};post(GameTooltip,data);eq(#lines,0)
@@ -164,7 +164,7 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     s.equipment={[1]={id=51,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_STAMINA_SHORT=10}}}
     local armor={id=52,usable=true,equipLoc="INVTYPE_HEAD",stats={RESISTANCE0_NAME=1000}}
     local defensiveSwap=B.Gear.Upgrade(armor,s)
-    eq(defensiveSwap.delta,10);assert(B.Gear.IsImprovement(defensiveSwap))
+    eq(defensiveSwap.delta,9.31);assert(B.Gear.IsImprovement(defensiveSwap))
     local shield={id=53,usable=true,equipLoc="INVTYPE_SHIELD",stats={ITEM_MOD_BLOCK_VALUE_SHORT=15}}
     s.equipment={[17]={id=54,usable=true,equipLoc="INVTYPE_SHIELD",stats={}}}
     assert(B.Gear.IsImprovement(B.Gear.Upgrade(shield,s)))
@@ -267,6 +267,13 @@ test("28 个专精按已学技能更新同一装备评分",function() native(fun
             local trained=refresh()
             assert(old.key~=s.gearSnapshot.key,spec.key)
             eq(starter.STAMINA,trained.STAMINA)
+            if spec.role=="tank" then
+                local factor=B.GearLogMix[key].defenseExposure
+                assert(factor>0 and factor<1)
+                eq(trained.ARMOR,spec.weights.ARMOR*factor)
+                eq(trained.DODGE_RATING,spec.weights.DODGE_RATING*factor)
+                eq(trained.STAMINA,spec.weights.STAMINA)
+            end
             for stat,weight in pairs(trained) do
                 assert(weight>=0 and weight<math.huge and (starter[stat] or 0)>=0,spec.key.." "..stat)
             end

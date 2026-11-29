@@ -209,6 +209,10 @@ local function physicalWeights(model,profile,known,class,spec)
     local meleeDelta,rangedDelta=0,0
     for _,channel in ipairs(profile.channels or {}) do
         local available,total=channel.base,channel.base
+        if channel.stat=="BLOCK_VALUE" then
+            -- Shield Slam also scales with block value regardless of incoming attacks.
+            available=available*A.GearLogMix[spec].defenseExposure
+        end
         for _,action in ipairs(channel) do
             total=total+action.yield
             if learnedRank(action.spell.ranks,known) then available=available+action.yield*(A.GearLogMix[spec][action.name] or 1) end
@@ -269,6 +273,13 @@ function G.Snapshot(state)
         local spells=G.PaladinSpells(state.clientVersion)
         local holy=holyWeight(spec.key,model,spells,spec.role=="tank" and G.HolyThreatMultiplier(state.clientBuild))
         model.SPELL_POWER,model.HOLY_DAMAGE_DONE=holy,holy
+    end
+    local exposure=A.GearLogMix[spec.key].defenseExposure
+    if exposure then
+        for _,stat in ipairs({"ARMOR","DODGE_RATING","PARRY_RATING","BLOCK_RATING"}) do
+            if model[stat] then model[stat]=model[stat]*exposure end
+        end
+        if spec.key=="prot_paladin" then model.BLOCK_VALUE=model.BLOCK_VALUE*exposure end
     end
     local signature={}
     for stat,weight in pairs(model) do signature[#signature+1]=stat.."="..string.format("%.6f",weight) end
