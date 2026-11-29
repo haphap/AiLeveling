@@ -144,48 +144,51 @@ function G.PaladinSpells(version)
 end
 
 -- Convert the marginal Holy damage from one spell-power point to the same scale as weapon DPS.
--- Protection uses a shield, Retribution a two-hander; both use one seal and two effective Consecration targets.
 local function holyWeight(key,model,spells,threatMultiplier)
     local ret=key=="retribution"
+    local rates=A.GearLogMix[key]
     local holyPerSecond=0
     if spells.righteous or spells.fury or ret and spells.command then
-        local seal=ret and 0.12/3.3 or 0.10/2.5
-        if ret and spells.command then seal=0.29*0.70*7/60 end
-        if spells.judgement then seal=seal+0.429/10 end
+        local seal=(ret and 0.12 or 0.10)*rates.seal
+        if ret and spells.command then seal=0.29*0.70*rates.command end
+        if spells.judgement then seal=seal+0.429*rates.judgement end
         holyPerSecond=seal*(1+(spells.sealBonus or 0)/100)
     end
-    if spells.strike then holyPerSecond=holyPerSecond+0.429*spells.strike/8 end
-    if ret and spells.exorcism then holyPerSecond=holyPerSecond+0.429/30 end
-    if not ret and spells.shield then holyPerSecond=holyPerSecond+0.08/4 end
-    if spells.consecration then holyPerSecond=holyPerSecond+0.042*2 end
+    if spells.strike then holyPerSecond=holyPerSecond+0.429*spells.strike*rates.strike end
+    if ret and spells.exorcism then holyPerSecond=holyPerSecond+0.429*rates.exorcism end
+    if not ret and spells.shield then holyPerSecond=holyPerSecond+0.08*rates.shield end
+    if spells.consecration then holyPerSecond=holyPerSecond+0.042*rates.consecration end
     -- The 33% all-threat modifier also applies to white hits and cancels in this comparison.
     local relativeThreat=not ret and spells.righteousFury and threatMultiplier and threatMultiplier/1.33 or 1
     return model.MAIN_DPS*holyPerSecond*relativeThreat
 end
 
-local function castWeights(model,casts,role,known)
+local function castWeights(model,casts,role,known,mix)
     local rates,availableTime,totalTime,referenceRate={},0,0,0
     local mana,healing,referenceMana,referenceHealing=0,0,0,0
     for _,cast in ipairs(casts) do
         local spell=cast.spell
         local maximum=spell.coefficient or spell.coefficients[#spell.ranks]
         local rank=learnedRank(spell.ranks,known)
-        local yield=cast.time*cast.targets
-        referenceRate=referenceRate+yield*maximum
-        totalTime=totalTime+cast.time
+        local sample=mix[cast.name]
+        local time=sample and sample[1] or cast.time
+        local yield=time*(sample and sample[2] or cast.targets)
+        local referenceYield=cast.time*cast.targets
+        referenceRate=referenceRate+referenceYield*maximum
+        totalTime=totalTime+time
         if spell.manaRate then
             local last=#spell.ranks
             referenceMana=referenceMana+cast.time*spell.manaRate[last]
-            referenceHealing=referenceHealing+yield*spell.healingRate[last]
+            referenceHealing=referenceHealing+referenceYield*spell.healingRate[last]
             if rank then
-                mana=mana+cast.time*spell.manaRate[rank]
+                mana=mana+time*spell.manaRate[rank]
                 healing=healing+yield*spell.healingRate[rank]
             end
         end
         rates[cast.stat]=rates[cast.stat] or 0
         if rank then
             rates[cast.stat]=rates[cast.stat]+yield*(spell.coefficient or spell.coefficients[rank])
-            availableTime=availableTime+cast.time
+            availableTime=availableTime+time
         end
     end
     if mana>0 then
@@ -208,7 +211,7 @@ local function physicalWeights(model,profile,known,class,spec)
         local available,total=channel.base,channel.base
         for _,action in ipairs(channel) do
             total=total+action.yield
-            if learnedRank(action.spell.ranks,known) then available=available+action.yield end
+            if learnedRank(action.spell.ranks,known) then available=available+action.yield*(A.GearLogMix[spec][action.name] or 1) end
         end
         local stat=channel.stat
         local before=model[stat]
@@ -260,7 +263,7 @@ function G.Snapshot(state)
     for stat,weight in pairs(levelWeights(spec,state.level)) do model[stat]=weight end
     local profile=A.GearSkillProfiles and A.GearSkillProfiles[spec.key]
     if profile then
-        if profile.casts then castWeights(model,profile.casts,spec.role,known) end
+        if profile.casts then castWeights(model,profile.casts,spec.role,known,A.GearLogMix[spec.key]) end
         physicalWeights(model,profile,known,state.class,spec.key)
     elseif spec.key=="prot_paladin" or spec.key=="retribution" then
         local spells=G.PaladinSpells(state.clientVersion)

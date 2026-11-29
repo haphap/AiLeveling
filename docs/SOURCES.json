@@ -249,7 +249,17 @@
       "reference": "https://github.com/wowsims/forever/tree/0b9749a0819915d51d08582be57fd43499e2a895/sim",
       "license": "WoWSims Forever, MIT (2022 wowsims team). Spell IDs, effect parameters, timings and class mechanics used as reference data.",
       "method": "Highest known rank per representative spell. Magic rates include relevant periodic ticks, triggers, cast/channel time or the instant global cooldown. Healing and mana rates use base healing or absorption, spell cost and effective targets. Physical abilities adjust the corresponding weapon, AP and block contributions. Armor, stamina and remaining utility use specialization reference weights.",
-      "assumptions": "Fixed leveling cast-time shares, weapon speeds, attack intervals and effective targets are modeling assumptions. Group casts generally count two effective targets with reduced bounce on chained spells. No per-encounter logs or individual player rotations are inputs."
+      "assumptions": "The original leveling mix supplies a prior. Reference swing speeds, spell coefficients, survival and utility weights remain modeled."
+    },
+    {
+      "name": "Warcraft Logs / Archon Forever leveling dungeon throughput",
+      "checked": "2026-11-30",
+      "url": "https://www.archon.gg/wow-forever/builds/protection/paladin/leveling-dungeons/throughput/dungeon/armory",
+      "urlTemplate": "https://www.archon.gg/wow-forever/builds/{specialization/class}/leveling-dungeons/throughput/dungeon/{source}",
+      "snapshot": "tools/data/gear-throughput-2026-11-30.jsonl",
+      "schema": "[specialization/class, dungeon, source including faction suffix if present, parse count, top ten damage or effective healing rows]. Rows: ability, percent of output, mean casts, casts per minute, landed hits including ticks, percent missed or overhealed. Null means unavailable.",
+      "selection": "Rolling 14-day top-ranking samples for each specialization in the Forever leveling dungeon category. Fit on 80 available specialization/dungeon summaries from Gnomeregan, Scarlet Armory and Sunken Temple. Evaluate separately on 28 Scarlet Cathedral summaries. These are aggregated ranking entries; unique players, individual builds, incoming damage and threat events cannot be identified.",
+      "calibration": "Run python3 tools/calibrate_gear.py from the checkout to regenerate Data/GearLogMix.lua and the held-out usage comparison. Each page is weighted by its parse count plus a 25-entry reference prior. Only visible ability families update the model. For casters, redistribute represented cast time and weight landed area/periodic events and effective healing. Physical attack yields use landed events per second of the run. For paladins normalize skill hits to landed white swings at a reference swing speed. Personal playstyle, outdoor activity, defensive stat weights and gear ranking accuracy are not measured by the held-out usage comparison."
     }
   ],
   "api_references": [

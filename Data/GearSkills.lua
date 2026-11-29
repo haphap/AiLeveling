@@ -30,6 +30,8 @@ local spells = {
         healingRate={29.33, 57.33, 102.67, 150.67, 194, 245.33, 313.33, 394, 499.33, 618.67}, manaRate={30, 53.33, 86.67, 116.67, 140, 166.67, 200, 236.67, 283.33, 333.33}},
     Penance={ranks={402174, 1240720, 1240721, 1316995}, coefficient=0.285,
         healingRate={189, 300, 402, 637.5}, manaRate={75, 110, 135, 192.5}},
+    PrayerOfMending={ranks={401859,1240826,1240827}, coefficient=0.286,
+        healingRate={114.67,198.67,275.33}, manaRate={140,203.33,260}},
     PrayerOfHealing={ranks={596, 996, 10960, 10961, 25316}, coefficient=0.09533,
         healingRate={59.33, 88.33, 133.67, 194.33, 216.33}, manaRate={136.67, 186.67, 256.67, 343.33, 356.67}},
     Renew={ranks={139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315}, coefficient=0.66667,
@@ -51,6 +53,8 @@ local spells = {
     Maul={ranks={6807,6808,6809,8972,9745,9880,9881}},
     Swipe={ranks={779, 780, 769, 9754, 9908}},
     LightningBolt={ranks={403, 529, 548, 915, 943, 6041, 10391, 10392, 15207, 15208}, coefficients={0.286, 0.2855, 0.2856, 0.2856, 0.2856, 0.2856, 0.2856, 0.2856, 0.2856, 0.2856}},
+    FireNova={ranks={408341,408342,408343,408344,408345}, coefficient=0.09533},
+    MagmaTotem={ranks={8190,10585,10586,10587}, coefficient=0.22},
     ChainLightning={ranks={421, 930, 2860, 10605}, coefficient=0.2856},
     EarthShock={ranks={8042, 8044, 8045, 8046, 10412, 10413, 10414}, coefficient=0.25733},
     FlameShock={ranks={8050, 8052, 8053, 10447, 10448, 29228}, coefficient=0.40933},
@@ -62,6 +66,7 @@ local spells = {
         healingRate={100.4, 134, 196}, manaRate={104, 126, 162}},
     Stormstrike={ranks={17364}},
     WindfuryWeapon={ranks={8232, 8235, 10486, 16362}},
+    Volley={ranks={1510,14294,14295}},
     MultiShot={ranks={2643}},
     AimedShot={ranks={19434, 20900, 20901, 20902, 20903, 20904}},
     CallPet={ranks={883}},
@@ -78,21 +83,23 @@ local spells = {
     ArcaneBlast={ranks={400574, 1239696, 1239697, 1239699, 1239700}, coefficient=0.286},
     ArcaneMissiles={ranks={5143, 5144, 5145, 8416, 8417, 10211, 10212, 25345}, coefficient=0.286},
     ArcaneExplosion={ranks={1449, 8437, 8438, 8439, 10201, 10202}, coefficient=0.09533},
+    ConeOfCold={ranks={120,8492,10159,10160,10161}, coefficient=0.086},
     Blizzard={ranks={10, 6141, 8427, 10185, 10186, 10187}, coefficient=0.042},
     Flamestrike={ranks={2120, 2121, 8422, 8423, 10215, 10216}, coefficient=0.095},
     ShadowBolt={ranks={686, 695, 705, 1088, 1106, 7641, 11659, 11660, 11661, 25307}, coefficients={0.28588, 0.28591, 0.28571, 0.28567, 0.28567, 0.28567, 0.28567, 0.28567, 0.28567, 0.28567}},
     Corruption={ranks={172, 6222, 6223, 7648, 11671, 11672, 25311}, coefficients={0.4, 0.5, 0.6, 0.6, 0.6, 0.6, 0.6}},
     Immolate={ranks={348, 707, 1094, 2941, 11665, 11667, 11668, 25309}, coefficient=0.425},
     BaneOfAgony={ranks={980, 1014, 6217, 11711, 11712, 11713}, coefficient=1.064},
+    Hellfire={ranks={1949,11683,11684}, coefficient=0.022},
     RainOfFire={ranks={5740, 6219, 11677, 11678}, coefficient=0.0415},
     Conflagrate={ranks={1293817, 1293818, 17962, 18930, 18931, 18932}, coefficient=0.286},
     SummonDemon={ranks={688, 697, 712, 713, 691}},
 }
 
--- Relative casting time in a mixed leveling pull, with the effective number of targets
+-- Reference casting time before log calibration, with the effective number of targets
 -- as the third field. Chain spells count the reduced bounce on a second target.
 local function cast(name, school, time, targets)
-    return {spell=spells[name], stat=school, time=time, targets=targets or 1}
+    return {name=name, spell=spells[name], stat=school, time=time, targets=targets or 1}
 end
 local fire, frost, arcane = "FIRE_DAMAGE_DONE", "FROST_DAMAGE_DONE", "ARCANE_DAMAGE_DONE"
 local nature, shadow, holy = "NATURE_DAMAGE_DONE", "SHADOW_DAMAGE_DONE", "HOLY_DAMAGE_DONE"
@@ -101,13 +108,15 @@ local heal = "HEALING"
 -- For attacks, each term is the extra marginal yield relative to the base component
 -- (e.g. two hits every ten seconds with a 2.5-second reference weapon).
 local function attack(name, yield)
-    return {spell=spells[name], yield=yield}
+    return {name=name, spell=spells[name], yield=yield}
 end
 local function channel(stat, base, ...)
     return {stat=stat, base=base, ...}
 end
 local main, off, ranged, ap = "MAIN_DPS", "OFF_DPS", "RANGED_DPS", "ATTACK_POWER"
-local hunterPet = channel("RANGED_ATTACK_POWER", 1, attack("CallPet", 0.10))
+local volley = attack("Volley", 0.03*14*6*2/60)
+local trap = attack("ExplosiveTrap", 0.10*2*14/30)
+local hunterPower = channel("RANGED_ATTACK_POWER", 1, attack("CallPet", 0.10), volley, trap)
 local multiShot = attack("MultiShot", 2*2.8/10)
 local cleave = attack("Cleave", 2.5/12)
 local whirlwind = attack("Whirlwind", 2*2.5/10)
@@ -118,33 +127,33 @@ A.GearSkillProfiles = {
     prot_warrior={channels={channel(main,1,cleave),channel("BLOCK_VALUE",1,attack("ShieldSlam",2*2.5/6)),channel(ap,1,attack("ThunderClap",0.07*2*14/8))}},
     holy_paladin={casts={cast("HolyLight",heal,5),cast("FlashOfLight",heal,4),cast("HolyShock",heal,1)}},
     discipline={casts={cast("LesserHeal",heal,1),cast("Heal",heal,1),cast("FlashHeal",heal,2),
-        cast("PowerWordShield",heal,4),cast("Penance",heal,3),cast("PrayerOfHealing",heal,1,2)}},
+        cast("PowerWordShield",heal,4),cast("Penance",heal,3),cast("PrayerOfHealing",heal,1,2),cast("Renew",heal,1),cast("PrayerOfMending",heal,1,2)}},
     holy_priest={casts={cast("LesserHeal",heal,1),cast("Heal",heal,1),cast("GreaterHeal",heal,4),
-        cast("Renew",heal,2),cast("FlashHeal",heal,2),cast("PrayerOfHealing",heal,3,2)}},
+        cast("Renew",heal,2),cast("FlashHeal",heal,2),cast("PrayerOfHealing",heal,3,2),cast("PowerWordShield",heal,1),cast("PrayerOfMending",heal,1,2)}},
     shadow={casts={cast("Smite",holy,1),cast("MindBlast",shadow,3),cast("MindFlay",shadow,5),cast("ShadowWordPain",shadow,2)}},
     balance={casts={cast("Wrath",nature,3),cast("Starfire",arcane,5),cast("Moonfire",arcane,1),cast("Hurricane",nature,1,2)}},
     feral_cat={channels={channel(main,1,attack("Claw",1.4/5),attack("Shred",2/5))}},
     feral_bear={channels={channel(main,1,attack("Maul",0.75*2.5/5)),channel(ap,1,attack("Swipe",0.03*2*14*1.75/3))}},
     resto_druid={casts={cast("HealingTouch",heal,4),cast("Rejuvenation",heal,3),cast("Regrowth",heal,2),cast("WildGrowth",heal,2,2)}},
-    elemental={casts={cast("LightningBolt",nature,7),cast("ChainLightning",nature,2,1.7),cast("FlameShock",fire,1)}},
+    elemental={casts={cast("LightningBolt",nature,7),cast("ChainLightning",nature,2,1.7),cast("FireNova",fire,1,2),cast("MagmaTotem",fire,1,2),cast("FlameShock",fire,1)}},
     enhancement={channels={channel(main,1,attack("Stormstrike",2.5/10),attack("WindfuryWeapon",0.2*2))},
-        casts={cast("EarthShock",nature,2),cast("FlameShock",fire,1),cast("ChainLightning",nature,1,1.7)}},
+        casts={cast("EarthShock",nature,2),cast("FireNova",fire,1,2),cast("MagmaTotem",fire,1,2),cast("FlameShock",fire,1),cast("ChainLightning",nature,1,1.7)}},
     resto_shaman={casts={cast("HealingWave",heal,4),cast("LesserHealingWave",heal,3),cast("ChainHeal",heal,3,1.5)}},
-    beast_mastery={channels={channel(ranged,1,multiShot),hunterPet}},
-    marksmanship={channels={channel(ranged,1,attack("AimedShot",2.8/6),multiShot),hunterPet}},
+    beast_mastery={channels={channel(ranged,1,multiShot),hunterPower}},
+    marksmanship={channels={channel(ranged,1,attack("AimedShot",2.8/6),multiShot),hunterPower}},
     survival={channels={channel(ranged,1,multiShot),
-        channel("RANGED_ATTACK_POWER",1,attack("CallPet",0.10),attack("ExplosiveTrap",0.10*2*14/30))}},
+        hunterPower}},
     assassination={channels={channel(main,1,attack("Backstab",1.5*1.7/6),attack("Mutilate",1.7/6)),
         channel(off,1,attack("Mutilate",1.7/6))}},
     combat={channels={channel(main,1,attack("SinisterStrike",2.4/5),attack("BladeFlurry",15/120)),
         channel(off,1,attack("BladeFlurry",15/120))}},
     subtlety={channels={channel(main,1,attack("Ambush",2.5*1.7/24),attack("Hemorrhage",2.4/5),
         attack("Backstab",1.5*1.7/8))}},
-    arcane={casts={cast("Fireball",fire,1),cast("ArcaneMissiles",arcane,5),cast("ArcaneBlast",arcane,5),cast("ArcaneExplosion",arcane,1,2)}},
-    fire={casts={cast("Fireball",fire,7),cast("FireBlast",fire,1),cast("Flamestrike",fire,2,2),cast("ArcaneExplosion",arcane,1,2)}},
-    frost={casts={cast("Fireball",fire,1),cast("Frostbolt",frost,8),cast("Blizzard",frost,2,2),cast("ArcaneExplosion",arcane,1,2)}},
+    arcane={casts={cast("Fireball",fire,1),cast("ArcaneMissiles",arcane,5),cast("ArcaneBlast",arcane,5),cast("Blizzard",frost,1,2),cast("ArcaneExplosion",arcane,1,2)}},
+    fire={casts={cast("Fireball",fire,7),cast("FireBlast",fire,1),cast("Blizzard",frost,1,2),cast("Flamestrike",fire,2,2),cast("ArcaneExplosion",arcane,1,2)}},
+    frost={casts={cast("Fireball",fire,1),cast("Frostbolt",frost,8),cast("ConeOfCold",frost,1,2),cast("Blizzard",frost,2,2),cast("ArcaneExplosion",arcane,1,2)}},
     affliction={casts={cast("ShadowBolt",shadow,4),cast("Corruption",shadow,3),cast("BaneOfAgony",shadow,2),
-        cast("Immolate",fire,1),cast("RainOfFire",fire,1,2)}},
-    demonology={channels={channel("SPELL_POWER",1,attack("SummonDemon",0.10))},casts={cast("ShadowBolt",shadow,6),cast("Corruption",shadow,2),cast("Immolate",fire,2),cast("RainOfFire",fire,1,2)}},
-    destruction={casts={cast("ShadowBolt",shadow,4),cast("Immolate",fire,3),cast("Conflagrate",fire,2),cast("RainOfFire",fire,2,2)}},
+        cast("Immolate",fire,1),cast("Hellfire",fire,1,2),cast("RainOfFire",fire,1,2)}},
+    demonology={channels={channel("SPELL_POWER",1,attack("SummonDemon",0.10))},casts={cast("ShadowBolt",shadow,6),cast("Corruption",shadow,2),cast("Immolate",fire,2),cast("Hellfire",fire,1,2),cast("RainOfFire",fire,1,2)}},
+    destruction={casts={cast("ShadowBolt",shadow,4),cast("Immolate",fire,3),cast("Conflagrate",fire,2),cast("Hellfire",fire,1,2),cast("RainOfFire",fire,2,2)}},
 }

@@ -113,7 +113,7 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     local data={lines={{type=0,leftText="头部"}}}
     link=helm.link;post(GameTooltip,data)
     eq(#lines,3);assert(lines[2]:find("AILeveling · 防骑",1,true))
-    assert(lines[3]:find("综合评分 40.03 · 建议换装",1,true));eq(s.role,"TANK")
+    assert(lines[3]:find("综合评分 34.60 · 建议换装",1,true));eq(s.role,"TANK")
     B.UI.tracker={gear={advice={}}}
     GameTooltip.GetOwner=function() return B.UI.tracker.gear end
     lines={};post(GameTooltip,data);eq(#lines,0)
@@ -140,7 +140,7 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     s.equipment={[16]=sword,[17]={id=101,equipLoc="INVTYPE_SHIELD",stats={}}};s.bagEquipment={mace}
     B.state=s;link=mace.link;lines={"BIS 评分"};post(GameTooltip,data)
     eq(lines[1],"BIS 评分");assert(lines[3]:find("AILeveling · 防骑 · 需39级",1,true))
-    assert(lines[4]:find("综合评分 178.42",1,true));eq(#lines,4);eq(B.Gear.Upgrade(mace,s),nil)
+    assert(lines[4]:find("综合评分 164.38",1,true));eq(#lines,4);eq(B.Gear.Upgrade(mace,s),nil)
     info={getterName="GetInventoryItem",getterArgs={"player",16}}
     link=sword.link;lines={};post(ShoppingTooltip1,data);assert(lines[3]:find("综合评分 169.50",1,true))
     lines={};post(GameTooltip,data);eq(#lines,3)
@@ -148,19 +148,19 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     assert(lines[3]:find("综合评分 169.50",1,true))
     s.level=40;s.gearSnapshot=B.Gear.Snapshot(s);mace.usable=true;B.state=setmetatable({},{__index=s})
     info={getterName="GetBagItem",getterArgs={0,2}};link=mace.link;lines={};post(GameTooltip,data)
-    assert(lines[3]:find("综合评分 178.42 · 建议换装",1,true));eq(#lines,3)
-    local swap=B.Gear.Upgrade(mace,s);eq(swap.delta,8.92);eq(#swap.notes,0)
+    assert(lines[3]:find("综合评分 164.38 · 保留当前装备",1,true));eq(#lines,3)
+    local swap=B.Gear.Upgrade(mace,s);eq(swap.delta,-5.12);eq(#swap.notes,0)
     assert(loadfile("QuestAssist.lua"))("AiLeveling",B)
     sword.usable=true
     local chosen,_,choices=B.QuestAssist.CompareRewards({sword,mace},s)
-    eq(chosen.index,2);eq(chosen.upgrade.itemScore,swap.itemScore);eq(choices,nil)
+    eq(chosen.index,1);eq(chosen.upgrade.itemScore,B.Gear.Score(sword,s));eq(choices,nil)
     C_ClassTalents={GetActiveConfigID=function() return 1 end}
     C_Traits={GetNodeInfo=function(config,id) eq(config,1);eq(id,105334);return {activeRank=5,currentRank=1,maxRanks=5,activeEntry={entryID=130028}} end}
     B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
-    eq(B.Gear.Score(mace,s),182.33)
+    eq(B.Gear.Score(mace,s),167.55)
     learned[26573]=false;B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
-    eq(B.Gear.Score(mace,s),155.86)
-    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"综合评分 155.86 · 保留当前装备")
+    eq(B.Gear.Score(mace,s),146.24)
+    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"综合评分 146.24 · 保留当前装备")
     s.equipment={[1]={id=51,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_STAMINA_SHORT=10}}}
     local armor={id=52,usable=true,equipLoc="INVTYPE_HEAD",stats={RESISTANCE0_NAME=1000}}
     local defensiveSwap=B.Gear.Upgrade(armor,s)
@@ -261,6 +261,7 @@ test("28 个专精按已学技能更新同一装备评分",function() native(fun
             all=false
             local starter,_,key=refresh()
             eq(key,spec.key)
+            assert(next(B.GearLogMix[key]),key)
             local old=s.gearSnapshot
             all=true
             local trained=refresh()
