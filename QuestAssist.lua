@@ -646,11 +646,10 @@ function Q.CompareRewards(items,state)
                 local value={item=item,upgrade=comparison,index=index}
                 comparisons[#comparisons+1]=value
                 if #(comparison.notes or {})>0 then manual=true end
-                if A.Gear.BetterReward(value,best,state) then best=value end
+                if A.Gear.BetterReward(value,best) then best=value end
             end
         end
     end
-    manual=manual or A.Gear.RewardTradeoff(best,comparisons)
     return not manual and best or nil,unknown,manual and comparisons or nil
 end
 
@@ -684,7 +683,7 @@ function Q:RewardLines()
     end
     if not best then return {} end
     return {string.format("交付奖励：第 %d 项 %s%s",best.index,best.item.link or best.item.name or ("#"..best.item.id),
-        A.Gear.IsImprovement(best.upgrade) and (" · "..A.Gear.UpgradeText(best)) or "")}
+        " · "..A.Gear.UpgradeText(best))}
 end
 
 function Q:Notice(action,rows,quiet)

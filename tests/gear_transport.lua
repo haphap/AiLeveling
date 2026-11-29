@@ -12,7 +12,7 @@ test("双手替换扣除主副手且背包搭配必须有双持能力",function(
     s.bags[4]=1;s.items={[4]=item(4,"INVTYPE_WEAPON",12)}
     local off=item(5,"INVTYPE_WEAPONOFFHAND",15)
     eq(G.Upgrade(off,s),nil)
-    s.capabilities={dualWield=true};r=G.Upgrade(off,s);eq(r.delta,7);eq(r.replacements[16].id,4)
+    s.capabilities={dualWield=true};r=G.Upgrade(off,s);eq(r.delta,7);eq(r.itemScore,15);eq(r.replacements[16].id,4)
 end)
 test("装备比较选择可用槽位并排除唯一冲突与灰装",function()
     local s=F.State();s.equipment={[11]=item(1,"INVTYPE_FINGER",10),[12]=item(2,"INVTYPE_FINGER",5)}

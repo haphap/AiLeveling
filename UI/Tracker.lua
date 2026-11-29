@@ -1565,7 +1565,7 @@ function UI:RenderTracker(along)
     T.reward.icon:SetShown(not rewardLines[1] and upgrade and model.kind=="turnin" or false)
     local prefix=model.kind=="accept" and "奖励：" or upgrade and "" or "选择 "
     T.reward.text:SetText(rewardLines[1] or reward and (prefix..(reward.link or reward.name)..
-        (upgrade and (" |cff"..UI.hex.green..A.Gear.UpgradeText(model.reward).."|r") or "")) or "")
+        (" |cff"..(upgrade and UI.hex.green or UI.hex.muted)..A.Gear.UpgradeText(model.reward).."|r")) or "")
     action=model.action
     T.questTitle.questId=model.questId
     T.questTitle.activeObjective=action and action.objectiveIndex
