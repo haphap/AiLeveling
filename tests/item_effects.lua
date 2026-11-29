@@ -86,7 +86,7 @@ test("装备提示按专精显示换装收益，坦克区分生存、单体及�
     local B,s=fixture()
     s.class,s.role,s.level="PALADIN","TANK",39
     s.holyThreatMultiplier=B.Gear.HolyThreatMultiplier("71139")
-    local learned={[20271]=true,[25780]=true,[20154]=true,[1311649]=true,[2495]=true,[679]=true,[20925]=true}
+    local learned={[20271]=true,[25780]=true,[20154]=true,[1311649]=true,[26573]=true,[2495]=true,[679]=true,[20925]=true}
     C_SpellBook={IsSpellKnown=function(id) return learned[id]==true end}
     s.paladinSpells=B.Gear.PaladinSpells(B.clientVersion)
     local helm={id=252456,link="item:252456",instanceKey="0:2",usable=true,equipLoc="INVTYPE_HEAD",
@@ -112,21 +112,27 @@ test("装备提示按专精显示换装收益，坦克区分生存、单体及�
     assert(loadfile("UI/Gear.lua"))("AiLeveling",B)
     local data={lines={{type=0,leftText="头部"}}}
     link=helm.link;post(GameTooltip,data)
-    assert(lines[2]:find("AILeveling 评分",1,true));eq(#lines,5)
-    assert(lines[3]:find("惩戒 +348%",1,true));assert(lines[4]:find("防骑 生存 +3.64 分 · 神圣法伤 +12.00 · 其他进攻属性 -3.85 分",1,true))
-    assert(lines[5]:find("奶骑 +157%",1,true));eq(s.role,"TANK")
+    assert(lines[2]:find("AILeveling 换装建议",1,true));eq(#lines,5)
+    assert(lines[3]:find("防骑",1,true) and lines[3]:find("按场景选用",1,true))
+    assert(lines[3]:find("耐力 +5 · 护甲 -68",1,true))
+    assert(lines[4]:find("惩戒",1,true) and lines[4]:find("建议换装",1,true))
+    assert(lines[5]:find("奶骑",1,true));assert(not table.concat(lines):find(" 分",1,true));eq(s.role,"TANK")
+    B.UI.tracker={gear={advice={}}}
+    GameTooltip.GetOwner=function() return B.UI.tracker.gear end
+    lines={};post(GameTooltip,data);eq(#lines,0)
+    B.UI.tracker=nil
     -- The bag slot changed before the next character snapshot.
-    link="item:278567";lines={};post(GameTooltip,data);assert(lines[4]:find("生存 +0.00 分",1,true));eq(scans,0)
+    link="item:278567";lines={};post(GameTooltip,data);assert(lines[3]:find("属性相当",1,true));eq(scans,0)
     local function ring(id,stamina)
         return {id=id,link="item:"..id,equipLoc="INVTYPE_FINGER",usable=true,stats={ITEM_MOD_STAMINA_SHORT=stamina}}
     end
     local candidate=ring(3,15);candidate.instanceKey="0:2"
     s.equipment={[11]=ring(1,10),[12]=ring(2,20)};s.bagEquipment={candidate};link=candidate.link;lines={}
     post(GameTooltip,data)
-    assert(lines[4]:find("#1 生存 +5.00 分",1,true));assert(lines[4]:find("#2 生存 -5.00 分",1,true))
+    assert(lines[3]:match("#1.-建议换装.-耐力 %+5.-#2.-保留当前装备.-耐力 %-5"))
     s.equipment[11]=nil
     B.state=setmetatable({},{__index=s});lines={};post(GameTooltip,data)
-    assert(lines[4]:find("#1 生存 +15.00 分",1,true));assert(lines[4]:find("#2 生存 -5.00 分",1,true))
+    assert(lines[3]:match("#1.-建议换装.-耐力 %+15.-#2.-保留当前装备.-耐力 %-5"))
     -- The Daylight bag and comparison tooltips for Hand of Righteousness and Sword of Serenity.
     s.level=38
     local mace={id=7721,link="item:7721",instanceKey="0:2",equipLoc="INVTYPE_WEAPONMAINHAND",classID=2,
@@ -136,20 +142,20 @@ test("装备提示按专精显示换装收益，坦克区分生存、单体及�
         stats={ITEM_MOD_STAMINA_SHORT=9,ITEM_MOD_SPIRIT_SHORT=4}}
     s.equipment={[16]=sword,[17]={id=101,equipLoc="INVTYPE_SHIELD",stats={}}};s.bagEquipment={mace}
     B.state=s;link=mace.link;lines={"BIS 评分"};post(GameTooltip,data)
-    eq(lines[1],"BIS 评分");assert(lines[3]:find("AILeveling 评分 · 需39级",1,true))
-    assert(lines[5]:find("防骑  生存 7.00 分",1,true));assert(not lines[5]:find("%%"));eq(B.Gear.Upgrade(mace,s),nil)
+    eq(lines[1],"BIS 评分");assert(lines[3]:find("AILeveling 换装建议 · 需39级",1,true))
+    assert(lines[4]:find("达到所需等级后比较换装",1,true));eq(#lines,4);eq(B.Gear.Upgrade(mace,s),nil)
     info={getterName="GetInventoryItem",getterArgs={"player",16}}
-    link=sword.link;lines={};post(ShoppingTooltip1,data);assert(lines[4]:find("防骑  生存 9.00 分",1,true))
-    lines={};post(GameTooltip,data);eq(#lines,5)
+    link=sword.link;lines={};post(ShoppingTooltip1,data);assert(lines[3]:find("当前已装备",1,true))
+    lines={};post(GameTooltip,data);eq(#lines,3)
     info={getterName="GetHyperlink"};link=nil;lines={};post(ShoppingTooltip2,{hyperlink=sword.link,lines=data.lines})
-    assert(lines[4]:find("防骑  生存 9.00 分",1,true))
+    assert(lines[3]:find("当前已装备",1,true))
     s.level=39;mace.usable=true;B.state=setmetatable({},{__index=s})
     info={getterName="GetBagItem",getterArgs={0,2}};link=mace.link;lines={};post(GameTooltip,data)
-    assert(lines[4]:find("防骑 生存 -2.00 分 · 武器秒伤 -10.20 · 神圣法伤 +31.00",1,true))
-    assert(lines[4]:find("正义或愤怒审判 +13.30 伤害/次 · +33.61 仇恨/次",1,true))
-    assert(lines[4]:find("正义圣印 +3.10 · 愤怒圣印 +3.10 · 神圣打击 +5.19 · 神圣之盾 +2.48",1,true))
-    assert(lines[4]:find("奉献（前4只） +3.29 仇恨/秒/只",1,true))
-    local swap=B.Gear.Upgrade(mace,s);eq(B.Gear.IsImprovement(swap),false);assert(lines[4]:find("有取舍",1,true))
+    assert(lines[3]:find("耐力 -2 · 武器秒伤 -10.20 · 神圣法伤 +31.00",1,true))
+    assert(lines[3]:find("正义或愤怒审判 +13.30 伤害/次 · +33.61 仇恨/次",1,true))
+    assert(lines[3]:find("正义圣印 +3.10 · 愤怒圣印 +3.10 · 神圣打击 +5.19 · 神圣之盾 +2.48",1,true))
+    assert(lines[3]:find("奉献（前4只） +3.29 仇恨/秒/只",1,true))
+    local swap=B.Gear.Upgrade(mace,s);eq(B.Gear.IsImprovement(swap),false);assert(lines[3]:find("奉献群拉",1,true))
     assert(table.concat(swap.notes):find("取舍",1,true))
     assert(loadfile("QuestAssist.lua"))("AiLeveling",B)
     local chosen,_,choices=B.QuestAssist.CompareRewards({mace},s)
@@ -159,6 +165,16 @@ test("装备提示按专精显示换装收益，坦克区分生存、单体及�
     s.paladinSpells=B.Gear.PaladinSpells(B.clientVersion)
     local improved=B.Gear.TankText(B.Gear.Upgrade(mace,s).tank,true)
     assert(improved:find("+15.29 伤害/次 · +38.65 仇恨/次",1,true));assert(improved:find("奉献（前4只） +3.29",1,true))
+    learned[26573]=false;s.paladinSpells=B.Gear.PaladinSpells(B.clientVersion)
+    local withoutConsecration=B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)},s)
+    assert(not withoutConsecration:find("奉献",1,true));assert(withoutConsecration:find("审判",1,true))
+    s.equipment={[1]={id=51,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_STAMINA_SHORT=10}}}
+    local armor={id=52,usable=true,equipLoc="INVTYPE_HEAD",stats={RESISTANCE0_NAME=1000}}
+    local defensiveSwap=B.Gear.Upgrade(armor,s)
+    assert(defensiveSwap.delta>0 and defensiveSwap.mixed and not B.Gear.IsImprovement(defensiveSwap))
+    local shield={id=53,usable=true,equipLoc="INVTYPE_SHIELD",stats={ITEM_MOD_BLOCK_VALUE_SHORT=15}}
+    s.equipment={[17]={id=54,usable=true,equipLoc="INVTYPE_SHIELD",stats={}}}
+    assert(B.Gear.IsImprovement(B.Gear.Upgrade(shield,s)))
     s.equipment={}
     chosen,_,choices=B.QuestAssist.CompareRewards({helm,{id=55,equipLoc="INVTYPE_HEAD",usable=true,
         stats={ITEM_MOD_STAMINA_SHORT=25}}},s)
@@ -304,7 +320,7 @@ test("交任务时列出低属性被动奖励与普通提升的权衡，不直�
     local lines=table.concat(B.QuestAssist:RewardLines(),"\n")
     GetQuestID,GetNumQuestChoices,GetQuestItemLink=quest,choices,link
     assert(lines:find("额外攻击",1,true));assert(lines:find("第 1 项",1,true));assert(lines:find("第 2 项",1,true))
-    assert(lines:find("-4.0",1,true));assert(lines:find("+1.0",1,true));assert(lines:find("交付奖励：悬停比较",1,true))
+    assert(lines:find("力量 -4",1,true));assert(lines:find("力量 +1",1,true));assert(lines:find("交付奖励：悬停比较",1,true))
     local a=B.Items:Read(11815,"item:11815");local b=B.Items:Read(999,"item:999")
     local best,unknown,comparisons=B.QuestAssist.CompareRewards({a,b},s)
     eq(best,nil);eq(unknown,nil);eq(#comparisons,2)

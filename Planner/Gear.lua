@@ -94,10 +94,12 @@ local function skillNote(item,old,state,model,slot)
     end
 end
 
-local survivalStats={STAMINA=true,ARMOR=true,DEFENSE_SKILL_RATING=true,DODGE_RATING=true,
-    PARRY_RATING=true,BLOCK_RATING=true,BLOCK_VALUE=true,AGILITY=true}
+local survivalStats={STAMINA="耐力",ARMOR="护甲",DEFENSE_SKILL_RATING="防御等级",DODGE_RATING="躲闪等级",
+    PARRY_RATING="招架等级",BLOCK_RATING="格挡等级",BLOCK_VALUE="格挡值",AGILITY="敏捷"}
+local survivalOrder={"STAMINA","ARMOR","DEFENSE_SKILL_RATING","DODGE_RATING","PARRY_RATING","BLOCK_RATING","BLOCK_VALUE","AGILITY"}
+local mixedNote="坦克属性有取舍，按本次拉怪需要选择"
 local areaSkills={
-    prot_paladin={level=20,label="奉献（前4只）",unit=" 仇恨/秒/只（正义之怒）"},
+    prot_paladin={level=20,label="奉献（前4只）",unit=" 仇恨/秒/只（开启正义之怒时）"},
     prot_warrior={level=6,label="雷霆一击",unit=" 攻强"},
     feral_bear={level=16,label="横扫",unit=" 伤害/击/只"},
 }
@@ -123,6 +125,7 @@ function G.PaladinSpells(version)
     local known=C_SpellBook and C_SpellBook.IsSpellKnown
     if version~="1.60.1" or not known then return end
     local spells={judgement=known(20271),righteousFury=known(25780),righteous=known(20154) or known(21084),fury=known(1311649),
+        consecration=known(26573) or known(20116) or known(20922) or known(20923) or known(20924),
         shield=known(20925) or known(20927) or known(20928) or known(1239570)}
     for rank=#holyStrikeRanks,1,-1 do
         if known(holyStrikeRanks[rank]) then spells.strike=holyStrikePercent[rank]/100;break end
@@ -143,10 +146,11 @@ local function tankAxes(key,state)
     if key=="prot_paladin" then
         if state.paladinSpells and not state.paladinSpells.righteousFury then multiplier=nil end
         if not multiplier then skill=consecrationDamage end
+        if state.paladinSpells and not state.paladinSpells.consecration then skill=nil end
     end
     if skill and (state.level or 0)<skill.level then skill=nil end
     return {key=key,survival=0,single=0,area=0,skill=skill,multiplier=multiplier,
-        holy=0,weapon=0,spells=state.paladinSpells}
+        holy=0,weapon=0,defenses={},spells=state.paladinSpells}
 end
 
 local function areaContribution(tank,stats,holy)
@@ -162,11 +166,15 @@ end
 function G.TankText(tank,delta)
     local fmt=delta and "%+.2f" or "%.2f"
     local function number(n) return string.format(fmt,math.abs(n)<0.005 and 0 or n) end
-    local text="生存 "..number(tank.survival).." 分"
+    local parts={}
+    for _,stat in ipairs(survivalOrder) do
+        local value=tank.defenses[stat]
+        if value and value~=0 then parts[#parts+1]=survivalStats[stat].." "..string.format("%+g",value) end
+    end
+    local text=table.concat(parts," · ")
     if tank.key=="prot_paladin" then
         if tank.weapon~=0 then text=text.." · 武器秒伤 "..number(tank.weapon) end
         if tank.holy~=0 then text=text.." · 神圣法伤 "..number(tank.holy) end
-        if math.abs(tank.single)>0.00001 then text=text.." · 其他进攻属性 "..number(tank.single).." 分" end
         local spells=tank.spells
         if spells and tank.holy~=0 then
             local sealPower=tank.holy*(1+(spells.sealBonus or 0)/100)
@@ -174,7 +182,7 @@ function G.TankText(tank,delta)
             if seal and spells.judgement then
                 local damage=sealPower*0.429
                 text=text.."\n    "..seal.."审判 "..number(damage).." 伤害/次"
-                if tank.multiplier then text=text.." · "..number(damage*tank.multiplier).." 仇恨/次（正义之怒）" end
+                if tank.multiplier then text=text.." · "..number(damage*tank.multiplier).." 仇恨/次（开启正义之怒时）" end
                 text=text..(spells.sealBonus and (" · 强化圣印 "..spells.sealBonus.."%") or " · 基础")
             end
             local hits={}
@@ -184,13 +192,11 @@ function G.TankText(tank,delta)
             if spells.shield and tank.hasShield then hits[#hits+1]="神圣之盾 "..number(tank.holy*0.08) end
             if #hits>0 then text=text.."\n    每击法伤贡献 · "..table.concat(hits," · ") end
         end
-    else
-        text=text.." · 单体仇恨 "..number(tank.single).." 分"
     end
-    if tank.skill then
+    if tank.skill and tank.area~=0 then
         text=text.."\n    群拉·"..tank.skill.label.." "..number(tank.area)..tank.skill.unit
     end
-    return text
+    return (text:gsub("^ · ",""):gsub("^\n    ",""))
 end
 
 -- A trade-off requires the player's choice even if one large gain lifts the total.
@@ -202,13 +208,28 @@ local function tankOrder(a,b)
     local holy=a.holy-(b and b.holy or 0)
     local gain=math.max(survival,single,area,weapon,holy)>0.00001
     local loss=math.min(survival,single,area,weapon,holy)<-0.00001
+    -- A gain in armor cannot establish that losing health or avoidance is safe.
+    for _,stat in ipairs(survivalOrder) do
+        local change=(a.defenses[stat] or 0)-(b and b.defenses[stat] or 0)
+        gain=gain or change>0.00001
+        loss=loss or change< -0.00001
+    end
     if gain and loss then return nil end
     return gain and 1 or loss and -1 or 0
 end
 
 function G.IsImprovement(upgrade)
+    if upgrade.lostShield or upgrade.provisional then return false end
     if upgrade.tank then return tankOrder(upgrade.tank)==1 end
     return upgrade.delta>0
+end
+
+local function statValue(stats,stat)
+    local value=stats["ITEM_MOD_"..stat.."_SHORT"] or 0
+    if stat=="SPELL_POWER" then return value+(stats.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT or 0) end
+    if stat=="HEALING" then return (stats.ITEM_MOD_SPELL_HEALING_DONE_SHORT or 0)+(stats.ITEM_MOD_SPELL_POWER_SHORT or 0) end
+    if stat=="ARMOR" then return stats.RESISTANCE0_NAME or value end
+    return value
 end
 
 local function scoreItem(item,model,slot,tank,sign)
@@ -216,16 +237,14 @@ local function scoreItem(item,model,slot,tank,sign)
     local stats,score,guard,shared=item.stats,0,0,0
     local holy,holyPoints=0,0
     for stat,weight in pairs(model) do
-        local value=stats["ITEM_MOD_"..stat.."_SHORT"] or 0
-        if stat=="SPELL_POWER" then value=value+(stats.ITEM_MOD_SPELL_DAMAGE_DONE_SHORT or 0) end
-        if stat=="HEALING" then value=(stats.ITEM_MOD_SPELL_HEALING_DONE_SHORT or 0)+(stats.ITEM_MOD_SPELL_POWER_SHORT or 0) end
-        if stat=="ARMOR" then value=stats.RESISTANCE0_NAME or stats.ITEM_MOD_ARMOR_SHORT or 0 end
+        local value=statValue(stats,stat)
         local points=value*weight
         score=score+points
         if tank and tank.key=="prot_paladin" and (stat=="SPELL_POWER" or stat=="HOLY_DAMAGE_DONE") then
             holy,holyPoints=holy+value,holyPoints+points
         end
         if tank and survivalStats[stat] then
+            if value~=0 then tank.defenses[stat]=(tank.defenses[stat] or 0)+sign*value end
             guard=guard+points
             if stat=="AGILITY" then shared=shared+points end
         end
@@ -234,6 +253,9 @@ local function scoreItem(item,model,slot,tank,sign)
     local weaponPoints=(dps or 0)*(weaponWeight(item,model,slot) or 0)
     score=score+weaponPoints
     if tank then
+        if tank.key=="prot_paladin" and not model.BLOCK_VALUE then
+            tank.defenses.BLOCK_VALUE=(tank.defenses.BLOCK_VALUE or 0)+sign*statValue(stats,"BLOCK_VALUE")
+        end
         tank.survival=tank.survival+sign*guard
         local offense=score-guard+shared
         if tank.key=="prot_paladin" then
@@ -354,7 +376,7 @@ function G.Loadout(replacements,state)
         not (after[17] and after[17].equipLoc=="INVTYPE_SHIELD") and (key=="prot_paladin" or key=="prot_warrior")
     if lostShield then notes[#notes+1]="换装会卸下盾牌，失去格挡" end
     local mixed=tank and not tankOrder(tank)
-    if mixed then notes[#notes+1]="坦克属性有取舍，按本次拉怪需要选择" end
+    if mixed then notes[#notes+1]=mixedNote end
     if setUnknown then notes[#notes+1]="查看套装效果" end
     local function effects(item,verb)
         if not item then return end
@@ -546,22 +568,79 @@ function G:DismissAdvice(value)
     end
 end
 
-function G.UpgradeText(value)
-    local upgrade=value.upgrade
-    if upgrade.tank then
-        local gains={}
-        if upgrade.tank.survival>0.00001 then gains[#gains+1]="生存↑" end
-        if upgrade.tank.weapon>0.00001 then gains[#gains+1]="武器秒伤↑" end
-        if upgrade.tank.holy>0.00001 then gains[#gains+1]="神圣法伤↑" end
-        if upgrade.tank.single>0.00001 then gains[#gains+1]=upgrade.tank.key=="prot_paladin" and "进攻属性↑" or "单体↑" end
-        if upgrade.tank.area>0.00001 then gains[#gains+1]="群拉↑" end
-        return table.concat(gains," ")
+-- Called for the expanded comparison only. Report actual item units in the changed slots.
+local statLabels={STRENGTH="力量",AGILITY="敏捷",STAMINA="耐力",INTELLECT="智力",SPIRIT="精神",
+    SPELL_POWER="法伤",HEALING="治疗强度",ARMOR="护甲",HIT_RATING="命中等级",CRIT_RATING="暴击等级",
+    HASTE_RATING="急速等级",EXPERTISE_RATING="精准等级",ATTACK_POWER="攻强",RANGED_ATTACK_POWER="远程攻强",
+    ARMOR_PENETRATION_RATING="护甲穿透等级",MANA_REGENERATION="每5秒回蓝",HOLY_DAMAGE_DONE="神圣法伤",
+    FIRE_DAMAGE_DONE="火焰法伤",FROST_DAMAGE_DONE="冰霜法伤",ARCANE_DAMAGE_DONE="奥术法伤",
+    SHADOW_DAMAGE_DONE="暗影法伤",NATURE_DAMAGE_DONE="自然法伤"}
+
+local function attributeText(upgrade,state)
+    local model=G.Model(state)
+    local parts={}
+    for stat,label in pairs(statLabels) do
+        if model[stat] and not (upgrade.tank and (survivalStats[stat] or upgrade.tank.key=="prot_paladin" and
+                (stat=="SPELL_POWER" or stat=="HOLY_DAMAGE_DONE"))) then
+            local change=0
+            for slot,item in pairs(upgrade.replacements) do
+                local old=state.equipment[slot]
+                change=change+(item and statValue(item.stats,stat) or 0)-(old and statValue(old.stats,stat) or 0)
+            end
+            if change~=0 then parts[#parts+1]=string.format("%s %+g",label,change) end
+        end
     end
-    if upgrade.oldScore==0 then return "新" end
-    local percent=upgrade.delta/upgrade.oldScore*100
-    if percent>=100 then return "大幅提升" end
-    local rounded=math.floor(percent+0.5)
-    return rounded==0 and "+<1%" or ("+"..rounded.."%")
+    if not (upgrade.tank and upgrade.tank.key=="prot_paladin") then
+        for slot,item in pairs(upgrade.replacements) do
+            local old=state.equipment[slot]
+            local function dps(weapon)
+                if weapon and weaponWeight(weapon,model,slot) then return weapon.stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT or weapon.weaponDPS or 0 end
+                return 0
+            end
+            local change=dps(item)-dps(old)
+            if change~=0 then parts[#parts+1]=string.format("%s秒伤 %+.2f",slot==17 and "副手" or slot==18 and "远程" or "主手",change) end
+        end
+    end
+    table.sort(parts)
+    return table.concat(parts," · ")
+end
+
+function G.UpgradeText(value,state)
+    local upgrade=value.upgrade
+    local tank=upgrade.tank
+    local verdict
+    if upgrade.provisional then return "等待武器属性" end
+    if upgrade.lostShield then
+        verdict="坦克建议保留盾牌"
+    elseif upgrade.notes and #upgrade.notes>(upgrade.mixed and 1 or 0) then
+        verdict="需比较装备效果"
+    elseif upgrade.mixed then
+        if tank.key=="prot_paladin" and tank.spells and tank.spells.consecration and tank.skill and tank.area*tank.weapon<0 then
+            verdict=tank.area>0 and "奉献群拉可备选，重视平砍时保留当前" or "重视平砍可备选，奉献群拉保留当前"
+        else
+            verdict="按场景选用"
+        end
+    elseif G.IsImprovement(upgrade) then
+        verdict="建议换装"
+    elseif upgrade.delta< -0.00001 or tank and tankOrder(tank)==-1 then
+        verdict="保留当前装备"
+    else
+        verdict="已比较的属性相当"
+    end
+    if state then
+        local lines={verdict}
+        if tank then
+            local text=G.TankText(tank,true)
+            if text~="" then lines[#lines+1]=text end
+        end
+        local attributes=attributeText(upgrade,state)
+        if attributes~="" then lines[#lines+1]=attributes end
+        for _,note in ipairs(upgrade.notes or {}) do
+            if note~=mixedNote then lines[#lines+1]=note end
+        end
+        return table.concat(lines,"\n    ")
+    end
+    return verdict
 end
 
 function G:EquipAdvice(value)

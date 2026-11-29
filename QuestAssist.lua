@@ -676,10 +676,9 @@ function Q:RewardLines()
     if comparisons then
         local lines={"交付奖励：悬停比较"}
         for _,entry in ipairs(comparisons) do
-            local change=entry.upgrade.tank and A.Gear.TankText(entry.upgrade.tank,true) or string.format("属性评分变化 %+.1f",entry.upgrade.delta)
+            local change=A.Gear.UpgradeText(entry,A.state)
             lines[#lines+1]=string.format("第 %d 项 %s · %s",entry.index,
                 entry.item.link or entry.item.name or ("#"..entry.item.id),change)
-            for _,note in ipairs(entry.upgrade.notes or {}) do lines[#lines+1]=note end
         end
         return lines
     end

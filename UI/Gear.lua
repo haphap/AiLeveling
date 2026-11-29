@@ -7,62 +7,39 @@ local function bagItem(state,key,link)
     end
 end
 
-local function comparison(upgrade,label)
-    if not upgrade or upgrade.provisional then return end
-    if upgrade.tank then
-        local text=label..A.Gear.TankText(upgrade.tank,true)
-        if upgrade.mixed then text=text.." · 有取舍" end
-        if upgrade.lostShield then text=text.." · 卸盾，失去格挡" end
-        return text
+local function comparison(item,state,slot,details)
+    local upgrade,reason
+    if slot then upgrade,reason=A.Gear.Loadout({[slot]=item},state)
+    else upgrade,reason=A.Gear.Upgrade(item,state) end
+    if not upgrade then return reason or "暂时无法比较" end
+    local text=A.Gear.UpgradeText({upgrade=upgrade},details and state)
+    local color="e3c785"
+    if not upgrade.provisional and #upgrade.notes==0 then
+        color=A.Gear.IsImprovement(upgrade) and "78d973" or upgrade.delta<0 and "eb6b61" or "a8adbd"
     end
-    local delta=upgrade.delta
-    local color=delta>0 and "78d973" or delta<0 and "eb6b61" or "a8adbd"
-    local text
-    if upgrade.oldScore==0 then
-        if delta==0 then return end
-        text=string.format("%+.2f 分",delta)
-    else
-        local p=delta*100/upgrade.oldScore
-        if p~=0 and math.abs(p)<0.5 then text=p>0 and "+<1%" or "−<1%"
-        else text=string.format("%+d%%",p<0 and math.ceil(p-0.5) or math.floor(p+0.5)) end
-    end
-    return "|cff"..color..label..text.."|r"
+    return "|cff"..color..text.."|r"
 end
 
-local function scoreRows(item,state,slot,compare)
-    local rows={}
-    local view=setmetatable({},{__index=state})
+local function scoreRows(item,state)
     local paired=item.equipLoc=="INVTYPE_FINGER" or item.equipLoc=="INVTYPE_TRINKET"
-    local bothHands=not slot and A.Gear.Slots(item,state)[2]==17
-    for _,spec in ipairs(A.GearSpecs[state.class] or {}) do
-        view.gearSpec=spec
-        view.role=spec.role=="tank" and "TANK" or spec.role=="healer" and "HEALER" or "DAMAGER"
-        local row,scoreSlot=nil,slot
-        if compare and paired then
-            local parts={}
-            for index,slot in ipairs(A.Gear.Slots(item,view)) do
-                local text=comparison(A.Gear.Loadout({[slot]=item},view),"#"..index.." ")
-                if text then parts[#parts+1]=text end
-            end
-            if #parts>0 then row=spec.label.."  "..table.concat(parts,spec.role=="tank" and "\n    " or " · ") end
-        elseif compare then
-            local upgrade=A.Gear.Upgrade(item,view)
-            row=comparison(upgrade,spec.label.." ")
-            if upgrade then scoreSlot=upgrade.replacements[17]==item and 17 or slot end
+    local function row(view,label,details)
+        if not paired then return label.."  "..comparison(item,view,nil,details) end
+        local parts={}
+        for n,slot in ipairs(A.Gear.Slots(item,view)) do
+            parts[n]="#"..n.." "..comparison(item,view,slot,details)
         end
-        local score,pending,tank=A.Gear.Score(item,view,scoreSlot)
-        if pending then rows[#rows+1]=spec.label.."  武器伤害读取中"
-        elseif score and tank then
-            rows[#rows+1]=row or (spec.label.."  "..A.Gear.TankText(tank,false))
-        elseif score then
-            local points=string.format("%.2f 分",score)
-            if bothHands and not scoreSlot and not row then
-                points=string.format("主手 %.2f / 副手 %.2f 分",score,(A.Gear.Score(item,view,17)))
-            end
-            rows[#rows+1]=(row and row.."  ·  " or spec.label.."  ")..points
+        return label.."  "..table.concat(parts,details and "\n    " or " · ")
+    end
+    local _,label,key=A.Gear.Model(state)
+    local rows={row(state,label or "当前职责",true)}
+    for _,spec in ipairs(A.GearSpecs[state.class] or {}) do
+        if spec.key~=key then
+            local role=spec.role=="tank" and "TANK" or spec.role=="healer" and "HEALER" or "DAMAGER"
+            local view=setmetatable({gearSpec=spec,role=role},{__index=state})
+            rows[#rows+1]=row(view,spec.label,false)
         end
     end
-    if #rows>0 then return rows end
+    return rows
 end
 
 local lastBagItem,lastState,lastRows
@@ -72,6 +49,11 @@ local function addScore(tip,data)
     if not (state and state.class and state.equipment and A.settings and A.settings.rewardAdvice~=false) or tip:IsForbidden() then return end
     local info=tip:GetPrimaryTooltipInfo()
     if not info or tip:GetProcessingTooltipInfo()~=info then return end
+    local tracker=A.UI.tracker
+    if tracker and tip==GameTooltip then
+        local owner=tip:GetOwner()
+        if owner and (owner==tracker.gear or owner==tracker.reward) and owner.advice then return end
+    end
     local args=info.getterArgs
     if canaccessvalue and (not canaccessvalue(data.guid) or not canaccessvalue(data.hyperlink)) then return end
     local _,link=TooltipUtil.GetDisplayedItem(tip)
@@ -102,16 +84,17 @@ local function addScore(tip,data)
     local future=item.requiredLevel and item.requiredLevel>(state.level or 0)
     local compare=tip==GameTooltip and not wornSlot and not future
     local rows
-    if bag and bag==lastBagItem and state==lastState then rows=lastRows
+    if not compare then rows={future and "达到所需等级后比较换装" or "当前已装备，作为换装比较基准"}
+    elseif bag and bag==lastBagItem and state==lastState then rows=lastRows
     else
         if key and not bag then item.instanceKey=key end
-        rows=scoreRows(item,state,wornSlot,compare)
+        rows=scoreRows(item,state)
         if bag then lastBagItem,lastState,lastRows=bag,state,rows end
     end
     if not rows then return end
     tip:AddLine(" ")
     local note=future and (" · 需"..item.requiredLevel.."级") or ""
-    tip:AddLine("|TInterface\\AddOns\\AiLeveling\\Media\\gear:16:16|t AILeveling 评分"..note,0.66,0.68,0.74)
+    tip:AddLine("|TInterface\\AddOns\\AiLeveling\\Media\\gear:16:16|t AILeveling 换装建议"..note,0.66,0.68,0.74)
     for _,row in ipairs(rows) do tip:AddLine("    "..row,0.66,0.68,0.74,true) end
 end
 

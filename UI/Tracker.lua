@@ -731,9 +731,8 @@ local function noticeLine(parent,size,color)
     local function showLink(owner,link)
         GameTooltip:SetOwner(owner,"ANCHOR_LEFT");GameTooltip:SetHyperlink(link)
         if owner.advice then
-            local upgrade=owner.advice.upgrade
             local _,label=A.Gear.Model(A.state)
-            GameTooltip:AddLine(string.format("%s · 属性评分 %.1f → %.1f",label,upgrade.oldScore,upgrade.newScore),0.42,0.85,0.60,true)
+            GameTooltip:AddLine((label or "装备").." · "..A.Gear.UpgradeText(owner.advice,A.state),0.42,0.85,0.60,true)
             local links=gearLinks(owner.advice)
             if links~=owner.advice.item.link then GameTooltip:AddLine("换装搭配："..links,1,1,1,true) end
         end
