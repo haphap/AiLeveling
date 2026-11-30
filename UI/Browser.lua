@@ -1053,6 +1053,34 @@ local function dungeonScroll(parent)
     return scroll,content
 end
 
+-- Keep the client's displayed units, including percentage bonuses on Forever items.
+local function dungeonItemDetails(link,tooltipIDs,lines)
+    local types=Enum and Enum.TooltipDataLineType
+    if not (types and C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return end
+    local tip=C_TooltipInfo.GetHyperlink(link)
+    if not tip then return end
+    if tip.dataInstanceID then tooltipIDs[tip.dataInstanceID]=true end
+    for _,line in ipairs(tip.lines or {}) do
+        local text=line.leftText
+        if (not canaccessvalue or canaccessvalue(text)) and type(text)=="string" and text~="" then
+            local plain=text:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
+            local untyped=line.type==types.None
+            local stat=untyped and (plain:match("^%s*[%d+%-]") or plain:match("^%s*%(.-%d") or plain:match("^%s*（.-%d")
+                or plain:match("^每秒伤害%s*%d") or plain:match("^<.+>$"))
+            local equipPrefix=untyped and ITEM_SPELL_TRIGGER_ONEQUIP and ITEM_SPELL_TRIGGER_ONEQUIP~=""
+                and plain:sub(1,#ITEM_SPELL_TRIGGER_ONEQUIP)==ITEM_SPELL_TRIGGER_ONEQUIP
+            local effect=line.type==types.ItemSpellTriggerOnEquip or line.type==types.ItemSpellTriggerOnProc or line.type==types.ItemSpellTriggerOnUse
+            if stat or effect or equipPrefix or line.type==types.ItemEnchantmentPermanent then
+                local right=line.rightText
+                if (not canaccessvalue or canaccessvalue(right)) and type(right)=="string" and right~="" then
+                    text=text.."  ·  "..right
+                end
+                lines[#lines+1]=text
+            end
+        end
+    end
+end
+
 -- Only the selected source loads item links and upgrade estimates.
 function B:DungeonLoot(view,groups,x,top,width,maxHeight)
     local side=view.loot
@@ -1084,30 +1112,42 @@ function B:DungeonLoot(view,groups,x,top,width,maxHeight)
         side.source:SetHeight(math.max(metrics.button,side.source.text:GetStringHeight()+6))
         y=y+side.source:GetHeight()+metrics.gap
     end
-    if side.group~=group or side.tasks~=self.selected.tasks or side.refresh then
+    if side.group~=group or side.tasks~=self.selected.tasks or side.revision~=A.state.revision or side.refresh then
         local changed=side.group~=group
-        side.group,side.tasks,side.refresh=group,self.selected.tasks,nil
-        side.pending={}
-        local lines={}
+        side.group,side.tasks,side.revision,side.refresh=group,self.selected.tasks,A.state.revision,nil
+        side.pending,side.tooltipIDs={},{}
+        local blocks={}
         if group then
             local ids,upgrades={},{}
             for _,id in ipairs(group.items) do ids[id]=true end
-            for _,benefit in ipairs(A.Gear.DungeonBenefits(self.selected.dungeon,A.state,A.Data,ids)) do upgrades[benefit.item.id]=true end
+            for _,benefit in ipairs(A.Gear.DungeonBenefits(self.selected.dungeon,A.state,A.Data,ids)) do upgrades[benefit.item.id]=benefit end
             for _,id in ipairs(group.items) do
-                local name,link
-                if C_Item and C_Item.GetItemInfo then name,link=C_Item.GetItemInfo(id) end
-                local icon=C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+                local name,link,_,level,required,kind,subtype,stack,slot,icon
+                if C_Item and C_Item.GetItemInfo then
+                    name,link,_,level,required,kind,subtype,stack,slot,icon=C_Item.GetItemInfo(id)
+                end
                 if not link then
                     side.pending[id]=true
                     local db=A.Data.db
                     name=name or db and db.Item and db.Item.Get(id,"name")
                 end
+                icon=icon or C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
                 local source=group.observed and group.observed[id] and "实录" or group.beta and group.beta[id] and "测试服" or "图鉴"
-                lines[#lines+1]=(icon and ("|T"..icon..":15:15|t ") or "")..itemLink({id=id,name=name,link=link})..
-                    color(muted,"  "..source)..(upgrades[id] and color(green,"  提升") or "")
+                local lines={(icon and ("|T"..icon..":16:16|t ") or "")..itemLink({id=id,name=name,link=link})..color(muted,"  "..source)}
+                local meta={}
+                local slotName=slot and _G[slot]
+                if slotName and slotName~="" then meta[#meta+1]=slotName end
+                local category=subtype and subtype~="" and subtype or kind
+                if category and category~="" and category~=slotName then meta[#meta+1]=category end
+                if slot and slot~="" and level and level>0 then meta[#meta+1]="装等 "..level end
+                if required and required>0 then meta[#meta+1]="需 "..required.." 级" end
+                if #meta>0 then lines[#lines+1]=color(muted,table.concat(meta," · ")) end
+                if link then dungeonItemDetails(link,side.tooltipIDs,lines) end
+                if upgrades[id] then lines[#lines+1]=A.Gear.UpgradeText(upgrades[id]) end
+                blocks[#blocks+1]=table.concat(lines,"\n")
             end
         end
-        side.items:SetText(#lines>0 and table.concat(lines,"\n") or "暂无收录的掉落")
+        side.items:SetText(#blocks>0 and table.concat(blocks,"\n\n") or "暂无收录的掉落")
         if changed then side.scroll:SetVerticalScroll(0) end
     end
     local span=math.max(1,width-22)
@@ -1208,9 +1248,12 @@ function B:DungeonDetail(e)
         view.note:SetScript("OnLeave",function() GameTooltip:Hide() end)
         view.pickups=A.UI:Text(view.questContent,"body",colors.white);view.pickups:SetWordWrap(true)
         view:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-        view:SetScript("OnEvent",function(f,_,id,success)
-            if success and f.loot and f.loot.pending[id] then
-                f.loot.pending[id]=nil;f.loot.refresh=true
+        if C_TooltipInfo and C_TooltipInfo.GetHyperlink then view:RegisterEvent("TOOLTIP_DATA_UPDATE") end
+        view:SetScript("OnEvent",function(f,event,id,success)
+            local side=f.loot
+            if side and ((event=="GET_ITEM_INFO_RECEIVED" and success and side.pending[id]) or
+                (event=="TOOLTIP_DATA_UPDATE" and side.tooltipIDs[id])) then
+                side.refresh=true
                 f:SetScript("OnUpdate",function()
                     f:SetScript("OnUpdate",nil)
                     if f.tab=="loot" and f:IsVisible() and self.selected and self.selected.dungeon then self:DungeonDetail(self.selected) end

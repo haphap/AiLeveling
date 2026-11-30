@@ -706,9 +706,20 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
         GetMapArtLayerTextures=function() return {321} end}
     local browser=ui.Browser
     local itemInfo,loaded=C_Item.GetItemInfo,false
+    local oldTooltip,oldSlot=C_TooltipInfo,INVTYPE_2HWEAPON
+    INVTYPE_2HWEAPON="双手"
+    Enum={TooltipDataLineType={None=0,ItemSpellTriggerOnProc=46}}
+    local proc=false
+    C_TooltipInfo={GetHyperlink=function(link)
+        if not link:find("item:101",1,true) then return end
+        return {dataInstanceID=812,lines={{type=22,leftText="装备已加载"},
+            {type=0,leftText="126 - 190 伤害",rightText="速度 3.70"},
+            {type=0,leftText="+5 力量"},{type=0,leftText="（每秒伤害 42.7）"},
+            {type=46,leftText=proc and "击中时可能：造成物理伤害" or ""},{type=11,leftText="售价"}}}
+    end}
     C_Item.GetItemInfo=function(id)
         if id~=101 then return itemInfo(id) end
-        if loaded then return "装备已加载","|Hitem:101|h[装备已加载]|h" end
+        if loaded then return "装备已加载","|Hitem:101|h[装备已加载]|h",3,49,44,"武器","锤",1,"INVTYPE_2HWEAPON",1 end
     end
     ui.details:Show();ui:SelectTab(4)
     local view=browser.dungeonDetail
@@ -734,7 +745,14 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     browser:DungeonDetail(browser.selected);eq(scored,3)
     loaded=true;view.IsVisible=view.IsShown
     view.scripts.OnEvent(view,"GET_ITEM_INFO_RECEIVED",101,true);view.scripts.OnUpdate(view)
-    assert(view.loot.items:GetText():find("装备已加载",1,true));eq(browser.info:GetVerticalScroll(),15)
+    local lootText=view.loot.items:GetText()
+    for _,field in ipairs({"装备已加载","双手 · 锤 · 装等 49 · 需 44 级","+5 力量","速度 3.70","每秒伤害 42.7"}) do
+        assert(lootText:find(field,1,true),field)
+    end
+    assert(not lootText:find("售价",1,true));eq(browser.info:GetVerticalScroll(),15)
+    proc=true
+    view.scripts.OnEvent(view,"TOOLTIP_DATA_UPDATE",812);view.scripts.OnUpdate(view)
+    assert(view.loot.items:GetText():find("击中时可能：造成物理伤害",1,true))
     atlas.layer:Click();B.menu["入口洞穴"].callback()
     eq(atlas.canvas.tiles[1].texture,"图层2")
     local pin=atlas.canvas.pins[1]
@@ -759,6 +777,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     eq(view.tab,"quests");eq(view.questPage,1);assert(not view.pager:IsShown());eq(view.questScroll:GetVerticalScroll(),0);view.tabs.loot:Click()
     eq(view.loot.items:GetText(),"暂无收录的掉落");assert(not view.loot.source:IsShown())
     assert(not view.rows[1]:IsShown())
+    C_TooltipInfo,INVTYPE_2HWEAPON=oldTooltip,oldSlot
     C_Map,DF_NS=oldMap,previous;B.finish()
 end)
 
