@@ -114,6 +114,34 @@ test("实景菱形和光点在死亡及副本外路点时收起，寻尸和本�
     enabled=false;B.state.inInstance=false;check(false,5);check(false,5)
     DaylightUIQuestMarker,DaylightUI,C_SuperTrack,Enum,C_Map,C_QuestLog,UnitIsGhost,C_Navigation=oldMarker,oldUI,oldTrack,oldEnum,oldMap,oldLog,oldGhost,oldNav
 end)
+test("要塞内站定时隐藏轮换的飞行测距点，保留玩家的正常导航",function()
+    local B=fixture({})
+    local oldDF,oldEnum,oldTrack,oldUI,oldMarker=DF_NS,Enum,C_SuperTrack,DaylightUI,DaylightUIQuestMarker
+    local running,kind,pinType,id=true,6,2,13
+    Enum={SuperTrackingType={MapPin=6,Quest=0},SuperTrackingMapPinType={TaxiNode=2}}
+    DF_NS={PathLocator={IsRunning=function() return running end},
+        PathAnchors={maps={[3039]={13,10,11}},fallback={559}}}
+    C_SuperTrack={GetHighestPrioritySuperTrackingType=function() return kind end,
+        GetSuperTrackedMapPin=function() return pinType,id end}
+    local marker,trail=widget(),widget()
+    DaylightUIQuestMarker=marker
+    local nav={Trail=function() return trail end,Refresh=function() marker:Show();trail:Show() end}
+    DaylightUI={GetModule=function() return {ns={Nav=nav}} end}
+    B.state.inInstance,B.state.instanceId,B.state.dead=true,3039,false
+    local function check(visible)
+        B.Navigation:Update();eq(marker:IsShown(),visible);eq(trail:IsShown(),visible)
+    end
+    check(false)
+    id=10;check(false);assert(B.Navigation:WorldMarkerStatus():find("测距点 #10",1,true))
+    id=999;check(true) -- a real taxi pin outside the locator's pool
+    id=11;pinType=3;check(true) -- another kind of map pin with the same ID
+    pinType=2;kind=0;check(true) -- a real quest outranks the background measurement
+    kind=6;running=false;check(true)
+    running=true;B.state.instanceId=100;check(true)
+    id=559;check(false) -- a dungeon using the locator's fallback anchors
+    B.state.inInstance=false;check(true)
+    DF_NS,Enum,C_SuperTrack,DaylightUI,DaylightUIQuestMarker=oldDF,oldEnum,oldTrack,oldUI,oldMarker
+end)
 test("西部前线光柱使用对应路点的高度且不覆盖玩家标记",function()
     local B=fixture()
     local oldAPI,oldMap,oldPoint,oldCombat=WaypointUIAPI,C_Map,UiMapPoint,InCombatLockdown

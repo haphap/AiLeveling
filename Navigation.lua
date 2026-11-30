@@ -1042,7 +1042,25 @@ end
 
 -- Both world markers follow C_Navigation.GetFrame(). Let WaypointUI have the
 -- text below it while its caption is visible. DaylightUI still draws the trail.
-local hiddenDaylightDistance, suspendedDaylightNav
+local hiddenDaylightDistance, suspendedDaylightNav, locatorNode
+
+-- DungeonsForever cycles taxi pins to locate the player on its dungeon map.
+-- Its locator hides Blizzard's beacon, but DaylightUI draws a separate one.
+local function dungeonLocatorNode(state)
+    local locator=DF_NS and DF_NS.PathLocator
+    local anchors=DF_NS and DF_NS.PathAnchors
+    local pinTypes=Enum and Enum.SuperTrackingMapPinType
+    if not (locator and locator.IsRunning and locator.IsRunning() and anchors and pinTypes and
+        pinTypes.TaxiNode~=nil and C_SuperTrack and C_SuperTrack.GetSuperTrackedMapPin) then return end
+    local kind,id=C_SuperTrack.GetSuperTrackedMapPin()
+    if issecretvalue and (issecretvalue(kind) or issecretvalue(id)) then return end
+    if kind~=pinTypes.TaxiNode or not id then return end
+    local nodes=anchors.maps and anchors.maps[state.instanceId] or anchors.fallback
+    for _,node in ipairs(nodes or {}) do
+        if node==id then return id end
+    end
+end
+
 local function skipWorldMarker()
     local state=A.state
     if not (state.dead or state.inInstance) then return false end
@@ -1053,7 +1071,11 @@ local function skipWorldMarker()
         if not (UnitIsGhost and UnitIsGhost("player")) then return true end
         return types and types.Corpse~=nil and kind~=types.Corpse
     end
-    if not (types and kind~=nil and state.instanceId) then return false end
+    if not (types and state.instanceId) then return false end
+    if kind==nil or kind==types.MapPin then
+        local node=dungeonLocatorNode(state)
+        return node~=nil,node
+    end
     local map
     if kind==types.UserWaypoint then
         local pin=C_Map and C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
@@ -1076,7 +1098,9 @@ end
 
 local function syncWorldMarkers()
     local marker=DaylightUIQuestMarker
-    if marker and skipWorldMarker() then
+    local hideMarker
+    if marker then hideMarker,locatorNode=skipWorldMarker() else locatorNode=nil end
+    if hideMarker then
         local mod=DaylightUI and DaylightUI.GetModule and DaylightUI:GetModule("Quests")
         local nav=mod and mod.ns and mod.ns.Nav
         if nav and nav.Trail and nav.Refresh and marker:IsShown() then
@@ -1118,7 +1142,9 @@ function N:WorldMarkerStatus()
     add("DaylightUI",DaylightUIQuestMarker and DaylightUIQuestMarker.dist)
     add("WaypointUI",WUIWaypointFrame and WUIWaypointFrame.Footer and WUIWaypointFrame.Footer.DistanceText)
     add("系统",SuperTrackedFrame and SuperTrackedFrame.DistanceText)
-    if suspendedDaylightNav then visible[#visible+1]="DaylightUI 实景指引已收起" end
+    if suspendedDaylightNav then
+        visible[#visible+1]="DaylightUI 实景指引已收起"..(locatorNode and "（DungeonsForever 测距点 #"..locatorNode.."）" or "")
+    end
     return #visible>0 and table.concat(visible,"，") or "未检测到距离文字"
 end
 
