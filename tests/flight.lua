@@ -357,6 +357,25 @@ test("飞行保留手动目的地且不混入步行校准",function()
     B.Navigation:SetPlan({fallback=action,revision=B.state.revision})
     B.Navigation:Update();eq(nav,external);eq(B.guide,action)
     nav=nil;B.Navigation:Update();eq(nav.flags,"AiLeveling");eq(B.distance,nil)
+    B.Navigation.manual={action=action,actions={action},index=1,inInstance=false}
+    local native={uiMapID=nav.mapID,position={x=nav.x,y=nav.y}}
+    C_Map={GetUserWaypoint=function() return native end}
+    WaypointUIAPI.Navigation.IsUserNavigationTracked=function() return false end
+    WaypointUIAPI.Navigation.ClearUserNavigation=function(preserve,suppressAdvance)
+        assert(suppressAdvance)
+        if not preserve then native=nil end
+        nav=nil
+    end
+    before=created
+    B.state.dead=true;B.Navigation:Update();eq(nav,nil);eq(native,nil);eq(B.guide,nil)
+    eq(#B.Navigation:MapPoints(),0);eq(B.Navigation.manual.index,1)
+    -- A different native waypoint and another owner's pin survive the graveyard refresh.
+    native={uiMapID=2,position={x=.4,y=.2}}
+    nav={flags="AiLeveling",mapID=1,x=.9,y=0}
+    B.Navigation:RefreshPins(true);eq(nav,nil);eq(native.uiMapID,2)
+    nav=external;B.Navigation:Update();eq(nav,external);eq(created,before)
+    B.state.dead=false;nav=nil;B.Navigation:Update();eq(B.guide,action);eq(nav.flags,"AiLeveling")
+    C_Map=previousMap
     WaypointUIAPI=nil
 end)
 test("空中规划门控并丢弃起飞前尚未发布的计算",function()

@@ -1166,6 +1166,9 @@ test("Shortest Path 的实走步骤跟随路段更新且保留玩家改道",func
     colocated[2]=nil;B.state=setmetatable({},{__index=B.state});expectedHandins="1"
     provider:Sync(B.action);eq(calls,4)
     B.char.paused=true;provider:Sync(legacy);eq(owner,nil);eq(provider.journey,nil)
+    B.char.paused=false;B.state.dead=true
+    owner="AiLeveling";provider:Sync(nil);eq(owner,nil)
+    owner="玩家";provider:Sync(nil);eq(owner,"玩家");eq(calls,4)
     ShortestPathForever=old;B.finish()
 end)
 

@@ -159,7 +159,8 @@ test("船舶导航在码头等候跨图保持并只推进到站步骤",function(
     n.actions={transit,goal};n.index=1
     local changed={kind="objective",questId=9,position={map=2,x=0.6,y=0}}
     n:SetPlan({fallback=changed});eq(n:Current(),changed)
-    n.actions={transit,goal};n.index=1;s.dead=true;n:SetPlan({fallback=goal});eq(n:Current(),goal)
+    n.actions={transit,goal};n.index=1;s.dead=true;n:SetPlan({fallback=goal});eq(n:Current(),nil)
+    s.dead=false;eq(n:Current(),goal)
     GetTime,GetPlayerFacing=oldTime,oldFacing
 end)
 end

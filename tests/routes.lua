@@ -15,6 +15,19 @@ test("目的地连线与当前交通停靠点一致",function()
     eq(B.Routes.Endpoints(a,B.Navigation.Target(boat),1),nil)
     eq(B.Routes.Endpoints(c,c,2),nil)
 end)
+test("要塞小地图只指向本内目标，死亡时收起箭头",function()
+    local B,adds=setupMap()
+    local nav=B.Navigation
+    B.settings.pins,B.settings.minimapPins=true,true
+    B.state.inInstance,B.state.instanceId=true,3039
+    local target={kind="objective",questId=1,position=point(.5,.6)}
+    nav.hbd={GetWorldCoordinatesFromZone=function(_,x,y,map) return x,y,map==2 and 3039 or 0 end}
+    nav:SetPlan({fallback=target});eq(adds.mini,0);eq(nav.edgePin,nil)
+    target.position.map=2;nav:DrawPins();eq(adds.mini,1);assert(nav.edgePin)
+    B.state.dead=true;nav:RefreshPins();eq(nav.edgePin,nil);eq(nav.pins[2]:IsShown(),false)
+    B.state.dead=false;nav:RefreshPins();eq(adds.mini,2);eq(nav.edgePin,nav.pins[2])
+    B.finish()
+end)
 test("总览坐标转换须匹配世界实例且区域楼层只精确匹配",function()
     local B=engine()
     local hbd={GetWorldCoordinatesFromZone=function(_,x,y,map) return x*100,y*100,map==1 and 100 or 200 end,

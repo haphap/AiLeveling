@@ -193,7 +193,8 @@ function N:TrackerPlan(plan,state)
 end
 
 function N:LocalAction()
-    if A.Transport and A.Transport.tram and not A.state.dead then return A.Transport.tram end
+    if A.state.dead then return end
+    if A.Transport and A.Transport.tram then return A.Transport.tram end
     local flight=A.Transport and A.Transport:FlightGate()
     if flight then return flight end
     local hearth=A.Hearth and A.Hearth:Gate()
@@ -327,7 +328,7 @@ function N:SetUpcomingQuest(action)
 end
 
 function N:MapPoints()
-    if A.settings.mapTaskScope=="off" then return {} end
+    if A.state.dead or A.settings.mapTaskScope=="off" then return {} end
     local points,seen,turnins,recipients,routeCount={},{},{},{},0
     local current=self:Current()
     local sequence=self:Sequence()
@@ -712,7 +713,7 @@ function N:SyncWaypointUI(force)
         return external and "external" or nil
     end
     -- WaypointUI tracks the pin but hides its world HUD inside dungeons.
-    local enabled=A.settings.waypointUI~=false and not A.state.inInstance and not external
+    local enabled=A.settings.waypointUI~=false and not (A.state.dead or A.state.inInstance or external)
     local action=enabled and self:Current()
     local nav=api.GetUserNavigation()
     local owned=nav and nav.flags=="AiLeveling"
@@ -743,7 +744,14 @@ function N:SyncWaypointUI(force)
     local target=action and N.Target(action)
     if not target or A.char.paused or action.kind=="flight" or action.mode=="hearth" or action.publicTransit and action.atDeparture or
         C_Map and C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(target.map) then
-        if owned then api.ClearUserNavigation(not userTracked,true) end
+        if owned then
+            -- Death can switch super-tracking to the corpse while our native pin still exists.
+            local pin=not userTracked and C_Map and C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
+            local matches=pin and pin.position and sameMapSpot(pin.uiMapID,pin.position.x,pin.position.y,
+                {map=nav.mapID,x=nav.x,y=nav.y})
+            api.ClearUserNavigation(not (userTracked or matches),true)
+            self.heightPin=nil
+        end
         return external and "external" or nil
     end
     local q=action.questId and ((A.state.quests or {})[action.questId] or A.Data and A.Data:GetQuest(action.questId))
@@ -950,9 +958,17 @@ function N:RefreshPins(force)
     self:DrawPins()
 end
 
+local function minimapTarget(position)
+    if not A.state.inInstance then return true end
+    -- Outdoor coordinates can share the player's UI map around an instance entrance.
+    if not (N.hbd and A.state.instanceId) then return false end
+    local _,_,instance=N.hbd:GetWorldCoordinatesFromZone(position.x,position.y,position.map)
+    return instance==A.state.instanceId
+end
+
 function N:DrawPins()
     syncNativeOffers()
-    if self.mapAreaAction and (not isAreaTarget(self.mapAreaAction) or A.char.paused or A.settings.mapTaskScope=="off") then clearMapArea() end
+    if self.mapAreaAction and (not isAreaTarget(self.mapAreaAction) or A.state.dead or A.char.paused or A.settings.mapTaskScope=="off") then clearMapArea() end
     self.hasHandinPins=nil
     if not self.hbdPins then return end
     self.hbdPins:RemoveAllWorldMapIcons(self)
@@ -994,7 +1010,7 @@ function N:DrawPins()
             self.hbdPins:AddWorldMapIconMap(self,pin,pos.map,pos.x,pos.y,1,
                 (areaHit or handin and (point.order or #point.actions>1)) and "PIN_FRAME_LEVEL_WAYPOINT_LOCATION" or nil)
         end
-        if A.settings.minimapPins and (not delegated or areaHit) and (point.current or nearby) then
+        if A.settings.minimapPins and (not delegated or areaHit) and (point.current or nearby) and minimapTarget(pos) then
             local pin=self.pins[index+2] or mapPin(true);self.pins[index+2]=pin
             stylePin(pin,point,point.current and action or nearby,r,g,b,areaHit,groups)
             if edge then

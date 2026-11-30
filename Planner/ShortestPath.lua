@@ -98,7 +98,7 @@ function P:Sync(action)
     local same=sameGoal(self.goal,goal)
     local ids,key=self.handinIDs,self.handinKey
     if not same or goal and goal.kind=="turnin" and self.handinState~=state then ids,key=handins(goal,state) end
-    if same and key==self.handinKey then
+    if same and key==self.handinKey and (goal or not api.CurrentStop(owner)) then
         local renamed=title~=self.title
         self.title=title
         if renamed and title and self.owned and api.RenameStop then
@@ -118,7 +118,7 @@ function P:Sync(action)
         return
     end
     -- Wait for the next normal navigation update after loading or combat.
-    if InCombatLockdown() or goal and not state.position then return end
+    if goal and (InCombatLockdown() or not state.position) then return end
     local status=api.JourneyState()
     if not status then return end
     local ours=status.owner==owner

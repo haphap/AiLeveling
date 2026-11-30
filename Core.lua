@@ -340,6 +340,14 @@ function A:Diagnostics()
         "最低装备耐久: "..tostring(self.state and self.state.durability),
         "原生飞行状态: "..tostring(self.state and self.state.onTaxi),
         "实机验证: 待完成" }
+    local edge=self.Navigation and self.Navigation.edgePin
+    lines[#lines+1]="AiLeveling 小地图方向箭头: "..(edge and edge.arrow:IsVisible() and "显示中" or "未显示")
+    local waypoint=WaypointUIAPI and WaypointUIAPI.Navigation
+    local pin=waypoint and waypoint.GetUserNavigation and waypoint.GetUserNavigation()
+    if pin then lines[#lines+1]="WaypointUI 路点来源: "..tostring(pin.flags or "未标明") end
+    local spf=ShortestPathForever and ShortestPathForever.API
+    local trip=spf and spf.JourneyState and spf.JourneyState()
+    if trip and trip.owner then lines[#lines+1]="Shortest Path Forever 路线来源: "..tostring(trip.owner) end
     if self.Progression and self.state and self.Experience then
         local curve,source=self.Progression.Curve(self.state)
         lines[#lines+1]="升级经验门槛: "..(curve and "参考表与当前门槛已匹配" or source)
