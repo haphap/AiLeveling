@@ -958,12 +958,18 @@ function N:RefreshPins(force)
     self:DrawPins()
 end
 
+local function mapInstance(map)
+    if map and N.hbd then
+        local _,_,instance=N.hbd:GetWorldCoordinatesFromZone(.5,.5,map)
+        return instance
+    end
+end
+
 local function minimapTarget(position)
     if not A.state.inInstance then return true end
     -- Outdoor coordinates can share the player's UI map around an instance entrance.
     if not (N.hbd and A.state.instanceId) then return false end
-    local _,_,instance=N.hbd:GetWorldCoordinatesFromZone(position.x,position.y,position.map)
-    return instance==A.state.instanceId
+    return mapInstance(position.map)==A.state.instanceId
 end
 
 function N:DrawPins()
@@ -1036,9 +1042,54 @@ end
 
 -- Both world markers follow C_Navigation.GetFrame(). Let WaypointUI have the
 -- text below it while its caption is visible. DaylightUI still draws the trail.
-local hiddenDaylightDistance
-local function syncWorldMarkerText()
+local hiddenDaylightDistance, suspendedDaylightNav
+local function skipWorldMarker()
+    local state=A.state
+    if not (state.dead or state.inInstance) then return false end
+    local types=Enum and Enum.SuperTrackingType
+    local kind=C_SuperTrack and C_SuperTrack.GetHighestPrioritySuperTrackingType and C_SuperTrack.GetHighestPrioritySuperTrackingType()
+    if issecretvalue and issecretvalue(kind) then return false end
+    if state.dead then
+        if not (UnitIsGhost and UnitIsGhost("player")) then return true end
+        return types and types.Corpse~=nil and kind~=types.Corpse
+    end
+    if not (types and kind~=nil and state.instanceId) then return false end
+    local map
+    if kind==types.UserWaypoint then
+        local pin=C_Map and C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
+        map=pin and pin.uiMapID
+    elseif kind==types.Quest then
+        local id=C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID()
+        if type(id)=="number" and not (issecretvalue and issecretvalue(id)) and id>0 and C_QuestLog and C_QuestLog.GetNextWaypoint then
+            map=C_QuestLog.GetNextWaypoint(id)
+        end
+    else return false end
+    -- A dungeon can keep the previous distance after losing the screen projection.
+    if C_Navigation and C_Navigation.HasValidScreenPosition then
+        local valid=C_Navigation.HasValidScreenPosition()
+        if not (issecretvalue and issecretvalue(valid)) and valid==false then return true end
+    end
+    if issecretvalue and issecretvalue(map) then return false end
+    local instance=mapInstance(map)
+    return instance~=nil and instance~=state.instanceId
+end
+
+local function syncWorldMarkers()
     local marker=DaylightUIQuestMarker
+    if marker and skipWorldMarker() then
+        local mod=DaylightUI and DaylightUI.GetModule and DaylightUI:GetModule("Quests")
+        local nav=mod and mod.ns and mod.ns.Nav
+        if nav and nav.Trail and nav.Refresh and marker:IsShown() then
+            marker:Hide()
+            local trail=nav.Trail()
+            if trail then trail:Hide() end
+            suspendedDaylightNav=nav
+        end
+    elseif suspendedDaylightNav then
+        -- Re-read the user's current marker and trail settings on resume.
+        suspendedDaylightNav.Refresh()
+        suspendedDaylightNav=nil
+    end
     local label=marker and marker.dist
     local hide
     if label and marker:IsVisible() then
@@ -1057,8 +1108,22 @@ local function syncWorldMarkerText()
     end
 end
 
+function N:WorldMarkerStatus()
+    local visible={}
+    local function add(source,label)
+        if not hasWaypointText(label) then return end
+        local text=label:GetText()
+        visible[#visible+1]=source..((issecretvalue and issecretvalue(text)) and "" or " "..text)
+    end
+    add("DaylightUI",DaylightUIQuestMarker and DaylightUIQuestMarker.dist)
+    add("WaypointUI",WUIWaypointFrame and WUIWaypointFrame.Footer and WUIWaypointFrame.Footer.DistanceText)
+    add("系统",SuperTrackedFrame and SuperTrackedFrame.DistanceText)
+    if suspendedDaylightNav then visible[#visible+1]="DaylightUI 实景指引已收起" end
+    return #visible>0 and table.concat(visible,"，") or "未检测到距离文字"
+end
+
 function N:Update()
-    syncWorldMarkerText()
+    syncWorldMarkers()
     local action
     if A.ShortestPath and ShortestPathForever then
         local current=self:LocalAction()

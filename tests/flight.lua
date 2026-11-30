@@ -72,6 +72,48 @@ test("实景导航地点和距离交给可见的 WaypointUI，文字消失后恢
     distance:Hide();yards.shown=true;refresh(false);WUIWaypointFrame=nil;refresh(false)
     DaylightUIQuestMarker,WUIWaypointFrame,WUIPinpointFrame=marker,waypoint,pinpoint
 end)
+test("实景菱形和光点在死亡及副本外路点时收起，寻尸和本地目标按当前设置恢复",function()
+    local B=fixture({})
+    local oldMarker,oldUI,oldTrack,oldEnum,oldMap,oldLog,oldGhost,oldNav=DaylightUIQuestMarker,DaylightUI,C_SuperTrack,Enum,C_Map,C_QuestLog,UnitIsGhost,C_Navigation
+    local marker,trail=widget(),widget()
+    local targetMap,kind,ghost,enabled,restores=1,0,false,true,0
+    local types={Quest=0,UserWaypoint=1,Corpse=2}
+    Enum={SuperTrackingType=types}
+    C_SuperTrack={GetHighestPrioritySuperTrackingType=function() return kind end,GetSuperTrackedQuestID=function() return 42 end}
+    C_QuestLog={GetNextWaypoint=function(id) eq(id,42);return targetMap,.2,.3 end}
+    C_Map={GetUserWaypoint=function() return {uiMapID=targetMap} end}
+    local projected=true
+    C_Navigation={HasValidScreenPosition=function() return projected end}
+    UnitIsGhost=function() return ghost end
+    local nav={Trail=function() return trail end,Refresh=function()
+        restores=restores+1;marker:SetShown(enabled);trail:SetShown(enabled)
+    end}
+    DaylightUI={GetModule=function(_,name) eq(name,"Quests");return {ns={Nav=nav}} end}
+    DaylightUIQuestMarker=marker
+    marker.dist=widget();marker.dist:SetText("8818码")
+    marker.IsVisible=marker.IsShown
+    marker.dist.IsVisible=function() return marker:IsShown() end
+    marker.dist.GetEffectiveAlpha=function() return 1 end
+    local function check(shown,count)
+        B.Navigation:Update();eq(marker:IsShown(),shown);eq(trail:IsShown(),shown);eq(restores,count)
+    end
+    B.state.inInstance,B.state.instanceId=true,1
+    check(true,0);assert(B.Navigation:WorldMarkerStatus():find("DaylightUI 8818码",1,true))
+    targetMap=2;check(false,0);check(false,0)
+    assert(B.Navigation:WorldMarkerStatus():find("已收起",1,true))
+    kind=types.UserWaypoint;nav.Refresh();check(false,1)
+    targetMap=1;check(true,2)
+    B.state.dead=true;kind=types.Corpse;check(false,2)
+    ghost=true;kind=types.Quest;check(false,2)
+    kind=types.Corpse;check(true,3)
+    B.state.dead,ghost=false,false
+    kind,targetMap=types.Quest,nil
+    projected=false;check(false,3)
+    projected=true;check(true,4)
+    kind,targetMap=types.UserWaypoint,2;check(false,4)
+    enabled=false;B.state.inInstance=false;check(false,5);check(false,5)
+    DaylightUIQuestMarker,DaylightUI,C_SuperTrack,Enum,C_Map,C_QuestLog,UnitIsGhost,C_Navigation=oldMarker,oldUI,oldTrack,oldEnum,oldMap,oldLog,oldGhost,oldNav
+end)
 test("西部前线光柱使用对应路点的高度且不覆盖玩家标记",function()
     local B=fixture()
     local oldAPI,oldMap,oldPoint,oldCombat=WaypointUIAPI,C_Map,UiMapPoint,InCombatLockdown

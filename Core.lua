@@ -342,6 +342,9 @@ function A:Diagnostics()
         "实机验证: 待完成" }
     local edge=self.Navigation and self.Navigation.edgePin
     lines[#lines+1]="AiLeveling 小地图方向箭头: "..(edge and edge.arrow:IsVisible() and "显示中" or "未显示")
+    if self.Navigation and self.Navigation.WorldMarkerStatus then
+        lines[#lines+1]="实景导航距离: "..self.Navigation:WorldMarkerStatus()
+    end
     local waypoint=WaypointUIAPI and WaypointUIAPI.Navigation
     local pin=waypoint and waypoint.GetUserNavigation and waypoint.GetUserNavigation()
     if pin then lines[#lines+1]="WaypointUI 路点来源: "..tostring(pin.flags or "未标明") end
