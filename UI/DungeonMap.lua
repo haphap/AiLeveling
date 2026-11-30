@@ -261,13 +261,17 @@ function B:DungeonMap(view,e,groups,top,width,filter)
                 pin.selectLabel=pin.task and "点击查看任务" or "点击查看装备掉落"
                 pin.select=function()
                     GameTooltip:Hide()
-                    if pin.task then view.expanded=pin.task.id else view.boss=pin.boss end
+                    if pin.task then view.tab="quests";view.expanded=pin.task.id
+                    else view.tab="loot";view.boss=pin.boss end
                     self:DungeonDetail(self.selected)
                     local row
                     if pin.task then
                         for _,r in ipairs(view.rows) do if r.questId==pin.task.id and r:IsShown() then row=r;break end end
                     end
-                    if row then self.info:SetVerticalScroll(math.min(row.scrollOffset,math.max(0,self.infoChild:GetHeight()-self.info:GetHeight()))) end
+                    if row then
+                        local limit=math.max(0,view.questContent:GetHeight()-view.questScroll:GetHeight())
+                        view.questScroll:SetVerticalScroll(math.min(row.scrollOffset,limit))
+                    end
                 end
             end
         end

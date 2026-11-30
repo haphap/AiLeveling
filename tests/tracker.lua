@@ -711,13 +711,16 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     end
     ui.details:Show();ui:SelectTab(4)
     local view=browser.dungeonDetail
-    eq(direction,0);eq(scored,1);assert(view.rows[1]:IsShown() and view.loot:IsShown())
+    eq(direction,0);eq(scored,0);eq(view.tab,"quests");eq(view.loot,nil)
+    assert(view.questScroll:IsShown() and view.rows[1]:GetParent()==view.questContent)
     local atlas=view.atlas
     eq(#atlas.pages,4);eq(view.mapPage.label,"大厅");eq(atlas.canvas.tiles[1].texture,"图层1")
-    assert(atlas:GetWidth()<view:GetWidth() and view.loot.point[2]>=atlas:GetWidth())
+    assert(atlas:GetWidth()<view:GetWidth() and view.questScroll.point[2]>=atlas:GetWidth())
+    view.tabs.loot:Click();eq(scored,1);assert(view.loot:IsShown() and not view.questScroll:IsShown())
     view.loot.source:Click();B.menu["第二位  ·  1 件"].callback()
     assert(view.loot.items:GetText():find("item:102",1,true))
-    browser.info:SetVerticalScroll(15);atlas.canvas.pins[1]:Click()
+    view.tabs.quests:Click();assert(not view.loot:IsShown())
+    browser.info:SetVerticalScroll(15);atlas.canvas.pins[1]:Click();eq(view.tab,"loot")
     eq(view.boss,1);eq(scored,3);eq(browser.info:GetVerticalScroll(),15)
     assert(atlas.canvas:IsShown() and view.rows[1]:IsShown())
     eq(#browser:DungeonDropGroups(70)[1].items,2)
@@ -730,8 +733,11 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     eq(atlas.canvas.tiles[1].texture,"图层2")
     local pin=atlas.canvas.pins[1]
     eq(pin.rows[1].point.x,.25);eq(pin.rows[1].point.y,.75)
-    view.chart.legend[2]:Click();eq(view.chart.filter,1);assert(not pin:IsShown());eq(view.rows[1].questId,2);assert(not view.rows[2]:IsShown())
-    view.chart.legend[2]:Click();assert(pin:IsShown());pin:Click();eq(view.expanded,1);eq(direction,1)
+    view.chart.legend[2]:Click();eq(view.chart.filter,1);eq(view.tab,"quests");assert(not pin:IsShown());eq(view.rows[1].questId,2);assert(not view.rows[2]:IsShown())
+    view.chart.legend[2]:Click();assert(pin:IsShown());view.tabs.loot:Click();pin:Click()
+    eq(view.expanded,1);eq(direction,1);eq(view.tab,"quests");eq(view.mapPage.label,"入口洞穴")
+    eq(view.questScroll:GetVerticalScroll(),math.min(view.rows[1].scrollOffset,math.max(0,view.questContent:GetHeight()-view.questScroll:GetHeight())))
+    eq(browser.info:GetVerticalScroll(),15)
     atlas.layer:Click();B.menu["1455"].callback()
     eq(view.mapPage.pins[1].key,"ready");eq(atlas.canvas.tiles[1].texture,321)
     DF_NS=nil;browser:DungeonDetail(browser.selected)
@@ -742,6 +748,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     browser.selected={key=empty.id,title=empty.title,dungeon=empty,tasks={},levels="推荐 40 级"}
     browser:DungeonDetail(browser.selected)
     eq(view.chart.filter,nil);eq(#atlas.pages,0);assert(not atlas.canvas:IsShown())
+    eq(view.tab,"quests");eq(view.questScroll:GetVerticalScroll(),0);view.tabs.loot:Click()
     eq(view.loot.items:GetText(),"暂无收录的掉落");assert(not view.loot.source:IsShown())
     assert(not view.rows[1]:IsShown())
     C_Map,DF_NS=oldMap,previous;B.finish()

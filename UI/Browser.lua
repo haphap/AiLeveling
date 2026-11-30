@@ -617,7 +617,7 @@ local function regionProgress(zone,state)
     return stats
 end
 
-local function newProgressChart(self,parent,states,labels)
+local function newProgressChart(self,parent,states,labels,onFilter)
     local chart=CreateFrame("Frame",nil,parent)
     chart.states=states
     chart.labels,chart.values,chart.segments,chart.legend={},{},{},{}
@@ -630,7 +630,8 @@ local function newProgressChart(self,parent,states,labels)
         local segment=chart:CreateTexture(nil,"ARTWORK");segment:SetColorTexture(unpack(status.tint))
         local b=A.UI:ListButton(chart,"",100,function()
             chart.filter=chart.filter~=key and key or nil
-            self.info:SetVerticalScroll(0);self:Detail()
+            if onFilter then onFilter() else self.info:SetVerticalScroll(0) end
+            self:Detail()
         end,"guideLabel")
         b:HookScript("OnEnter",function(button)
             GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
@@ -1041,13 +1042,18 @@ local function lootSourceName(group)
     return name..(group.wing and " · "..group.wing or "")
 end
 
+local function dungeonScroll(parent)
+    local scroll=CreateFrame("ScrollFrame",nil,parent,"UIPanelScrollFrameTemplate")
+    local content=CreateFrame("Frame",nil,scroll);content:SetSize(1,1)
+    enableDetailLinks(content);scroll:SetScrollChild(content)
+    return scroll,content
+end
+
 -- Only the selected source loads item links and upgrade estimates.
 function B:DungeonLoot(view,groups,x,top,width,maxHeight)
     local side=view.loot
     if not side then
         side=CreateFrame("Frame",nil,view);view.loot=side
-        side.heading=A.UI:Text(side,"guideAction",colors.white)
-        side.heading:SetPoint("TOPLEFT")
         side.source=A.UI:ListButton(side,"",1,function(button)
             A.UI:Menu(button,function(_,menu)
                 for i,g in ipairs(side.groups) do
@@ -1057,16 +1063,14 @@ function B:DungeonLoot(view,groups,x,top,width,maxHeight)
                 end
             end)
         end,"guideLabel")
-        side.scroll=CreateFrame("ScrollFrame",nil,side,"UIPanelScrollFrameTemplate")
-        side.content=CreateFrame("Frame",nil,side.scroll);side.content:SetSize(1,1)
-        enableDetailLinks(side.content);side.scroll:SetScrollChild(side.content)
+        side.scroll,side.content=dungeonScroll(side)
         side.items=A.UI:Text(side.content,"guideBody",colors.white)
         side.items:SetPoint("TOPLEFT");side.items:SetWordWrap(true)
         side.items:SetSpacing(metrics.gap)
     end
     side.groups=groups;side:SetPoint("TOPLEFT",x,-top);side:SetWidth(width)
-    side.heading:SetText("装备掉落");side.heading:SetWidth(width)
-    local y=side.heading:GetStringHeight()+metrics.tight
+    side:Show()
+    local y=0
     local group=groups[view.boss] or groups[1]
     side.source:SetShown(group~=nil)
     if group then
@@ -1165,7 +1169,18 @@ function B:DungeonDetail(e)
         view=CreateFrame("Frame",nil,self.infoChild);view:SetWidth(width)
         self.dungeonDetail=view;view.rows={}
         view.levels=A.UI:Text(view,"body",colors.muted)
-        view.chart=newProgressChart(self,view,dungeonStates,{"副本任务完成度","本次可做","任务经验"})
+        view.questScroll,view.questContent=dungeonScroll(view)
+        view.tabs={}
+        for i,label in ipairs({"任务","装备掉落"}) do
+            local tab=i==1 and "quests" or "loot"
+            view.tabs[tab]=A.UI:ListButton(view,label,1,function()
+                if view.tab==tab then return end
+                view.tab=tab;self:DungeonDetail(self.selected)
+            end,"guideLabel")
+        end
+        view.chart=newProgressChart(self,view,dungeonStates,{"副本任务完成度","本次可做","任务经验"},function()
+            view.tab="quests";view.questScroll:SetVerticalScroll(0)
+        end)
         view.hint=A.UI:Text(view,"body")
         view.note=CreateFrame("Frame",nil,view);view.note:EnableMouse(true)
         view.note:SetScript("OnEnter",function(f)
@@ -1174,14 +1189,14 @@ function B:DungeonDetail(e)
             GameTooltip:Show()
         end)
         view.note:SetScript("OnLeave",function() GameTooltip:Hide() end)
-        view.pickups=A.UI:Text(view,"body",colors.white)
+        view.pickups=A.UI:Text(view.questContent,"body",colors.white);view.pickups:SetWordWrap(true)
         view:RegisterEvent("GET_ITEM_INFO_RECEIVED")
         view:SetScript("OnEvent",function(f,_,id,success)
             if success and f.loot and f.loot.pending[id] then
                 f.loot.pending[id]=nil;f.loot.refresh=true
                 f:SetScript("OnUpdate",function()
                     f:SetScript("OnUpdate",nil)
-                    if f:IsVisible() and self.selected and self.selected.dungeon then self:DungeonDetail(self.selected) end
+                    if f.tab=="loot" and f:IsVisible() and self.selected and self.selected.dungeon then self:DungeonDetail(self.selected) end
                 end)
             end
         end)
@@ -1189,7 +1204,6 @@ function B:DungeonDetail(e)
     self.detail:Hide();view:Show();view:ClearAllPoints();view:SetWidth(width)
     local top=self.title:GetStringHeight()+metrics.gap
     view:SetPoint("TOPLEFT",0,-top)
-    local d=A.UI.Dungeon
     local batch=A.char.taskBatch
     local current=batch and batch.id==e.key
     local plan=current and A.plan
@@ -1213,6 +1227,7 @@ function B:DungeonDetail(e)
     local displayed=available or rewards
     if view.instance~=e.dungeon.instanceId then
         view.instance=e.dungeon.instanceId;view.boss=1;view.expanded=false;view.mapPage=nil;view.chart.filter=nil
+        view.tab="quests";view.questScroll:SetVerticalScroll(0)
     end
     local known=A.indexReady and A.state.completionKnown~=false
     local counts={0,0,0,0,0}
@@ -1254,11 +1269,37 @@ function B:DungeonDetail(e)
         view.tip[#view.tip+1]=line
     end
     local gap=metrics.section*A.UI:FontScale()
-    local lootWidth=math.min(width*.42,math.max(166*A.UI:FontScale(),width*.31))
-    local mapWidth=width-gap-lootWidth
+    local sideWidth=math.min(width*.44,math.max(210*A.UI:FontScale(),width*.40))
+    local mapWidth=width-gap-sideWidth
+    local x=mapWidth+gap
     local mapBottom=self:DungeonMap(view,e,groups,y,mapWidth,chart.filter)
-    local lootBottom=self:DungeonLoot(view,groups,mapWidth+gap,y,lootWidth,math.max(mapBottom-y,134))
-    y=math.max(mapBottom,lootBottom)+gap
+    local tabHeight=metrics.button*A.UI:FontScale()
+    local tabWidth=sideWidth/2
+    for i,key in ipairs({"quests","loot"}) do
+        local button=view.tabs[key]
+        button:SetPoint("TOPLEFT",x+(i-1)*tabWidth,-y);button:SetSize(tabWidth,tabHeight)
+        A.UI:MarkChoice(button,view.tab==key)
+    end
+    local bodyTop=y+tabHeight+metrics.tight
+    local bottom=math.max(mapBottom,y+205*A.UI:FontScale())
+    local height=bottom-bodyTop
+    view.questScroll:SetShown(view.tab=="quests")
+    if view.tab=="quests" then
+        if view.loot then view.loot:Hide() end
+        local span=math.max(1,sideWidth-22)
+        view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(span,height)
+        self:DungeonQuestList(view,e,span,counts)
+        local limit=math.max(0,view.questContent:GetHeight()-height)
+        if view.questScroll:GetVerticalScroll()>limit then view.questScroll:SetVerticalScroll(limit) end
+    else
+        bottom=math.max(bottom,self:DungeonLoot(view,groups,x,bodyTop,sideWidth,height))
+    end
+    view:SetHeight(bottom+metrics.gap);self.infoChild:SetHeight(top+view:GetHeight())
+end
+
+function B:DungeonQuestList(view,e,width,counts)
+    local d,chart=A.UI.Dungeon,view.chart
+    local y=0
     view.pickups:SetWidth(width)
     local tones={colors.turnin,colors.purple,colors.accept,colors.muted,colors.muted}
     view.pickups:ClearAllPoints();view.pickups:SetPoint("TOPLEFT",0,-y)
@@ -1289,13 +1330,13 @@ function B:DungeonDetail(e)
     for i,task in ipairs(tasks) do
         local row=view.rows[i]
         if not row then
-            row=A.UI:ListButton(view,"",width,function() end,"task")
+            row=A.UI:ListButton(view.questContent,"",width,function() end,"task")
             enableDetailLinks(row)
             row.baseColor=colors.panel;row:SetBackdropColor(0,0,0,0)
             row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",metrics.indent,-metrics.gap);row.text:SetWordWrap(true)
             row.icon=A.UI:Text(row,"body");row.icon:SetPoint("TOPLEFT",0,-metrics.gap)
             row.status=A.UI:Text(row,"caption");row.status:SetPoint("TOPRIGHT",0,-metrics.gap);row.status:SetJustifyH("RIGHT")
-            row.meta=A.UI:Text(row,"caption",colors.muted);row.meta:SetWidth(width-32)
+            row.meta=A.UI:Text(row,"caption",colors.muted)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("TOPLEFT");row.line:SetPoint("TOPRIGHT");row.line:SetHeight(1)
             row.line:SetColorTexture(unpack(colors.line))
             row:RegisterForClicks("LeftButtonUp","RightButtonUp")
@@ -1334,7 +1375,7 @@ function B:DungeonDetail(e)
                 self.message=not ok and why or nil;self:Refresh(self.mode)
             end,"caption")
             row.route.baseColor=colors.panel;row.route:SetBackdropColor(0,0,0,0)
-            row.route.text:ClearAllPoints();row.route.text:SetPoint("TOPLEFT");row.route.text:SetWidth(width-36)
+            row.route.text:ClearAllPoints();row.route.text:SetPoint("TOPLEFT")
             row.route.text:SetWordWrap(true);row.route.text:SetJustifyH("LEFT");row.route.text:SetTextColor(unpack(colors.blue))
             row.route:SetScript("OnEnter",function(f)
                 GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(row.direction or "任务指引")
@@ -1349,7 +1390,7 @@ function B:DungeonDetail(e)
             if q then A.Gear.TaskBenefits(task,q,A.state,A.Data);task.gearRead=true end
         end
         row.baseColor=expanded and colors.selected or colors.panel;row:SetBackdropColor(unpack(row.baseColor))
-        local statusWidth=90*A.UI:FontScale()
+        local statusWidth=math.min(width*.34,58*A.UI:FontScale())
         row.text:SetWidth(width-36-statusWidth);row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
         local active=(A.state.quests or {})[task.id]
         local icon=task.group==5 and "done" or A.UI.QuestIcon(task.group==1 and "turnin" or task.group==2 and "objective" or "accept",nil,active and active.objectives)
@@ -1368,7 +1409,7 @@ function B:DungeonDetail(e)
         if task.gear then meta[#meta+1]="装备提升" end
         if task.lowValue then meta[#meta+1]=task.lowValue.suggestion end
         row.meta:SetShown(expanded)
-        if expanded then row.meta:SetText(table.concat(meta," · ")) end
+        if expanded then row.meta:SetWidth(width-32);row.meta:SetText(table.concat(meta," · ")) end
         local h=math.max(row.text:GetStringHeight(),row.status:GetStringHeight())+metrics.gap+metrics.tight
         row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",24,-h)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
@@ -1381,6 +1422,7 @@ function B:DungeonDetail(e)
         if row.route then row.route:SetShown(direction~=nil) end
         if direction then
             local canGuide=A.Dungeon.CanContinueTask(task) and not A.refreshAt
+            row.route:SetWidth(width-36);row.route.text:SetWidth(width-36)
             row.route:SetEnabled(canGuide)
             row.route.text:SetTextColor(unpack(canGuide and colors.blue or colors.muted))
             row.route.text:SetText(A.UI:Icon("location",12).." "..direction..(canGuide and "  ›" or ""))
@@ -1388,12 +1430,11 @@ function B:DungeonDetail(e)
             row.route:SetHeight(row.route.text:GetStringHeight()+4);h=h+row.route:GetHeight()
         end
         h=h+8
-        row.scrollOffset=top+y
+        row.scrollOffset=y
         row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y);row:SetSize(width,h);row:Show();y=y+h+metrics.tight
     end
     for i=#tasks+1,#view.rows do view.rows[i]:Hide() end
-    view:SetHeight(y);self.infoChild:SetHeight(top+y+8)
-
+    view.questContent:SetSize(width,math.max(1,y))
 end
 
 function B:IndexMounts()
