@@ -212,7 +212,7 @@ local function drawFloor(canvas,page,m,width)
     return height
 end
 
-function B:DungeonMap(view,e,groups,top)
+function B:DungeonMap(view,e,groups,top,width,filter)
     local atlas=view.atlas
     if not atlas then
         atlas=CreateFrame("Frame",nil,view);view.atlas=atlas
@@ -230,10 +230,10 @@ function B:DungeonMap(view,e,groups,top)
         end)
     end
     local ns=_G.DF_NS
-    if atlas.tasks~=e.tasks or atlas.ns~=ns then
+    if atlas.tasks~=e.tasks or atlas.ns~=ns or atlas.instance~=e.dungeon.instanceId then
         local previous=view.mapPage
         atlas.pages,atlas.quests,atlas.targets=self:DungeonMapPages(e,ns)
-        atlas.tasks,atlas.ns=e.tasks,ns
+        atlas.tasks,atlas.ns,atlas.instance=e.tasks,ns,e.dungeon.instanceId
         view.mapPage=nil
         for _,page in ipairs(atlas.pages) do
             if previous and page.atlas==previous.atlas and page.index==previous.index and page.map==previous.map then view.mapPage=page;break end
@@ -241,7 +241,7 @@ function B:DungeonMap(view,e,groups,top)
     end
     local page=view.mapPage or atlas.pages[1]
     view.mapPage=page
-    local width=view:GetWidth()
+    width=width or view:GetWidth()
     atlas:SetPoint("TOPLEFT",0,-top);atlas:SetWidth(width);atlas:Show()
     atlas.layer:SetShown(page~=nil)
     local y,height=0,0
@@ -261,18 +261,29 @@ function B:DungeonMap(view,e,groups,top)
                 pin.selectLabel=pin.task and "点击查看任务" or "点击查看装备掉落"
                 pin.select=function()
                     GameTooltip:Hide()
-                    if pin.task then view.tab="quests";view.expanded=pin.task.id
-                    else view.tab="loot";view.boss=pin.boss end
+                    if pin.task then view.expanded=pin.task.id else view.boss=pin.boss end
                     self:DungeonDetail(self.selected)
                     local row
                     if pin.task then
                         for _,r in ipairs(view.rows) do if r.questId==pin.task.id and r:IsShown() then row=r;break end end
-                    else row=view.bosses[pin.boss] end
+                    end
                     if row then self.info:SetVerticalScroll(math.min(row.scrollOffset,math.max(0,self.infoChild:GetHeight()-self.info:GetHeight()))) end
                 end
             end
         end
-        if height>0 then UI.PlaceMapPins(canvas,page.pins,width,height);y=y+height+UI.metrics.tight end
+        local pins=page.pins
+        if filter then
+            if page.filter~=filter then
+                page.filter=filter;page.filteredPins={}
+                for _,pin in ipairs(pins) do
+                    if not pin.task or pin.task.group==filter then
+                        page.filteredPins[#page.filteredPins+1]=pin
+                    end
+                end
+            end
+            pins=page.filteredPins
+        end
+        if height>0 then UI.PlaceMapPins(canvas,pins,width,height);y=y+height+UI.metrics.tight end
     end
     atlas.canvas:SetShown(height>0)
     local note

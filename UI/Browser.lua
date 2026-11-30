@@ -425,7 +425,6 @@ function B:Refresh(mode,reuse,opening)
         self.levelOnly=false
         self.selection[4]=requested
         self:ClearSearch()
-        if self.dungeonDetail then self.dungeonDetail.tab="quests" end
     end
     local rows
     if reuse then rows=self.entries
@@ -618,44 +617,42 @@ local function regionProgress(zone,state)
     return stats
 end
 
-function B:RegionChart(zone,top,stats,filter)
-    local chart=self.regionChart
-    if not chart then
-        chart=CreateFrame("Frame",nil,self.infoChild);self.regionChart=chart
-        chart.labels,chart.values,chart.segments,chart.legend={},{},{},{}
-        for i,label in ipairs({"区域完成度","剩余任务","预计剩余经验"}) do
-            chart.labels[i]=A.UI:Text(chart,"guideLabel",colors.muted);chart.labels[i]:SetText(label)
-            chart.values[i]=A.UI:Text(chart,"guideMetric",i==3 and colors.gold or colors.white)
-        end
-        for i,status in ipairs(regionStates) do
-            local key=status.key
-            local segment=chart:CreateTexture(nil,"ARTWORK");segment:SetColorTexture(unpack(status.tint))
-            local b=A.UI:ListButton(chart,"",100,function()
-                chart.filter=chart.filter~=key and key or nil
-                self.info:SetVerticalScroll(0);self:Detail()
-            end,"guideLabel")
-            b:HookScript("OnEnter",function(button)
-                GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
-                GameTooltip:SetText(chart.filter==key and "清除筛选" or "只看"..status.label.."任务")
-                GameTooltip:Show()
-            end)
-            b:HookScript("OnLeave",function() GameTooltip:Hide() end)
-            b.dot=b:CreateTexture(nil,"ARTWORK");b.dot:SetColorTexture(unpack(status.tint))
-            b.dot:SetPoint("LEFT",4,0);b.dot:SetSize(7,7)
-            b.text:ClearAllPoints();b.text:SetPoint("LEFT",b.dot,"RIGHT",6,0)
-            chart.segments[i],chart.legend[i]=segment,b
-        end
-        chart.note=A.UI:Text(chart,"guideNote",colors.muted)
-        chart.line=chart:CreateTexture(nil,"ARTWORK");chart.line:SetColorTexture(unpack(colors.line))
-        chart.line:SetHeight(1);chart.line:SetPoint("BOTTOMLEFT");chart.line:SetPoint("BOTTOMRIGHT")
+local function newProgressChart(self,parent,states,labels)
+    local chart=CreateFrame("Frame",nil,parent)
+    chart.states=states
+    chart.labels,chart.values,chart.segments,chart.legend={},{},{},{}
+    for i,label in ipairs(labels) do
+        chart.labels[i]=A.UI:Text(chart,"guideLabel",colors.muted);chart.labels[i]:SetText(label)
+        chart.values[i]=A.UI:Text(chart,"guideMetric",i==3 and colors.gold or colors.white)
     end
-    chart.zone,chart.filter=zone,filter
-    local width,scale=self.info:GetWidth(),A.UI:FontScale()
+    for i,status in ipairs(states) do
+        local key=status.key
+        local segment=chart:CreateTexture(nil,"ARTWORK");segment:SetColorTexture(unpack(status.tint))
+        local b=A.UI:ListButton(chart,"",100,function()
+            chart.filter=chart.filter~=key and key or nil
+            self.info:SetVerticalScroll(0);self:Detail()
+        end,"guideLabel")
+        b:HookScript("OnEnter",function(button)
+            GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
+            GameTooltip:SetText(chart.filter==key and "清除筛选" or "只看"..status.label.."任务")
+            GameTooltip:Show()
+        end)
+        b:HookScript("OnLeave",function() GameTooltip:Hide() end)
+        b.dot=b:CreateTexture(nil,"ARTWORK");b.dot:SetColorTexture(unpack(status.tint))
+        b.dot:SetPoint("LEFT",4,0);b.dot:SetSize(7,7)
+        b.text:ClearAllPoints();b.text:SetPoint("LEFT",b.dot,"RIGHT",6,0)
+        chart.segments[i],chart.legend[i]=segment,b
+    end
+    chart.note=A.UI:Text(chart,"guideNote",colors.muted)
+    chart.line=chart:CreateTexture(nil,"ARTWORK");chart.line:SetColorTexture(unpack(colors.line))
+    chart.line:SetHeight(1);chart.line:SetPoint("BOTTOMLEFT");chart.line:SetPoint("BOTTOMRIGHT")
+    return chart
+end
+
+local function drawProgressChart(chart,top,width,counts,total,values,note)
+    local scale=A.UI:FontScale()
     local gap=metrics.gap*scale
     chart:SetPoint("TOPLEFT",0,-top);chart:SetWidth(width);chart:Show()
-    local xp=BreakUpLargeNumbers and BreakUpLargeNumbers(stats.xp) or tostring(stats.xp)
-    if stats.unknown>0 then xp=stats.unknown==stats.remaining and "待确认" or "≥ "..xp end
-    local values={stats.total>0 and math.floor(#stats.done/stats.total*100).."%" or "—",stats.remaining.." 项",xp}
     local bottom=0
     for i,value in ipairs(values) do
         local label,number=chart.labels[i],chart.values[i]
@@ -667,28 +664,47 @@ function B:RegionChart(zone,top,stats,filter)
     local barY=bottom+gap
     local barHeight=7*scale
     local offset=0
-    for i,status in ipairs(regionStates) do
-        local count=#stats[status.key]
+    for i,status in ipairs(chart.states) do
+        local count=counts[status.key]
         local segment,button=chart.segments[i],chart.legend[i]
         segment:SetShown(count>0)
         if count>0 then
-            local span=width*count/stats.total
+            local span=width*count/total
             segment:SetPoint("TOPLEFT",offset,-barY);segment:SetSize(span,barHeight);offset=offset+span
         end
-        button:SetPoint("TOPLEFT",(i-1)*width/4,-barY-barHeight-metrics.tight*scale)
-        button:SetSize(width/4,metrics.hit*scale);button.text:SetText(status.label.."  "..count)
+        button:SetPoint("TOPLEFT",(i-1)*width/#chart.states,-barY-barHeight-metrics.tight*scale)
+        button:SetSize(width/#chart.states,metrics.hit*scale);button.text:SetText(status.label.."  "..count)
         A.UI:MarkChoice(button,chart.filter==status.key)
     end
+    chart.note:SetText(note);chart.note:SetWidth(width)
+    local noteY=barY+barHeight+(metrics.tight+metrics.hit)*scale+gap
+    chart.note:SetPoint("TOPLEFT",0,-noteY);chart:SetHeight(noteY+chart.note:GetStringHeight()+gap)
+    return top+chart:GetHeight()+gap
+end
+
+function B:RegionChart(zone,top,stats,filter)
+    local chart=self.regionChart or newProgressChart(self,self.infoChild,regionStates,{"区域完成度","剩余任务","预计剩余经验"})
+    self.regionChart=chart;chart.zone,chart.filter=zone,filter
+    local counts={}
+    for _,status in ipairs(regionStates) do counts[status.key]=#stats[status.key] end
+    local xp=BreakUpLargeNumbers and BreakUpLargeNumbers(stats.xp) or tostring(stats.xp)
+    if stats.unknown>0 then xp=stats.unknown==stats.remaining and "待确认" or "≥ "..xp end
+    local values={stats.total>0 and math.floor(#stats.done/stats.total*100).."%" or "—",stats.remaining.." 项",xp}
     local notes={A.state.level>=60 and "已满级" or ("按 "..A.state.level.." 级估算经验")}
     if self.selected.region then table.insert(notes,1,"收录 "..#zone.quests.." 项") end
     if stats.unknown>0 then notes[#notes+1]=stats.unknown.." 项经验待确认" end
     if #stats.closed>0 then notes[#notes+1]=#stats.closed.." 项已关闭，不计入进度" end
     if stats.hasAlternatives then notes[#notes+1]="含互斥备选奖励" end
-    chart.note:SetText(table.concat(notes,"  ·  "));chart.note:SetWidth(width)
-    local noteY=barY+barHeight+(metrics.tight+metrics.hit)*scale+gap
-    chart.note:SetPoint("TOPLEFT",0,-noteY);chart:SetHeight(noteY+chart.note:GetStringHeight()+gap)
-    return top+chart:GetHeight()+gap
+    return drawProgressChart(chart,top,self.info:GetWidth(),counts,stats.total,values,table.concat(notes,"  ·  "))
 end
+
+local dungeonStates={
+    {key=5,label="已交付",tint=colors.green},
+    {key=1,label="可交付",tint=colors.gold},
+    {key=2,label="进行中",tint=colors.blue},
+    {key=3,label="未接取",tint=regionStates[4].tint},
+    {key=4,label="受限",tint=colors.purple},
+}
 
 -- Keep each quest link and its wrapped description together in one column.
 function B:LayoutRegionLists(groups,top)
@@ -1019,82 +1035,79 @@ function B:Detail()
     self.infoChild:SetHeight(math.max(1,height))
 end
 
--- Only the expanded source asks the client for item links.
-function B:DungeonLoot(view,groups,y)
+local function lootSourceName(group)
     local db=A.Data.db
-    local group=groups[view.boss]
-    if group and (view.lootGroup~=group or view.lootTasks~=self.selected.tasks) then
-        local items={}
-        for _,id in ipairs(group.items) do items[id]=true end
-        view.upgrades={};view.lootGroup=group;view.lootTasks=self.selected.tasks
-        for _,benefit in ipairs(A.Gear.DungeonBenefits(self.selected.dungeon,A.state,A.Data,items)) do
-            view.upgrades[benefit.item.id]=true
-        end
+    local name=group.npc and db and db.Npc and db.Npc.Get(group.npc,"name") or group.name
+    return name..(group.wing and " · "..group.wing or "")
+end
+
+-- Only the selected source loads item links and upgrade estimates.
+function B:DungeonLoot(view,groups,x,top,width,maxHeight)
+    local side=view.loot
+    if not side then
+        side=CreateFrame("Frame",nil,view);view.loot=side
+        side.heading=A.UI:Text(side,"guideAction",colors.white)
+        side.heading:SetPoint("TOPLEFT")
+        side.source=A.UI:ListButton(side,"",1,function(button)
+            A.UI:Menu(button,function(_,menu)
+                for i,g in ipairs(side.groups) do
+                    menu:CreateButton(lootSourceName(g).."  ·  "..#g.items.." 件",function()
+                        view.boss=i;self:DungeonDetail(self.selected)
+                    end)
+                end
+            end)
+        end,"guideLabel")
+        side.scroll=CreateFrame("ScrollFrame",nil,side,"UIPanelScrollFrameTemplate")
+        side.content=CreateFrame("Frame",nil,side.scroll);side.content:SetSize(1,1)
+        enableDetailLinks(side.content);side.scroll:SetScrollChild(side.content)
+        side.items=A.UI:Text(side.content,"guideBody",colors.white)
+        side.items:SetPoint("TOPLEFT");side.items:SetWordWrap(true)
+        side.items:SetSpacing(metrics.gap)
     end
-    view.pending={}
-    for i,group in ipairs(groups) do
-        local button=view.bosses[i]
-        if not button then
-            button=A.UI:ListButton(view,"",view:GetWidth(),function()
-                view.boss=view.boss==i and 0 or i
-                self:DungeonDetail(self.selected)
-            end,"body")
-            button.text:ClearAllPoints();button.text:SetPoint("LEFT",6,0);button.text:SetWidth(view:GetWidth()-12);button.text:SetJustifyH("LEFT")
-            view.bosses[i]=button
-        end
-        local expanded=view.boss==i
-        local name=group.npc and db and db.Npc and db.Npc.Get(group.npc,"name") or group.name
-        button.text:SetText((expanded and "−  " or "+  ")..name..
-            (group.wing and " · "..group.wing or "")..color(muted,"  "..#group.items.." 件"))
-        button:SetSize(view:GetWidth(),math.max(metrics.button,math.ceil(button.text:GetStringHeight())+8))
-        A.UI:MarkChoice(button,expanded)
-        button.scrollOffset=self.title:GetStringHeight()+metrics.gap+y
-        button:ClearAllPoints();button:SetPoint("TOPLEFT",0,-y);button:Show()
-        y=y+button:GetHeight()+metrics.gap
-        if expanded then
-            local lines={}
+    side.groups=groups;side:SetPoint("TOPLEFT",x,-top);side:SetWidth(width)
+    side.heading:SetText("装备掉落");side.heading:SetWidth(width)
+    local y=side.heading:GetStringHeight()+metrics.tight
+    local group=groups[view.boss] or groups[1]
+    side.source:SetShown(group~=nil)
+    if group then
+        side.source:SetEnabled(#groups>1);side.source:SetPoint("TOPLEFT",0,-y)
+        side.source:SetWidth(width);side.source.text:SetWidth(width-8);side.source.text:SetWordWrap(true)
+        side.source.text:SetText(lootSourceName(group).."  ·  "..#group.items.." 件"..(#groups>1 and "  ▼" or ""))
+        side.source:SetHeight(math.max(metrics.button,side.source.text:GetStringHeight()+6))
+        y=y+side.source:GetHeight()+metrics.gap
+    end
+    if side.group~=group or side.tasks~=self.selected.tasks or side.refresh then
+        local changed=side.group~=group
+        side.group,side.tasks,side.refresh=group,self.selected.tasks,nil
+        side.pending={}
+        local lines={}
+        if group then
+            local ids,upgrades={},{}
+            for _,id in ipairs(group.items) do ids[id]=true end
+            for _,benefit in ipairs(A.Gear.DungeonBenefits(self.selected.dungeon,A.state,A.Data,ids)) do upgrades[benefit.item.id]=true end
             for _,id in ipairs(group.items) do
-                local itemName,link
-                if C_Item and C_Item.GetItemInfo then itemName,link=C_Item.GetItemInfo(id) end
+                local name,link
+                if C_Item and C_Item.GetItemInfo then name,link=C_Item.GetItemInfo(id) end
                 local icon=C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
                 if not link then
-                    view.pending[id]=true
-                    itemName=itemName or db and db.Item and db.Item.Get(id,"name")
+                    side.pending[id]=true
+                    local db=A.Data.db
+                    name=name or db and db.Item and db.Item.Get(id,"name")
                 end
-                local source=group.observed and group.observed[id] and "实录" or
-                    group.beta and group.beta[id] and "测试服" or "图鉴"
-                local image=icon and ("|T"..icon..":15:15|t ") or ""
-                lines[#lines+1]=image..itemLink({id=id,name=itemName,link=link})..
-                    color(muted,"  "..source)..(view.upgrades[id] and color(green,"  提升") or "")
+                local source=group.observed and group.observed[id] and "实录" or group.beta and group.beta[id] and "测试服" or "图鉴"
+                lines[#lines+1]=(icon and ("|T"..icon..":15:15|t ") or "")..itemLink({id=id,name=name,link=link})..
+                    color(muted,"  "..source)..(upgrades[id] and color(green,"  提升") or "")
             end
-            if not view.items then
-                view.items=CreateFrame("Frame",nil,view);enableDetailLinks(view.items)
-                view.items.columns={A.UI:Text(view.items,"body"),A.UI:Text(view.items,"body")}
-            end
-            local grid=view.items
-            grid:SetPoint("TOPLEFT",8,-y);grid:SetWidth(view:GetWidth()-16);grid:Show()
-            local wide=grid:GetWidth()>=390*A.UI:FontScale() and #lines>1
-            local cut=wide and math.ceil(#lines/2) or #lines
-            local span=wide and (grid:GetWidth()-metrics.gap)/2 or grid:GetWidth()
-            local height=0
-            for col,body in ipairs(grid.columns) do
-                local first,last=col==1 and 1 or cut+1,col==1 and cut or #lines
-                body:SetShown(first<=last)
-                if first<=last then
-                    body:SetPoint("TOPLEFT",(col-1)*(span+metrics.gap),0);body:SetWidth(span)
-                    body:SetSpacing(metrics.tight);body:SetText(table.concat(lines,"\n",first,last))
-                    height=math.max(height,body:GetStringHeight())
-                end
-            end
-            grid:SetHeight(math.max(1,height));y=y+height+metrics.gap
         end
+        side.items:SetText(#lines>0 and table.concat(lines,"\n") or "暂无收录的掉落")
+        if changed then side.scroll:SetVerticalScroll(0) end
     end
-    if #groups==0 then
-        self.detail:SetText("暂无收录的装备掉落");self.detail:ClearAllPoints()
-        self.detail:SetPoint("TOPLEFT",view,"TOPLEFT",0,-y);self.detail:Show()
-        y=y+self.detail:GetStringHeight()
-    end
-    return y
+    local span=math.max(1,width-22)
+    side.items:SetWidth(span);side.content:SetSize(span,side.items:GetStringHeight()+2)
+    local height=math.min(side.content:GetHeight(),math.max(60,maxHeight-y))
+    side.scroll:SetSize(span,height);side.scroll:SetPoint("TOPLEFT",0,-y)
+    side:SetHeight(y+height)
+    return top+side:GetHeight()
 end
 
 -- Only the open quest card reads contacts, objective text and reward links.
@@ -1150,10 +1163,9 @@ function B:DungeonDetail(e)
     local view=self.dungeonDetail
     if not view then
         view=CreateFrame("Frame",nil,self.infoChild);view:SetWidth(width)
-        self.dungeonDetail=view;view.rows={};view.bosses={}
+        self.dungeonDetail=view;view.rows={}
         view.levels=A.UI:Text(view,"body",colors.muted)
-        view.tasks=A.UI:Text(view,"caption",colors.white)
-        view.xp=A.UI:Text(view,"caption",colors.gold)
+        view.chart=newProgressChart(self,view,dungeonStates,{"副本任务完成度","本次可做","任务经验"})
         view.hint=A.UI:Text(view,"body")
         view.note=CreateFrame("Frame",nil,view);view.note:EnableMouse(true)
         view.note:SetScript("OnEnter",function(f)
@@ -1162,21 +1174,14 @@ function B:DungeonDetail(e)
             GameTooltip:Show()
         end)
         view.note:SetScript("OnLeave",function() GameTooltip:Hide() end)
-        view.tabs={}
-        for _,key in ipairs({"quests","map","loot"}) do
-            local tab=A.UI:ListButton(view,"",1,function()
-                view.tab=key;self.info:SetVerticalScroll(0);self:DungeonDetail(self.selected)
-            end)
-            view.tabs[key]=tab
-        end
         view.pickups=A.UI:Text(view,"body",colors.white)
         view:RegisterEvent("GET_ITEM_INFO_RECEIVED")
         view:SetScript("OnEvent",function(f,_,id,success)
-            if success and f.pending and f.pending[id] and f:IsVisible() then
-                f.pending[id]=nil;f.lootGroup=nil
+            if success and f.loot and f.loot.pending[id] then
+                f.loot.pending[id]=nil;f.loot.refresh=true
                 f:SetScript("OnUpdate",function()
                     f:SetScript("OnUpdate",nil)
-                    if f:IsVisible() and f.tab=="loot" and self.selected and self.selected.dungeon then self:DungeonDetail(self.selected) end
+                    if f:IsVisible() and self.selected and self.selected.dungeon then self:DungeonDetail(self.selected) end
                 end)
             end
         end)
@@ -1206,12 +1211,19 @@ function B:DungeonDetail(e)
     y=math.max(y,self:PlaceActions(actionTop,true)-top)+metrics.gap
     local available=not current and e.availableRewards
     local displayed=available or rewards
-    view.tasks:ClearAllPoints();view.tasks:SetPoint("TOPLEFT",0,-y)
-    view.tasks:SetText((available and "本次可做 " or current and "已安排 " or "可安排 ")..displayed.count.." 项")
-    local split=math.ceil(view.tasks:GetStringWidth())+metrics.guidePadding
-    view.xp:ClearAllPoints();view.xp:SetPoint("TOPLEFT",split,-y);view.xp:SetWidth(width-split)
-    view.xp:SetText("任务经验  "..A.UI.DungeonXPText(displayed))
-    y=y+math.max(view.tasks:GetStringHeight(),view.xp:GetStringHeight())+metrics.gap
+    if view.instance~=e.dungeon.instanceId then
+        view.instance=e.dungeon.instanceId;view.boss=1;view.expanded=false;view.mapPage=nil;view.chart.filter=nil
+    end
+    local known=A.indexReady and A.state.completionKnown~=false
+    local counts={0,0,0,0,0}
+    for _,task in ipairs(e.tasks) do counts[task.group]=counts[task.group]+1 end
+    local total=#e.tasks
+    local chart=view.chart
+    if not known then chart.filter=nil end
+    chart.labels[2]:SetText(current and "已安排" or available and "本次可做" or "可安排")
+    local values={known and total>0 and math.floor(counts[5]*100/total).."%" or "—",
+        known and displayed.count.." 项" or "—",known and A.UI.DungeonXPText(displayed) or "—"}
+    y=drawProgressChart(chart,y,width,counts,total,values,known and ("收录 "..total.." 项任务") or "正在核对副本任务…")
     local hint=not A.state.inInstance and A.state.instanceEntryError or current and
         (batch.returning and "任务已交齐，离开副本后继续练级。" or batch.waiting and "等队时做附近任务；集合后点击「出发去副本」。")
     local journey=choices and plan.taskBatch.journey
@@ -1232,27 +1244,8 @@ function B:DungeonDetail(e)
         view.hint:SetWidth(width);view.hint:SetText(A.UI:Icon("entry",14).." "..hint)
         y=y+view.hint:GetStringHeight()+metrics.gap
     end
-    view.note:ClearAllPoints();view.note:SetAllPoints(hint and view.hint or view.tasks)
-    if view.instance~=e.dungeon.instanceId then
-        view.instance=e.dungeon.instanceId;view.boss=1;view.expanded=false;view.mapPage=nil;view.tab="quests"
-    end
-    view.pending=nil
-    if view.items then view.items:Hide() end
-    for _,button in ipairs(view.bosses) do button:Hide() end
+    view.note:ClearAllPoints();view.note:SetAllPoints(hint and view.hint or chart.note)
     local groups=self:DungeonDropGroups(view.instance)
-    view.tabs.quests.text:SetText("任务  "..#e.tasks)
-    view.tabs.map.text:SetText("副本地图")
-    view.tabs.loot.text:SetText("装备掉落  "..#groups.." 组")
-    local tabWidth=(width-2*metrics.tight)/3
-    for i,key in ipairs({"quests","map","loot"}) do
-        local tab=view.tabs[key]
-        tab:SetWidth(tabWidth);tab:ClearAllPoints();tab:SetPoint("TOPLEFT",(i-1)*(tabWidth+metrics.tight),-y)
-        A.UI:MarkChoice(tab,key==view.tab)
-    end
-    if not view.tabMark then view.tabMark=view:CreateTexture(nil,"ARTWORK");view.tabMark:SetColorTexture(unpack(colors.gold)) end
-    view.tabMark:ClearAllPoints();view.tabMark:SetPoint("BOTTOMLEFT",view.tabs[view.tab],"BOTTOMLEFT")
-    view.tabMark:SetSize(tabWidth,2)
-    y=y+view.tabs.quests:GetHeight()+metrics.gap
     local _,group=A.Dungeon.GroupStatus(e.dungeon,A.state)
     view.tip={}
     if hint then view.tip[1]=hint end
@@ -1260,18 +1253,19 @@ function B:DungeonDetail(e)
     for _,line in pairs({A.Dungeon.EncounterProgress(e.dungeon,A.state),A.Dungeon:TaskActivityText(e.key)}) do
         view.tip[#view.tip+1]=line
     end
-    view.pickups:SetWidth(width);view.pickups:SetShown(view.tab=="quests")
-    if view.atlas then view.atlas:Hide() end
-    if view.tab~="quests" then
-        for _,row in ipairs(view.rows) do row:Hide() end
-        if view.tab=="map" then y=self:DungeonMap(view,e,groups,y)
-        else y=self:DungeonLoot(view,groups,y) end
-        view:SetHeight(y);self.infoChild:SetHeight(top+y+8)
-        return
-    end
+    local gap=metrics.section*A.UI:FontScale()
+    local lootWidth=math.min(width*.42,math.max(166*A.UI:FontScale(),width*.31))
+    local mapWidth=width-gap-lootWidth
+    local mapBottom=self:DungeonMap(view,e,groups,y,mapWidth,chart.filter)
+    local lootBottom=self:DungeonLoot(view,groups,mapWidth+gap,y,lootWidth,math.max(mapBottom-y,134))
+    y=math.max(mapBottom,lootBottom)+gap
+    view.pickups:SetWidth(width)
     local tones={colors.turnin,colors.purple,colors.accept,colors.muted,colors.muted}
     view.pickups:ClearAllPoints();view.pickups:SetPoint("TOPLEFT",0,-y)
-    view.pickups:SetText(#e.tasks==0 and A.indexReady and "当前角色暂无收录的关联任务" or A.UI.DungeonPickupSummary(e.tasks,A.state))
+    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state)
+    if #e.tasks==0 and A.indexReady then summary="当前角色暂无收录的关联任务"
+    elseif chart.filter and counts[chart.filter]==0 then summary="当前筛选下没有任务" end
+    view.pickups:SetText(summary)
     y=y+view.pickups:GetStringHeight()+metrics.gap
     local tasks,inside,other,preparation={},{},{},{}
     for _,task in ipairs(e.tasks) do
@@ -1281,7 +1275,7 @@ function B:DungeonDetail(e)
             local instance=A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(task.position,A.state,A.Data,task.areaId)
             group=instance and instance.instanceId==e.dungeon.instanceId and inside or tasks
         end
-        group[#group+1]=task
+        if not chart.filter or chart.filter==task.group then group[#group+1]=task end
     end
     local insideFirst=#tasks+1
     for _,group in ipairs({inside,other,preparation}) do
@@ -1290,7 +1284,7 @@ function B:DungeonDetail(e)
     if view.expanded~=false then
         local found=false
         for _,task in ipairs(tasks) do if task.id==view.expanded then found=true;break end end
-        if not found then view.expanded=tasks[1] and tasks[1].id end
+        if not found then view.expanded=false end
     end
     for i,task in ipairs(tasks) do
         local row=view.rows[i]
@@ -1397,7 +1391,7 @@ function B:DungeonDetail(e)
         row.scrollOffset=top+y
         row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y);row:SetSize(width,h);row:Show();y=y+h+metrics.tight
     end
-    for i=#e.tasks+1,#view.rows do view.rows[i]:Hide() end
+    for i=#tasks+1,#view.rows do view.rows[i]:Hide() end
     view:SetHeight(y);self.infoChild:SetHeight(top+y+8)
 
 end

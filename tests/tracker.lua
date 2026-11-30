@@ -691,7 +691,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     local direction,scored=0,0
     ui.Dungeon.TaskDirection=function() direction=direction+1;return "查看宝箱" end
     B.Gear={DungeonBenefits=function(_,_,_,items)
-        scored=scored+1;assert(items[100] and items[101] and not items[102]);return {}
+        scored=scored+1;assert(items[100] or items[102]);return {}
     end}
     DF_NS={InstanceMap={inst={[70]="uldaman"}},MapPins={uldaman={quest={{25,75,1,3,"洞外宝箱"}}}},
         DungeonLoot={uldaman={{"Keeper","首领","","123",{{100},{101}}},{"Second","第二位","","456",{{102}}}}},
@@ -704,27 +704,46 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
         GetMapArtLayers=function() return {{layerWidth=500,layerHeight=250,tileWidth=512,tileHeight=256}} end,
         GetMapArtLayerTextures=function() return {321} end}
     local browser=ui.Browser
+    local itemInfo,loaded=C_Item.GetItemInfo,false
+    C_Item.GetItemInfo=function(id)
+        if id~=101 then return itemInfo(id) end
+        if loaded then return "装备已加载","|Hitem:101|h[装备已加载]|h" end
+    end
     ui.details:Show();ui:SelectTab(4)
     local view=browser.dungeonDetail
-    eq(direction,0);eq(scored,0);eq(view.tab,"quests")
-    view.tabs.map:Click()
+    eq(direction,0);eq(scored,1);assert(view.rows[1]:IsShown() and view.loot:IsShown())
     local atlas=view.atlas
     eq(#atlas.pages,4);eq(view.mapPage.label,"大厅");eq(atlas.canvas.tiles[1].texture,"图层1")
-    atlas.canvas.pins[1]:Click()
-    eq(view.tab,"loot");eq(view.boss,1);eq(scored,1)
+    assert(atlas:GetWidth()<view:GetWidth() and view.loot.point[2]>=atlas:GetWidth())
+    view.loot.source:Click();B.menu["第二位  ·  1 件"].callback()
+    assert(view.loot.items:GetText():find("item:102",1,true))
+    browser.info:SetVerticalScroll(15);atlas.canvas.pins[1]:Click()
+    eq(view.boss,1);eq(scored,3);eq(browser.info:GetVerticalScroll(),15)
+    assert(atlas.canvas:IsShown() and view.rows[1]:IsShown())
     eq(#browser:DungeonDropGroups(70)[1].items,2)
-    assert(view.items.columns[1]:GetText():find("item:100",1,true))
-    browser:DungeonDetail(browser.selected);eq(scored,1)
-    view.tabs.map:Click();atlas.layer:Click();B.menu["入口洞穴"].callback()
+    assert(view.loot.items:GetText():find("item:100",1,true))
+    browser:DungeonDetail(browser.selected);eq(scored,3)
+    loaded=true;view.IsVisible=view.IsShown
+    view.scripts.OnEvent(view,"GET_ITEM_INFO_RECEIVED",101,true);view.scripts.OnUpdate(view)
+    assert(view.loot.items:GetText():find("装备已加载",1,true));eq(browser.info:GetVerticalScroll(),15)
+    atlas.layer:Click();B.menu["入口洞穴"].callback()
     eq(atlas.canvas.tiles[1].texture,"图层2")
     local pin=atlas.canvas.pins[1]
     eq(pin.rows[1].point.x,.25);eq(pin.rows[1].point.y,.75)
-    pin:Click();eq(view.expanded,1);eq(view.tab,"quests");eq(direction,1)
-    view.tabs.map:Click();atlas.layer:Click();B.menu["1455"].callback()
+    view.chart.legend[2]:Click();eq(view.chart.filter,1);assert(not pin:IsShown());eq(view.rows[1].questId,2);assert(not view.rows[2]:IsShown())
+    view.chart.legend[2]:Click();assert(pin:IsShown());pin:Click();eq(view.expanded,1);eq(direction,1)
+    atlas.layer:Click();B.menu["1455"].callback()
     eq(view.mapPage.pins[1].key,"ready");eq(atlas.canvas.tiles[1].texture,321)
     DF_NS=nil;browser:DungeonDetail(browser.selected)
     eq(#atlas.pages,2);eq(atlas.pages[1].pins[1].key,"entry");eq(#atlas.pages[1].pins,1)
     eq(#browser:DungeonDropGroups(70)[1].items,1)
+    view.chart.legend[1]:Click();eq(view.pickups:GetText(),"当前筛选下没有任务")
+    local empty={id="empty",instanceId=999,title="新副本"}
+    browser.selected={key=empty.id,title=empty.title,dungeon=empty,tasks={},levels="推荐 40 级"}
+    browser:DungeonDetail(browser.selected)
+    eq(view.chart.filter,nil);eq(#atlas.pages,0);assert(not atlas.canvas:IsShown())
+    eq(view.loot.items:GetText(),"暂无收录的掉落");assert(not view.loot.source:IsShown())
+    assert(not view.rows[1]:IsShown())
     C_Map,DF_NS=oldMap,previous;B.finish()
 end)
 
