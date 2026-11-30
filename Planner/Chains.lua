@@ -11,7 +11,7 @@ function C.NewIndex()
 end
 
 -- Return executable frontiers of viable prerequisite branches, without projecting completion.
-function C.Preparation(id,data,state)
+function C.Preparation(id,data,state,includeUnlocated)
     local memo,unavailable,visiting={},{},{}
     local visit
     local function merge(target,source) for key in pairs(source) do target[key]=true end end
@@ -22,7 +22,7 @@ function C.Preparation(id,data,state)
             return nil,(state.skipped or {})[id] or (state.chainDeferred or {})[id] or A.Eligibility.Closed(q,state)
         end
         if A.Eligibility.Check(q,state,data) then
-            if data:Target(q,state) then return {[id]=true} end
+            if includeUnlocated and state.quests[id] or data:Target(q,state) then return {[id]=true} end
             -- Item-started chains can begin with the quest that supplies the starting item.
             local items=data.db and data.db.Item
             local sources={}
@@ -33,6 +33,7 @@ function C.Preparation(id,data,state)
                 end
             end
             if next(sources) then return sources end
+            if includeUnlocated then return {[id]=true} end
             return
         end
         local result={}

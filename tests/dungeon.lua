@@ -120,6 +120,33 @@ return function(test,eq,F,plan)
         GetInstanceInfo=native
     end)
 
+    test("副本清单跟随交付切换环节，外部前置在并行任务间只出现一次",function()
+        local quests={}
+        for id=1,5 do quests[id]=F.Quest(id) end
+        quests[2].preQuestGroup={1};quests[3].preQuestSingle={2};quests[4].preQuestGroup={2}
+        local B,d,s,data=context(quests)
+        assert(loadfile("Planner/Chains.lua"))("AiLeveling",B)
+        s.faction="Alliance";d.quests={Alliance={[3]="category",[4]="category",[5]="category"}}
+        local function shown()
+            local all,steps=B.Dungeon.Tasks(d,s,data,nil,true,true)
+            eq(#all,3)
+            local ids={}
+            for _,row in ipairs(steps) do assert(not ids[row.id]);ids[row.id]=row.group end
+            return ids
+        end
+        local ids=shown()
+        eq(ids[1],3);eq(ids[2],nil);eq(ids[3],nil);eq(ids[4],nil);eq(ids[5],3)
+        s.completed[1]=true;s.quests[2]={objectives={}}
+        ids=shown();eq(ids[1],nil);eq(ids[2],2);eq(ids[3],nil);eq(ids[4],nil)
+        s.quests[2].ready=true;ids=shown();eq(ids[2],1);eq(ids[3],nil)
+        s.quests[2]=nil;s.completed[2]=true
+        ids=shown();eq(ids[2],nil);eq(ids[3],3);eq(ids[4],3)
+        s.quests[3]={objectives={}};s.completed[3]=true
+        eq(shown()[3],2)
+        quests[3].repeatable=true;s.quests[3]=nil
+        eq(shown()[3],nil)
+    end)
+
     test("副本目录不因补丁升级隐藏",function()
         local q=F.Quest(7938);q.questLevel=60
         local B,d,s,data=context({[7938]=q})

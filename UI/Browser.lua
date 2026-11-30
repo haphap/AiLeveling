@@ -301,8 +301,12 @@ function B:DungeonTasks(entry)
         cache={state=A.state,revision=A.state.revision,index=A.Data.byArea,ready=A.indexReady,rows={}}
         self.dungeonCache=cache
     end
-    if not cache.rows[entry.key] then cache.rows[entry.key]=A.Dungeon.Tasks(entry.dungeon,A.state,A.Data,nil,true) end
-    return cache.rows[entry.key]
+    local saved=cache.rows[entry.key]
+    if not saved then
+        local rows,steps=A.Dungeon.Tasks(entry.dungeon,A.state,A.Data,nil,true,true)
+        saved={rows=rows,steps=steps};cache.rows[entry.key]=saved
+    end
+    return saved.rows,saved.steps
 end
 
 -- Geographic quest-log categories are useful even when the route planner has no outdoor visit.
@@ -943,7 +947,7 @@ function B:Detail()
         self.questHeader:SetHeight(headerHeight)
         self.info:SetHeight(self.frame:GetHeight()-18-headerHeight)
     elseif e.dungeon then
-        e.tasks=self:DungeonTasks(e)
+        e.tasks,e.steps=self:DungeonTasks(e)
         local batch=A.char.taskBatch
         local current=batch and batch.id==e.key
         local preparable=current or false
@@ -1162,6 +1166,8 @@ local function dungeonQuestText(task)
     return table.concat(lines,"\n")
 end
 
+local dungeonPageSize=6
+
 function B:DungeonDetail(e)
     local width=self.info:GetWidth()
     local view=self.dungeonDetail
@@ -1170,6 +1176,17 @@ function B:DungeonDetail(e)
         self.dungeonDetail=view;view.rows={}
         view.levels=A.UI:Text(view,"body",colors.muted)
         view.questScroll,view.questContent=dungeonScroll(view)
+        view.pager=CreateFrame("Frame",nil,view)
+        view.pageLabel=A.UI:Text(view.pager,"guideLabel",colors.muted);view.pageLabel:SetPoint("CENTER")
+        for _,delta in ipairs({-1,1}) do
+            local previous=delta<0
+            local button=A.UI:ListButton(view.pager,previous and "上一页" or "下一页",1,function()
+                view.questPage=view.questPage+delta;view.expanded=false
+                view.questScroll:SetVerticalScroll(0);self:DungeonDetail(self.selected)
+            end,"guideLabel")
+            button:SetPoint(previous and "LEFT" or "RIGHT")
+            if previous then view.prevPage=button else view.nextPage=button end
+        end
         view.tabs={}
         for i,label in ipairs({"任务","装备掉落"}) do
             local tab=i==1 and "quests" or "loot"
@@ -1179,7 +1196,7 @@ function B:DungeonDetail(e)
             end,"guideLabel")
         end
         view.chart=newProgressChart(self,view,dungeonStates,{"副本任务完成度","本次可做","任务经验"},function()
-            view.tab="quests";view.questScroll:SetVerticalScroll(0)
+            view.tab="quests";view.questPage=1;view.expanded=false;view.questScroll:SetVerticalScroll(0)
         end)
         view.hint=A.UI:Text(view,"body")
         view.note=CreateFrame("Frame",nil,view);view.note:EnableMouse(true)
@@ -1227,7 +1244,7 @@ function B:DungeonDetail(e)
     local displayed=available or rewards
     if view.instance~=e.dungeon.instanceId then
         view.instance=e.dungeon.instanceId;view.boss=1;view.expanded=false;view.mapPage=nil;view.chart.filter=nil
-        view.tab="quests";view.questScroll:SetVerticalScroll(0)
+        view.tab="quests";view.questPage=1;view.questScroll:SetVerticalScroll(0)
     end
     local known=A.indexReady and A.state.completionKnown~=false
     local counts={0,0,0,0,0}
@@ -1238,7 +1255,12 @@ function B:DungeonDetail(e)
     chart.labels[2]:SetText(current and "已安排" or available and "本次可做" or "可安排")
     local values={known and total>0 and math.floor(counts[5]*100/total).."%" or "—",
         known and displayed.count.." 项" or "—",known and A.UI.DungeonXPText(displayed) or "—"}
-    y=drawProgressChart(chart,y,width,counts,total,values,known and ("收录 "..total.." 项任务") or "正在核对副本任务…")
+    local listCount=0
+    for _,task in ipairs(e.steps or e.tasks) do
+        if not chart.filter or chart.filter==task.group then listCount=listCount+1 end
+    end
+    local note="收录 "..total.." 项任务  ·  "..(chart.filter and "筛选后" or "当前清单").." "..listCount.." 项"
+    y=drawProgressChart(chart,y,width,counts,total,values,known and note or "正在核对副本任务…")
     local hint=not A.state.inInstance and A.state.instanceEntryError or current and
         (batch.returning and "任务已交齐，离开副本后继续练级。" or batch.waiting and "等队时做附近任务；集合后点击「出发去副本」。")
     local journey=choices and plan.taskBatch.journey
@@ -1284,11 +1306,20 @@ function B:DungeonDetail(e)
     local bottom=math.max(mapBottom,y+205*A.UI:FontScale())
     local height=bottom-bodyTop
     view.questScroll:SetShown(view.tab=="quests")
+    view.pager:Hide()
     if view.tab=="quests" then
         if view.loot then view.loot:Hide() end
         local span=math.max(1,sideWidth-22)
+        self:DungeonQuestList(view,e,span)
+        if view.pages>1 then
+            height=height-tabHeight-metrics.tight
+            view.pager:SetPoint("TOPLEFT",x,-(bottom-tabHeight))
+            view.pager:SetSize(sideWidth,tabHeight);view.pager:Show()
+            view.prevPage:SetSize(sideWidth/3,tabHeight);view.nextPage:SetSize(sideWidth/3,tabHeight)
+            view.prevPage:SetEnabled(view.questPage>1);view.nextPage:SetEnabled(view.questPage<view.pages)
+            view.pageLabel:SetText(view.questPage.." / "..view.pages)
+        end
         view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(span,height)
-        self:DungeonQuestList(view,e,span,counts)
         local limit=math.max(0,view.questContent:GetHeight()-height)
         if view.questScroll:GetVerticalScroll()>limit then view.questScroll:SetVerticalScroll(limit) end
     else
@@ -1297,19 +1328,14 @@ function B:DungeonDetail(e)
     view:SetHeight(bottom+metrics.gap);self.infoChild:SetHeight(top+view:GetHeight())
 end
 
-function B:DungeonQuestList(view,e,width,counts)
+function B:DungeonQuestList(view,e,width)
     local d,chart=A.UI.Dungeon,view.chart
     local y=0
     view.pickups:SetWidth(width)
     local tones={colors.turnin,colors.purple,colors.accept,colors.muted,colors.muted}
     view.pickups:ClearAllPoints();view.pickups:SetPoint("TOPLEFT",0,-y)
-    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state)
-    if #e.tasks==0 and A.indexReady then summary="当前角色暂无收录的关联任务"
-    elseif chart.filter and counts[chart.filter]==0 then summary="当前筛选下没有任务" end
-    view.pickups:SetText(summary)
-    y=y+view.pickups:GetStringHeight()+metrics.gap
     local tasks,inside,other,preparation={},{},{},{}
-    for _,task in ipairs(e.tasks) do
+    for _,task in ipairs(e.steps or e.tasks) do
         local group=other
         if task.relation=="preparation" then group=preparation
         elseif A.UI.DungeonPickupStatus(task,A.state)=="未接取" then
@@ -1322,13 +1348,25 @@ function B:DungeonQuestList(view,e,width,counts)
     for _,group in ipairs({inside,other,preparation}) do
         for _,task in ipairs(group) do tasks[#tasks+1]=task end
     end
-    if view.expanded~=false then
-        local found=false
-        for _,task in ipairs(tasks) do if task.id==view.expanded then found=true;break end end
-        if not found then view.expanded=false end
+    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state)
+    if #tasks==0 and A.indexReady and A.state.completionKnown~=false then
+        summary=chart.filter and "当前筛选下没有任务" or (#e.tasks==0 and "当前角色暂无收录的关联任务" or "当前没有可显示的任务步骤")
     end
-    for i,task in ipairs(tasks) do
-        local row=view.rows[i]
+    view.pickups:SetText(summary)
+    y=y+view.pickups:GetStringHeight()+metrics.gap
+    view.pages=math.max(1,math.ceil(#tasks/dungeonPageSize))
+    if view.expanded then
+        local id=view.expanded;view.expanded=false
+        for i,task in ipairs(tasks) do
+            if task.id==id then view.expanded=id;view.questPage=math.ceil(i/dungeonPageSize);break end
+        end
+    end
+    view.questPage=math.max(1,math.min(view.questPage or 1,view.pages))
+    local offset=(view.questPage-1)*dungeonPageSize
+    local visible=math.min(dungeonPageSize,#tasks-offset)
+    for slot=1,visible do
+        local i=offset+slot
+        local task,row=tasks[i],view.rows[slot]
         if not row then
             row=A.UI:ListButton(view.questContent,"",width,function() end,"task")
             enableDetailLinks(row)
@@ -1364,14 +1402,14 @@ function B:DungeonQuestList(view,e,width,counts)
                 if task.lowValue then GameTooltip:AddLine(task.lowValue.suggestion.." · "..task.lowValue.reason,0.8,0.8,0.8,true) end
                 GameTooltip:Show()
             end)
-            view.rows[i]=row
+            view.rows[slot]=row
         end
         row.task,row.questId=task,task.id
         local expanded=view.expanded==task.id
         if expanded and not row.route then
             row.route=A.UI:ListButton(row,"",width-36,function()
                 GameTooltip:Hide()
-                local ok,why=A.Dungeon:ContinueTask(self.selected.dungeon,row.questId)
+                local ok,why=A.Dungeon:ContinueTask(self.selected.dungeon,row.questId,true)
                 self.message=not ok and why or nil;self:Refresh(self.mode)
             end,"caption")
             row.route.baseColor=colors.panel;row.route:SetBackdropColor(0,0,0,0)
@@ -1433,7 +1471,7 @@ function B:DungeonQuestList(view,e,width,counts)
         row.scrollOffset=y
         row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y);row:SetSize(width,h);row:Show();y=y+h+metrics.tight
     end
-    for i=#tasks+1,#view.rows do view.rows[i]:Hide() end
+    for i=visible+1,#view.rows do view.rows[i]:Hide() end
     view.questContent:SetSize(width,math.max(1,y))
 end
 

@@ -112,7 +112,7 @@ function B:DungeonMapPages(e,ns)
                 point={x=entry[2]/100,y=entry[3]/100},inspectOnly=true}
         end
     end
-    for _,task in ipairs(e.tasks) do
+    for _,task in ipairs(e.steps or e.tasks) do
         quests[task.id]=task
         local key=statusKeys[task.group]
         local p=task.position
@@ -230,10 +230,11 @@ function B:DungeonMap(view,e,groups,top,width,filter)
         end)
     end
     local ns=_G.DF_NS
-    if atlas.tasks~=e.tasks or atlas.ns~=ns or atlas.instance~=e.dungeon.instanceId then
+    local steps=e.steps or e.tasks
+    if atlas.tasks~=steps or atlas.ns~=ns or atlas.instance~=e.dungeon.instanceId then
         local previous=view.mapPage
         atlas.pages,atlas.quests,atlas.targets=self:DungeonMapPages(e,ns)
-        atlas.tasks,atlas.ns,atlas.instance=e.tasks,ns,e.dungeon.instanceId
+        atlas.tasks,atlas.ns,atlas.instance=steps,ns,e.dungeon.instanceId
         view.mapPage=nil
         for _,page in ipairs(atlas.pages) do
             if previous and page.atlas==previous.atlas and page.index==previous.index and page.map==previous.map then view.mapPage=page;break end

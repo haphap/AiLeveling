@@ -223,7 +223,100 @@ function D.Catalog()
     return catalog and catalog.entries or {}
 end
 
-function D.Tasks(d,state,data,targets,deferGear)
+local function taskRow(id,relation,state,data,localObjectives,deferGear)
+    local active=state.quests[id]
+    local q=data:GetQuest(id,state) or active and {id=id,title=active.title,questLevel=active.level}
+    if q and (active or A.Eligibility.InMask(q.requiredRaces,state.raceMask)==true and
+        A.Eligibility.InMask(q.requiredClasses,state.classMask)==true) then
+        local status=A.State.Status(state,id)
+        local allowed,reason=A.Eligibility.Check(q,state,data)
+        local group=status=="ready" and 1 or status=="active" and 2 or
+            status=="turnedIn" and not q.repeatable and 5 or allowed and 3 or 4
+        local point,unavailable,pickupItem,areaId,objectiveIndex
+        if allowed then point,unavailable,pickupItem=data:Target(q,state) end
+        if allowed and not point and not unavailable and data.UnmappedTargetArea then
+            local area,index=data:UnmappedTargetArea(q,state)
+            if D.TaskInstance(nil,state,data,area) then areaId,objectiveIndex=area,index end
+        end
+        local preparation=not allowed and group~=5 and A.Chains and A.Chains.Preparation and A.Chains.Preparation(id,data,state)
+        local recipient
+        if active then
+            recipient=data:Target(q,{position=state.position,faction=state.faction,completed=state.completed,quests={[id]={ready=true}}})
+            if data.Recipient then recipient=data:Recipient(q,recipient) end
+        end
+        local key=recipient and recipient.entityId and (recipient.entityKind..":"..recipient.entityId)
+        local rewards={}
+        if not deferGear and group~=5 and A.Gear and A.Gear.TaskBenefits then A.Gear.TaskBenefits(rewards,q,state,data) end
+        return {id=id,title=q.title,group=group,allowed=allowed,reason=reason,position=point,areaId=areaId,pickupItem=pickupItem,
+            objectiveIndex=point and point.objectiveIndex or objectiveIndex,insideObjectives=localObjectives[id],
+            xp=group~=5 and A.TaskGuide and A.TaskGuide.XP(q,state.level,state) or nil,
+            gear=rewards.gear,gearSources=rewards.gearSources,
+            requireCheck=not active and (unavailable or q.taskFacts and q.taskFacts.hidden) or nil,
+            lowValue=group~=5 and A.TaskGuide and A.TaskGuide.LowValue(q,state,data) or nil,
+            relation=relation,recipient=key,recipientName=recipient and recipient.entityName,
+            status=group==1 and "可交付" or group==2 and "已接取" or group==3 and "未接取" or group==5 and "已交付" or "未接取",
+            questLevel=q.questLevel,preparation=preparation and #preparation>0 and preparation or nil}
+    end
+end
+
+local function taskOrder(a,b)
+    if a.group~=b.group then return a.group<b.group end
+    if (a.recipient or "")~=(b.recipient or "") then return (a.recipient or "")<(b.recipient or "") end
+    return a.id<b.id
+end
+
+-- A next-in-chain link orders the cards when both ends are offered. Explicit
+-- prerequisites and the character's quest log take precedence over that hint.
+local function currentSteps(rows,state,data)
+    local byId,linked,later={},{},{}
+    local kinds={all=true,any=true,parent=true,opens=true,next=true,alternative=true}
+    for _,row in ipairs(rows) do
+        local id=row.id
+        byId[id]=row
+        local q=data:GetQuest(id) or {}
+        local successor=q.nextQuestInChain or 0
+        if successor>0 and successor~=id then
+            linked[id],linked[successor]=true,true
+            if row.group<=3 and not state.completed[id] then later[successor]=true end
+        end
+        for _,deps in pairs({q.preQuestGroup,q.preQuestSingle,{q.parentQuest,q.availableStartingWith}}) do
+            for _,dep in pairs(deps) do
+                if dep~=0 then linked[id],linked[math.abs(dep)]=true,true end
+            end
+        end
+    end
+    local result,seen={},{}
+    local function add(row)
+        if row and not seen[row.id] then seen[row.id]=true;result[#result+1]=row end
+    end
+    local index=data.chainIndex
+    for _,row in ipairs(rows) do
+        local q=data:GetQuest(row.id) or {}
+        local inChain=linked[row.id] or row.relation=="preparation"
+        if not inChain and index and (row.group>=4 or state.completed[row.id]) then
+            for _,edges in pairs({index.outgoing[row.id],index.incoming[row.id]}) do
+                for _,edge in ipairs(edges) do if kinds[edge.kind] then inChain=true;break end end
+            end
+        end
+        local explicit=#(q.preQuestGroup or {})>0 or #(q.preQuestSingle or {})>0 or
+            (q.parentQuest or 0)>0 or (q.availableStartingWith or 0)>0
+        local currentPickup=row.group==3 and not (inChain and state.completed[row.id]) and (explicit or not later[row.id])
+        if row.group<=2 or currentPickup then
+            add(row)
+        elseif row.group==4 and (inChain or row.preparation) then
+            local steps=A.Chains.Preparation(row.id,data,state,true)
+            for _,id in ipairs(steps) do
+                if id~=row.id and not seen[id] then
+                    add(byId[id] or taskRow(id,"preparation",state,data,{},true))
+                end
+            end
+        elseif not inChain and row.group>=4 then add(row) end
+    end
+    table.sort(result,taskOrder)
+    return result
+end
+
+function D.Tasks(d,state,data,targets,deferGear,withSteps)
     targets=targets or {}
     local refs={}
     for id,kind in pairs(d.quests[state.faction] or {}) do refs[id]=kind end
@@ -270,45 +363,11 @@ function D.Tasks(d,state,data,targets,deferGear)
     end
     local rows={}
     for id,relation in pairs(refs) do
-        local active=state.quests[id]
-        local q=data:GetQuest(id,state) or active and {id=id,title=active.title,questLevel=active.level}
-        if q and (active or A.Eligibility.InMask(q.requiredRaces,state.raceMask)==true and
-            A.Eligibility.InMask(q.requiredClasses,state.classMask)==true) then
-            local status=A.State.Status(state,id)
-            local allowed,reason=A.Eligibility.Check(q,state,data)
-            local group=status=="ready" and 1 or status=="active" and 2 or
-                status=="turnedIn" and not q.repeatable and 5 or allowed and 3 or 4
-            local point,unavailable,pickupItem,areaId,objectiveIndex
-            if allowed then point,unavailable,pickupItem=data:Target(q,state) end
-            if allowed and not point and not unavailable and data.UnmappedTargetArea then
-                local area,index=data:UnmappedTargetArea(q,state)
-                if D.TaskInstance(nil,state,data,area) then areaId,objectiveIndex=area,index end
-            end
-            local preparation=not allowed and group~=5 and A.Chains and A.Chains.Preparation and A.Chains.Preparation(id,data,state)
-            local recipient
-            if active then
-                recipient=data:Target(q,{position=state.position,faction=state.faction,completed=state.completed,quests={[id]={ready=true}}})
-                if data.Recipient then recipient=data:Recipient(q,recipient) end
-            end
-            local key=recipient and recipient.entityId and (recipient.entityKind..":"..recipient.entityId)
-            local rewards={}
-            if not deferGear and group~=5 and A.Gear and A.Gear.TaskBenefits then A.Gear.TaskBenefits(rewards,q,state,data) end
-            rows[#rows+1]={id=id,title=q.title,group=group,allowed=allowed,reason=reason,position=point,areaId=areaId,pickupItem=pickupItem,
-                objectiveIndex=point and point.objectiveIndex or objectiveIndex,insideObjectives=localObjectives[id],
-                xp=group~=5 and A.TaskGuide and A.TaskGuide.XP(q,state.level,state) or nil,
-                gear=rewards.gear,gearSources=rewards.gearSources,
-                requireCheck=not active and (unavailable or q.taskFacts and q.taskFacts.hidden) or nil,
-                lowValue=group~=5 and A.TaskGuide and A.TaskGuide.LowValue(q,state,data) or nil,
-                relation=relation,recipient=key,recipientName=recipient and recipient.entityName,
-                status=group==1 and "可交付" or group==2 and "已接取" or group==3 and "未接取" or group==5 and "已交付" or "未接取",
-                questLevel=q.questLevel,preparation=preparation and #preparation>0 and preparation or nil}
-        end
+        local row=taskRow(id,relation,state,data,localObjectives,deferGear)
+        if row then rows[#rows+1]=row end
     end
-    table.sort(rows,function(a,b)
-        if a.group~=b.group then return a.group<b.group end
-        if (a.recipient or "")~=(b.recipient or "") then return (a.recipient or "")<(b.recipient or "") end
-        return a.id<b.id
-    end)
+    table.sort(rows,taskOrder)
+    if withSteps then return rows,currentSteps(rows,state,data) end
     return rows
 end
 
@@ -446,9 +505,10 @@ function D.SuggestTaskBatch(state,data,options)
     return candidates[1],candidates
 end
 
-function D:ContinueTask(d,id)
+function D:ContinueTask(d,id,currentOnly)
     if not A.ready or A.refreshAt then return false,"任务状态正在更新" end
-    for _,row in ipairs(D.Tasks(d,A.state,A.Data)) do
+    local rows,steps=D.Tasks(d,A.state,A.Data,nil,true,currentOnly)
+    for _,row in ipairs(steps or rows) do
         if row.id==id then
             if not row.allowed and not row.preparation then return false,row.reason end
             if not D.CanContinueTask(row) then return false,"请先查看任务说明确认目的地" end

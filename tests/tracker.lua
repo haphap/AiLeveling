@@ -661,7 +661,7 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     refresh();eq(U.tracker.rows[1].questId,7);assert(U.tracker.rows[1].progress.value:find("接取人",1,true))
     eq(view.rows[1].text.color[2],.5);eq(U.tracker.rows[1].title.color[2],.5)
     rows[7].group=1;s.quests[7]={ready=true,objectives={}}
-    refresh();eq(view.pickups.value,"已接 7/7 · 当前可接已接齐 · 需前置 1 · 可交付 1")
+    refresh();view.nextPage:Click();eq(view.questPage,2);eq(view.pickups.value,"已接 7/7 · 当前可接已接齐 · 需前置 1 · 可交付 1")
     local function checkedRow()
         for _,row in ipairs(view.rows) do if row.questId==7 then return row end end
         error("副本清单缺少任务 7")
@@ -670,8 +670,8 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     GetQuestDifficultyColor=oldDifficulty
     s.quests[7]=nil;s.completed[7]=true;rows[7].group=5
     rows[9].group,rows[9].allowed,rows[9].reason=3,true,nil
-    refresh();eq(view.pickups.value,"已接 6/7 · 还差 1 项 · 已交付 1");eq(view.rows[1].questId,9)
-    eq(checkedRow().text.color[2],U.colors.muted[2])
+    refresh();view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 还差 1 项 · 已交付 1");eq(view.rows[1].questId,9)
+    view.nextPage:Click();eq(checkedRow().text.color[2],U.colors.muted[2])
     s.completionKnown=false;refresh();eq(view.pickups.value,"正在核对副本任务…")
     B.finish()
 end)
@@ -681,6 +681,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     local d={id="reference:70",title="奥达曼",instanceId=70,entrances={{3,44.6,12.1}},quests={}}
     local rows={{id=1,title="宝箱",group=2,allowed=true,position={areaOnly=true,map=1418,x=.5,y=.5}},
         {id=2,title="交付",group=1,allowed=true,position={map=1455,x=.3,y=.4,entityName="收件人"}}}
+    for id=3,8 do table.insert(rows,1,{id=id,title="任务"..id,group=2,allowed=true}) end
     B.Data.maps={[3]=1418}
     B.DungeonCatalog={entries={[d.id]=d},dropsByInstance={[70]={{npc=123,name="首领",items={100}}}}}
     B.Dungeon={Catalog=function() return B.DungeonCatalog.entries end,Tasks=function() return rows end,
@@ -735,7 +736,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     eq(pin.rows[1].point.x,.25);eq(pin.rows[1].point.y,.75)
     view.chart.legend[2]:Click();eq(view.chart.filter,1);eq(view.tab,"quests");assert(not pin:IsShown());eq(view.rows[1].questId,2);assert(not view.rows[2]:IsShown())
     view.chart.legend[2]:Click();assert(pin:IsShown());view.tabs.loot:Click();pin:Click()
-    eq(view.expanded,1);eq(direction,1);eq(view.tab,"quests");eq(view.mapPage.label,"入口洞穴")
+    eq(view.expanded,1);eq(direction,1);eq(view.questPage,2);assert(view.pager:IsShown() and not view.nextPage:IsEnabled());eq(view.tab,"quests");eq(view.mapPage.label,"入口洞穴")
     eq(view.questScroll:GetVerticalScroll(),math.min(view.rows[1].scrollOffset,math.max(0,view.questContent:GetHeight()-view.questScroll:GetHeight())))
     eq(browser.info:GetVerticalScroll(),15)
     atlas.layer:Click();B.menu["1455"].callback()
@@ -748,7 +749,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     browser.selected={key=empty.id,title=empty.title,dungeon=empty,tasks={},levels="推荐 40 级"}
     browser:DungeonDetail(browser.selected)
     eq(view.chart.filter,nil);eq(#atlas.pages,0);assert(not atlas.canvas:IsShown())
-    eq(view.tab,"quests");eq(view.questScroll:GetVerticalScroll(),0);view.tabs.loot:Click()
+    eq(view.tab,"quests");eq(view.questPage,1);assert(not view.pager:IsShown());eq(view.questScroll:GetVerticalScroll(),0);view.tabs.loot:Click()
     eq(view.loot.items:GetText(),"暂无收录的掉落");assert(not view.loot.source:IsShown())
     assert(not view.rows[1]:IsShown())
     C_Map,DF_NS=oldMap,previous;B.finish()
