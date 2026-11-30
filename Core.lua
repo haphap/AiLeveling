@@ -532,7 +532,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event=="TAXIMAP_CLOSED" then
         A.Transport:CloseTaxiMap()
     elseif event=="HEARTHSTONE_BOUND" then
-        A.State:Position();A:RequestRefresh()
+        A.State:Refresh(true)
     elseif event == "BAG_OPEN" or event == "BAG_CLOSED" then
         A.QuestAssist:Highlight()
     elseif event == "TOOLTIP_DATA_UPDATE" or event == "SPELL_TEXT_UPDATE" then

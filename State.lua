@@ -276,6 +276,14 @@ function State.Group(s)
     return table.concat({tostring(raid),g.tank,g.healer,g.damage,g.unknown,g.online,g.offline,g.connectionUnknown},":")
 end
 
+function State.RouteFocus(s,stop)
+    if s.locked or s.taskBatch or s.regionTarget or s.gearTarget or stop or s.inInstance or s.dead then
+        return table.concat({s.locked or "",s.taskBatch and s.taskBatch.id or "",s.gearTarget or "",
+            stop and stop.kind or "",stop and stop.npcId or "",stop and stop.taxiId or "",stop and stop.learnKey or "",
+            s.inInstance and (s.instanceId or "instance") or "",s.dead and "dead" or "",s.regionTarget and s.regionTarget.map or ""},":")
+    end
+end
+
 function State:Refresh(force, manual)
     local previous, fingerprint = A.state, {}
     local restart=force
@@ -431,12 +439,7 @@ function State:Refresh(force, manual)
     if A.Dungeon.TaskBatchSnapshot then fingerprint[#fingerprint+1]=A.Dungeon:TaskBatchSnapshot(s,previous) end
     fingerprint[#fingerprint+1]="map:"..tostring(s.position and s.position.map)
     if A.Services then fingerprint[#fingerprint+1]=A.Services:Snapshot(s) end
-    local stop=s.serviceStop
-    if s.locked or s.taskBatch or s.regionTarget or s.gearTarget or stop or s.inInstance or s.dead then
-        s.routeFocus=table.concat({s.locked or "",s.taskBatch and s.taskBatch.id or "",s.gearTarget or "",
-            stop and stop.kind or "",stop and stop.npcId or "",stop and stop.taxiId or "",stop and stop.learnKey or "",
-            s.inInstance and (s.instanceId or "instance") or "",s.dead and "dead" or "",s.regionTarget and s.regionTarget.map or ""},":")
-    end
+    s.routeFocus=State.RouteFocus(s,s.serviceStop)
     for kind, sample in pairs(A.char.samples) do
         s.samples[kind] = {}
         for key, value in pairs(sample) do s.samples[kind][key] = value end
@@ -453,6 +456,7 @@ function State:Refresh(force, manual)
     if force or newlyCompleted or key ~= self.fingerprint or A.TaskQueue and A.TaskQueue.StockChanged(A.plan,previous.bags,s.bags) then
         s.revision = s.revision + 1
         self.fingerprint = key
+        if A.Services then A.Services.ResumeBindingPlan(s) end
         restart=restart or previous.routeFocus~=s.routeFocus or previous.level~=s.level or previous.dead~=s.dead or
             previous.inInstance~=s.inInstance or previous.instanceId~=s.instanceId or
             (previous.freeSlots==0)~=(s.freeSlots==0) or previous.ignoreRepair~=s.ignoreRepair or

@@ -119,11 +119,25 @@ local function trackerPlan(state)
     return nav and nav.TrackerPlan and nav:TrackerPlan(A.plan,state) or A.plan or {}
 end
 
+local function sameQuestStop(a,b)
+    if not (a and b and a.questId==b.questId and a.kind==b.kind and a.position and b.position) then return false end
+    local p,q=a.position,b.position
+    return p.map==q.map and p.x==q.x and p.y==q.y
+end
+
+local function finalQuestWalk(action,journey)
+    if action and action.questId and (action.kind=="accept" or action.kind=="turnin") and journey and
+        journey.action==action and #journey.steps==2 and journey.steps[1].kind=="walk" and journey.steps[2].action==action then return action end
+end
+
 function UI.TrackerJourney(state,action)
     local nav=A.Navigation
+    if UI.arrivedQuest and not sameQuestStop(UI.arrivedQuest,action) then UI.arrivedQuest=nil end
     if A.ShortestPath and A.ShortestPath:For(action) then
         local trip=A.ShortestPath.journey
         if trip then
+            if UI.arrivedQuest and finalQuestWalk(action,trip) and nav:Near(state.position,UI.arrivedFrom,80) then return end
+            UI.arrivedQuest=nil
             local finalWalk=trip.steps[1].kind=="walk" and (#trip.steps==1 or trip.steps[2].task)
             if not finalWalk or not nav:Near(state.position,trip.goal.position,trip.goal.arrival) then return trip end
         end
@@ -917,6 +931,40 @@ function UI:TrackerMenu(owner)
     end)
 end
 
+local function completionStep(action,journey)
+    return A.Services and A.Services.BindingStep(action) or
+        A.settings.transportHints~=false and finalQuestWalk(action,journey) or nil
+end
+
+local function completionCheckbox(parent)
+    local button=CreateFrame("CheckButton",nil,parent,"UICheckButtonTemplate")
+    button:SetScript("OnClick",function(self)
+        self:SetChecked(false)
+        local step=self.step
+        if not step or A.char.paused or A.state.dead then return end
+        if step.kind=="bind" then
+            if A.Services:CompleteBindingStep(step) then self:Hide() end
+        else
+            local action=A.Navigation:Current()
+            local walk=finalQuestWalk(action,UI.TrackerJourney(A.state,action))
+            if not sameQuestStop(step,walk) or not A.state.position then return end
+            UI.arrivedQuest,UI.arrivedFrom=walk,A.state.position
+            UI:RenderTracker()
+            UI:SetTrackerNavigation(nil,nil,nil,action)
+        end
+    end)
+    button:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        local bind=self.step and self.step.kind=="bind"
+        GameTooltip:SetText(bind and "完成炉石设置" or "已到达")
+        GameTooltip:AddLine(bind and "已在这家旅店绑定炉石？点击继续下一步。" or "结束这段步行，显示当前任务的交接指引。",1,1,1,true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    button:Hide()
+    return button
+end
+
 function UI:CreateTracker()
     local f=CreateFrame("Frame","AiLevelingMain",UIParent)
     self.frame,self.tracker=f,{}
@@ -1090,6 +1138,7 @@ function UI:CreateTracker()
     end)
     T.questTitle:SetScript("OnEnter",questTooltip)
     T.questTitle:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    T.stepComplete=completionCheckbox(T.card)
     T.skip=self:ListButton(T.card,"暂时不做",64,function() A.Selection:Skip(T.questTitle.questId) end,"guideNote")
     T.skip.text:SetTextColor(unpack(palette.muted))
     T.skip:HookScript("OnEnter",function(button)
@@ -1228,6 +1277,7 @@ function UI:CreateTracker()
     T.navBackground=self:PanelBackground(nav,palette.navigation,"hudTransparency")
     T.navIcon=nav:CreateTexture(nil,"ARTWORK")
     T.navTitle=text(nav,"guideAction",palette.white)
+    T.navComplete=completionCheckbox(nav)
     T.navETA=text(nav,"guideNote",palette.muted);T.navETA:SetJustifyH("CENTER")
     T.navDetail=text(nav,"guideLabel",palette.muted)
     T.navRule=nav:CreateTexture(nil,"ARTWORK")
@@ -1972,6 +2022,14 @@ function UI:LayoutTracker()
     local titleX=indent+(guide and 0 or gap)+(guide and T.focusLabel:IsShown() and T.focusLabel:GetStringWidth()+gap or 0)
     self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT",titleX,-titleY)
     local titleWidth=width-titleX
+    local complete=T.stepComplete
+    complete.step=not collapsed and not A.char.paused and completionStep(T.action,T.model and T.model.journey) or nil
+    complete:SetShown(complete.step~=nil)
+    if complete.step then
+        complete:SetSize(spacing.hit*scale,spacing.hit*scale)
+        complete:SetPoint("TOPRIGHT",0,-titleY)
+        titleWidth=titleWidth-complete:GetWidth()-gap
+    end
     local skipParent=guide and T.content or T.card
     if T.skipParent~=skipParent then T.skip:SetParent(skipParent);T.skipParent=skipParent end
     T.skip:SetShown(self.QuestDeferral(T.questTitle.questId)=="暂时不做")
@@ -2477,6 +2535,9 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
     if not self.navFrame then return end
     action=action or distance and A.Navigation:Current()
     local guide=action~=nil and not A.char.paused
+    local complete=self.tracker.navComplete
+    complete.step=guide and completionStep(action,self.tracker.model and self.tracker.model.journey) or nil
+    complete:SetShown(complete.step~=nil)
     self.navFrame.questId=guide and questVerbs[action.kind] and action.questId or nil
     local itemHeight=A.QuestAssist and A.QuestAssist:NavigationItems(action,guide) or 0
     local shown=guide or itemHeight>0
@@ -2510,15 +2571,16 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
     end
     local nextText=following and ("下一步  "..following) or ""
     local inset=spacing.guidePadding*scale
-    local metaRight=angle and inset+20*scale or inset
-    local reserved=bearing and inset or T.navMetaWidth+metaRight
+    local checkWidth=complete.step and (spacing.hit+spacing.tight)*scale or 0
+    local metaRight=(angle and inset+20*scale or inset)+checkWidth
+    local reserved=bearing and inset+checkWidth or T.navMetaWidth+metaRight
     local width=self.navAnchor:GetWidth()
-    if T.navCentered~=bearing or T.navHasETA~=showETA or T.navScale~=scale or T.navReserved~=reserved or T.navWidth~=width or T.navItemHeight~=itemHeight or T.navTitle:GetText()~=title or
+    if T.navCentered~=bearing or T.navHasETA~=showETA or T.navCheckWidth~=checkWidth or T.navScale~=scale or T.navReserved~=reserved or T.navWidth~=width or T.navItemHeight~=itemHeight or T.navTitle:GetText()~=title or
         (T.navDetail:GetText() or "")~=(detail or "") or (T.navNext:GetText() or "")~=nextText or T.navKind~=icon or T.navNextKind~=nextIcon then
         T.navScale,T.navReserved,T.navKind,T.navNextKind=scale,reserved,icon,nextIcon
         T.navWidth,T.navItemHeight=width,itemHeight
-        T.navCentered,T.navHasETA=bearing,showETA
-        local left=bearing and inset or inset+spacing.guideIndent*scale
+        T.navCentered,T.navHasETA,T.navCheckWidth=bearing,showETA,checkWidth
+        local left=bearing and inset+checkWidth or inset+spacing.guideIndent*scale
         local textWidth=width-left-inset
         local function place(widget,x,y)
             widget:ClearAllPoints();widget:SetPoint("TOPLEFT",self.navFrame,"TOPLEFT",x,-y)
@@ -2539,6 +2601,10 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
             T.navBearing:SetSize(spacing.icon*scale,spacing.icon*scale)
             T.navBearing:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-inset,-inset)
             T.navBearing:SetVertexColor(self:Accent())
+        end
+        if complete.step then
+            complete:SetSize(spacing.hit*scale,spacing.hit*scale)
+            complete:SetPoint("TOPRIGHT",-inset,-y)
         end
         T.navTitle:SetJustifyH(bearing and "CENTER" or "LEFT")
         T.navTitle:SetWidth(width-left-reserved);T.navTitle:SetText(title);place(T.navTitle,left,y)

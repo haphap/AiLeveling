@@ -18,6 +18,43 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("中央导航和任务栏的炉石完成勾选框只推进所显示的绑定步骤",function()
+    local B=ready();local U,T=B.UI,B.UI.tracker
+    assert(loadfile("Services.lua"))("AiLeveling",B)
+    local quest=B.action
+    local stop={kind="bind",npcId=77,title="旅店老板",position=B.state.position}
+    B.char.serviceStop=stop
+    B.action=B.Services.Build({serviceStop=stop}).fallback
+    U:RenderTracker();U:SetNavigation(nil,nil,nil,B.action)
+    eq(T.navComplete.shown,true);eq(T.stepComplete.shown,true)
+    local reserved=T.navReserved
+    B.action=quest;T.stepComplete:Click();eq(B.char.serviceStop,stop)
+    B.action=B.Services.Build({serviceStop=stop}).fallback
+    T.navComplete:Click();eq(B.char.serviceStop,nil);eq(T.navComplete.shown,false)
+    B.action=quest;U:RenderTracker();U:SetNavigation(nil,nil,nil,quest)
+    eq(T.stepComplete.shown,false);eq(T.navComplete.shown,false);assert(T.navReserved<reserved)
+    B.finish()
+end)
+test("手动确认最后一段步行后显示接取或交付，同一步重算不退回旅店",function()
+    local B=ready();local U,T=B.UI,B.UI.tracker
+    B.Navigation.Near=function(_,a,b,radius) return a.map==b.map and math.abs(a.x-b.x)*1000<=(radius or 12) end
+    B.ShortestPath={For=function(_,action) return action==B.action and action end}
+    for _,kind in ipairs({"accept","turnin"}) do
+        local function route()
+            B.action={kind=kind,questId=kind=="accept" and 10 or 2,title="旅店的任务",position={map=1,x=0.6,y=0.5}}
+            local trip={action=B.action,goal=B.action,seconds=12,steps={{kind="walk",title="步行前往旅店老板",seconds=12},
+                {kind=kind,title="旅店的任务",task=true,action=B.action}}}
+            B.ShortestPath.journey=trip
+            U:RenderTracker();U:SetNavigation(nil,nil,nil,B.action)
+        end
+        B.state.position.x=0.5;route();eq(T.navComplete.shown,true);eq(T.navTitle.value,"步行前往旅店老板")
+        T.navComplete:Click();eq(T.navNext.shown,false);eq(T.navComplete.shown,false);assert(T.navTitle.value:find(kind=="accept" and "接取" or "交付",1,true))
+        route();eq(T.navComplete.shown,false)
+        B.state.position={map=1,x=0.4,y=0.5};route();eq(T.navComplete.shown,true)
+        eq(B.state.quests[10],nil);eq(B.state.quests[2].ready,true)
+    end
+    B.finish()
+end)
 test("同NPC交付建议保留真实进度并按行程显示后续任务",function()
     local B=ready();B.UI.tracker.otherHeader:Click();assert(loadfile("Planner/TaskGuide.lua"))("AiLeveling",B)
     for _,id in ipairs({1,3}) do
@@ -349,7 +386,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     B.state.position=originalPosition;B.settings.distanceUnits=units;B.UI:RenderTracker()
     local services=B.Services
     local picked
-    B.Services={Choices=function() return {flight} end,Pick=function(_,stop) picked=stop;return true end}
+    B.Services={BindingStep=function() end,Choices=function() return {flight} end,Pick=function(_,stop) picked=stop;return true end}
     T.rows[1].scripts.OnClick(nil,"LeftButton");eq(picked,flight);eq(B.action,originalAction)
     T.rows[1].scripts.OnClick(nil,"RightButton");B.menu["暂不提示此飞行点"].callback()
     eq(T.rows[1].serviceStop,nil);T.nearby.ignored={}

@@ -174,6 +174,38 @@ function S:AutoBind(seen)
     if pcall(api.ConfirmationInteraction,binder) then pcall(api.ClearInteraction,binder) end
 end
 
+local function plannedBinding()
+    local stop=A.char.serviceStop
+    if not stop and not (A.char.declinedBinding and A.char.declinedBinding==A.state.bindingTaskKey) then
+        stop=A.plan and A.plan.automaticService
+    end
+    if stop and stop.kind=="bind" then return stop end
+end
+
+-- A displayed walk can belong to the same inn as the final service action.
+function S.BindingStep(action)
+    local goal=action and (action.travelGoal or action)
+    if not goal or goal.serviceKind~="bind" or A.char.paused or A.state.dead or A.Navigation.manual then return end
+    local stop=plannedBinding()
+    if stop and S.BindingKey(stop)==S.BindingKey(goal) then return stop end
+end
+
+local function finishBinding(stop)
+    S.acknowledgedInn={key=S.BindingKey(stop),position=stop.position,tasks=A.state.bindingTaskKey}
+    A.char.serviceStop=nil
+    S.binding=nil
+    S.message="炉石设置完成，继续原任务。"
+end
+
+function S:CompleteBindingStep(displayed)
+    if not displayed then return end
+    local stop=S.BindingStep(A.Navigation:Current())
+    if not stop or S.BindingKey(stop)~=S.BindingKey(displayed) then return end
+    finishBinding(stop)
+    A.State:Refresh(true)
+    return true
+end
+
 function S:Event(event,...)
     if event=="TRAINER_SHOW" then
         if not self.trainerOpen then self.trainingAttempt=nil end
@@ -202,13 +234,18 @@ function S:Event(event,...)
             end
         end
     elseif event=="HEARTHSTONE_BOUND" then
+        local seen=self.binding
         self.binding=nil
         A.State:Position()
+        local point=A.state.position
         local name=text(GetBindLocation and GetBindLocation())
+        if not name and seen and GetTime()-seen.time<=60 and point and A.Navigation:Near(point,seen.stop.position,25) then name=seen.area end
         if name and A.Hearth then A.Hearth:ConfirmBinding(A.state,name) end
-        local stop=A.char.serviceStop or A.plan and A.plan.automaticService
-        if name and stop and stop.kind=="bind" and A.Navigation:Near(A.state.position,stop.position,25) then
-            A.char.serviceStop=nil;self.message="炉石绑定已确认，继续原任务。"
+        local stop=plannedBinding()
+        if stop and point and A.Navigation:Near(point,stop.position,25) then
+            finishBinding(stop)
+        elseif self.acknowledgedInn and point and not A.Navigation:Near(point,self.acknowledgedInn.position,25) then
+            self.acknowledgedInn=nil
         end
     end
 end
@@ -274,6 +311,10 @@ function S:Snapshot(state)
     table.sort(tasks)
     for i,id in ipairs(tasks) do tasks[i]=id..":"..((A.char.turnIns or {})[id] or 0) end
     state.bindingTaskKey=table.concat(tasks,",")
+    local inn=self.acknowledgedInn
+    if inn and (inn.tasks~=state.bindingTaskKey or alreadyBound(state,inn.position)) then self.acknowledgedInn=nil end
+    state.acknowledgedInn=self.acknowledgedInn and self.acknowledgedInn.key
+    key[#key+1]=state.acknowledgedInn or ""
     state.declinedBinding=A.char.declinedBinding
     key[#key+1]=state.bindingTaskKey;key[#key+1]=state.declinedBinding or ""
     if self.trainerOpen then
@@ -348,6 +389,21 @@ end
 function S.BindingKey(row)
     local p=row.position
     return string.format("%d:%d:%.9f:%.9f",row.npcId,p.map,p.x,p.y)
+end
+
+function S.ResumeBindingPlan(state)
+    local plan=A.plan
+    local goal=plan and plan.fallback
+    if not goal or goal.serviceKind~="bind" or state.serviceStop or
+        plan.afterBindingFocus~=state.routeFocus or not (state.acknowledgedInn==S.BindingKey(goal) or alreadyBound(state,goal.position)) then return end
+    local resume=plan.serviceResume
+    if resume and A.Navigation.StaleAction(resume,state,plan) then resume=nil end
+    plan.serviceStop,plan.automaticService,plan.serviceResume=nil,nil,nil
+    plan.travelActions,plan.referenceJourney,plan.referenceFlight=nil,nil,nil
+    plan.routeFocus=state.routeFocus
+    plan.fallback=resume or {kind="selectionBlocked",title="炉石设置完成",text="正在更新后续路线。"}
+    A.Navigation:SetPlan(plan)
+    A.dirty=true
 end
 
 function S.TrainerData(state)
@@ -478,7 +534,7 @@ function S.AutomaticBinding(plan,state)
     if current and current.kind=="turnin" then return end
     local best,bestKey
     for key,hub in pairs(plan.bindingChoices or {}) do
-        if hub.pendingCount>0 and A.Navigation:Near(state.position,hub.stop.position,bindingRadius) and
+        if key~=state.acknowledgedInn and hub.pendingCount>0 and A.Navigation:Near(state.position,hub.stop.position,bindingRadius) and
             not alreadyBound(state,hub.stop.position) and
             (not best or betterHub(hub,best) or not betterHub(best,hub) and key<bestKey) then best,bestKey=hub,key end
     end
@@ -614,7 +670,8 @@ function S.DungeonBindingReminder(plan,state)
             end
         end
         if distance then
-            if alreadyBound(state,stop.position) or stop.bindName and stop.bindName==state.bindName then return end
+            if alreadyBound(state,stop.position) or stop.bindName and stop.bindName==state.bindName or
+                state.acknowledgedInn==S.BindingKey(stop) then return end
             nearby[#nearby+1]={stop=stop,distance=distance}
             if not missingRecipient and closeCount==#visits and closeCount>0 and (not localInn or distance<localInn.distance or
                 distance==localInn.distance and S.BindingKey(stop)<S.BindingKey(localInn.stop)) then localInn=nearby[#nearby] end

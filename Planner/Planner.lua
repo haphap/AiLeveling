@@ -692,6 +692,7 @@ function P.Build(state, data, options)
         local stop=A.Services.Build(state,result,result.automaticService)
         if stop then
             result.serviceResume=A.Services.TaskDestination(result)
+            if stop.fallback.serviceKind=="bind" then result.afterBindingFocus=A.State.RouteFocus(state) end
             result.best=nil;result.serviceStop=true;result.unverified=true
             result.fallback,result.travelActions=stop.fallback,stop.travelActions
             result.referenceJourney,result.referenceFlight=stop.referenceJourney,stop.referenceFlight

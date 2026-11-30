@@ -11,10 +11,17 @@ local function setup()
     B.settings={autoTrain=false,autoBind=false}
     B.Queue=function(_,key,callback) B.jobs[key]=callback end
     B.RequestRefresh=function() B.refreshRequests=(B.refreshRequests or 0)+1 end
-    B.State={Position=function() end,Refresh=function() B.Services:Snapshot(B.state);B.state.revision=B.state.revision+1 end}
+    B.State={RouteFocus=A.State.RouteFocus,Position=function() end,Refresh=function()
+        B.Services:Snapshot(B.state);B.state.routeFocus=A.State.RouteFocus(B.state,B.state.serviceStop)
+        B.state.revision=B.state.revision+1;B.Services.ResumeBindingPlan(B.state)
+    end}
     B.Transport={InFlight=function() return B.flying end}
     B.Navigation={Distance=function(_,a,b) return a.map==b.map and math.abs(a.x-b.x)*1000 or nil end}
     B.Navigation.Near=function(self,a,b,radius) local d=self:Distance(a,b);return d and d<=radius end
+    local nav={};assert(loadfile("Navigation.lua"))("AiLeveling",nav)
+    B.Navigation.StaleAction=nav.Navigation.StaleAction
+    B.Navigation.SetPlan=function(self,p) self.actions=p.travelActions or {p.fallback};self.index=1 end
+    B.Navigation.Current=function(self) return self.actions and self.actions[self.index] end
     assert(loadfile("Services.lua"))("AiLeveling",B);assert(loadfile("Planner/Planner.lua"))("AiLeveling",B)
     local e={npc=78,now=1,binding="旧旅店",kind=0,rows={{name="训练项目",status="available",sub="等级 1",cost=30},{name="下一等级",status="unavailable",cost=90}}}
     UnitGUID=function() return "Creature-0-1-2-3-"..e.npc.."-0001" end;UnitName=function() return "训练师" end
@@ -335,6 +342,7 @@ test("自动旅店安排在手动绑定及重载后继续任务，不等待插�
     B.jobs.plan={};S:Event("CONFIRM_BINDER","交付地旅店");eq(S.binding,nil);B.jobs.plan=nil
     e.binding="交付地旅店";s.bindName=e.binding
     B.Hearth:Event("HEARTHSTONE_BOUND");S:Event("HEARTHSTONE_BOUND");B.Hearth:Snapshot(s)
+    B.State:Refresh(true);eq(B.Navigation:Current().questId,42);eq(B.plan.automaticService,nil)
     eq(s.hearthPoint.x,0.8);eq(s.quests[42].objectives[1].finished,false)
     p=rebuild();eq(p.automaticService,nil);eq(p.serviceStop,nil);eq(p.fallback.questId,42);eq(p.fallback.kind,"objective")
     assert(B.char.hearthBinding)
@@ -344,6 +352,23 @@ test("自动旅店安排在手动绑定及重载后继续任务，不等待插�
     p=rebuild();eq(p.automaticService,nil);eq(p.fallback.questId,42);eq(s.hearthPoint,nil)
     e.subzone="另一处";p=rebuild();assert(p.automaticService)
     eq(B.char.serviceStop,nil);finish()
+end)
+test("旅店步骤手动完成后当帧接回任务，迟到确认和重复点击不推进下一项",function()
+    for _,selected in ipairs({false,true}) do
+        local B,s,inns,finish,e,rebuild=automaticFixture();local S=B.Services
+        if selected then B.char.serviceStop=inns[2];s.locked=42 end
+        local p=rebuild();B.Navigation:SetPlan(p)
+        local stop=S.BindingStep(B.Navigation:Current());eq(stop.npcId,2)
+        B.jobs.plan={};eq(S:CompleteBindingStep(inns[1]),nil)
+        assert(S:CompleteBindingStep(stop));eq(B.Navigation:Current().questId,42)
+        eq(p.serviceStop,nil);eq(p.automaticService,nil);eq(B.char.serviceStop,nil)
+        eq(B.char.hearthBinding,nil);eq(s.hearthPoint.x,0);eq(B.char.declinedBinding,nil)
+        eq(S:CompleteBindingStep(stop),nil);eq(rebuild().fallback.questId,42)
+        s.position=inns[2].position;e.binding="交付地旅店";s.bindName=e.binding
+        B.Hearth:Event("HEARTHSTONE_BOUND");S:Event("HEARTHSTONE_BOUND");B.Hearth:Snapshot(s);B.State:Refresh(true)
+        eq(s.hearthPoint.x,0.8);eq(s.acknowledgedInn,nil);eq(B.Navigation:Current().questId,42)
+        eq(s.quests[42].objectives[1].finished,false);finish()
+    end
 end)
 test("自动换绑取消后同批任务不重复，进度走动重载保留且新任务重新评估",function()
     local B,s,inns,finish,e,rebuild=automaticFixture();local S=B.Services
