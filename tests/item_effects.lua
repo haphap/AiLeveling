@@ -86,7 +86,7 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     local B,s=fixture()
     s.class,s.role,s.level="PALADIN","TANK",39
     s.clientVersion,s.clientBuild=B.clientVersion,"71139"
-    local learned={[6603]=true,[20271]=true,[25780]=true,[20154]=true,[1311649]=true,[26573]=true,[2495]=true,[679]=true,[20925]=true}
+    local learned={[6603]=true,[20271]=true,[25780]=true,[20154]=true,[1311649]=true,[20116]=true,[2495]=true,[679]=true,[20925]=true}
     C_SpellBook={IsSpellKnown=function(id) return learned[id]==true end}
     B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
     local helm={id=252456,link="item:252456",instanceKey="0:2",usable=true,equipLoc="INVTYPE_HEAD",
@@ -113,7 +113,7 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     local data={lines={{type=0,leftText="头部"}}}
     link=helm.link;post(GameTooltip,data)
     eq(#lines,3);assert(lines[2]:find("AILeveling · 防骑",1,true))
-    assert(lines[3]:find("群体仇恨 34.02（+19.23） · 建议换装",1,true));eq(s.role,"TANK")
+    assert(lines[3]:find("群体仇恨 19.75（+8.31） · 建议换装",1,true));eq(s.role,"TANK")
     B.UI.tracker={gear={advice={}}}
     GameTooltip.GetOwner=function() return B.UI.tracker.gear end
     lines={};post(GameTooltip,data);eq(#lines,0)
@@ -146,14 +146,15 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     lines={};post(GameTooltip,data);eq(#lines,3)
     info={getterName="GetHyperlink"};link=nil;lines={};post(ShoppingTooltip2,{hyperlink=sword.link,lines=data.lines})
     assert(lines[3]:find("单体仇恨 169.50",1,true))
+    learned[20922]=true
     s.level=40;s.gearSnapshot=B.Gear.Snapshot(s);mace.usable=true;B.state=setmetatable({},{__index=s})
     info={getterName="GetBagItem",getterArgs={0,2}};link=mace.link;lines={};post(GameTooltip,data)
-    assert(lines[3]:find("群体仇恨 163.04（-6.46） · 保留当前装备",1,true));eq(#lines,3)
-    local swap=B.Gear.Upgrade(mace,s);eq(swap.singleDelta,-22.39);eq(swap.groupDelta,-6.46);eq(#swap.notes,0)
+    assert(lines[3]:find("群体仇恨 20.23（+11.23） · 群体提升，单体下降",1,true));eq(#lines,3)
+    local swap=B.Gear.Upgrade(mace,s);eq(swap.singleDelta,-22.39);eq(swap.groupDelta,11.23);eq(#swap.notes,0)
     assert(loadfile("QuestAssist.lua"))("AiLeveling",B)
     sword.usable=true
     local chosen,_,choices=B.QuestAssist.CompareRewards({sword,mace},s)
-    eq(chosen.index,1);eq(chosen.upgrade.itemScore,B.Gear.Score(sword,s));eq(choices,nil)
+    eq(chosen,nil);eq(#choices,2)
     local halfway={id=901,equipLoc=sword.equipLoc,usable=true,weaponDPS=27.5,stats=sword.stats}
     s.equipment[16]=halfway
     local mixed=B.Gear.Upgrade(mace,s)
@@ -168,9 +169,10 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     C_Traits={GetNodeInfo=function(config,id) eq(config,1);eq(id,105334);return {activeRank=5,currentRank=1,maxRanks=5,activeEntry={entryID=130028}} end}
     B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
     eq(B.Gear.Score(mace,s),149.99)
-    learned[26573]=false;B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
+    eq(select(3,B.Gear.Score(mace,s)),20.23)
+    learned[20116],learned[20922]=false,false;B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
     eq(B.Gear.Score(mace,s),144.69)
-    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"单体仇恨 144.69（-24.81） · 群体仇恨 144.69（-24.81） · 保留当前装备")
+    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"单体仇恨 144.69（-24.81） · 群体仇恨 7.00（-2.00） · 保留当前装备")
     s.equipment={[1]={id=51,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_STAMINA_SHORT=10}}}
     local armor={id=52,usable=true,equipLoc="INVTYPE_HEAD",stats={RESISTANCE0_NAME=1000}}
     local defensiveSwap=B.Gear.Upgrade(armor,s)
@@ -181,7 +183,7 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     s.equipment={}
     chosen,_,choices=B.QuestAssist.CompareRewards({helm,{id=55,equipLoc="INVTYPE_HEAD",usable=true,
         stats={ITEM_MOD_STAMINA_SHORT=25}}},s)
-    eq(chosen.index,1);eq(choices,nil)
+    eq(chosen,nil);eq(#choices,2)
     C_Spell.GetSpellDescription=function() return "所有威胁提高33％，神圣伤害威胁提高60％" end
     eq(B.Gear.HolyThreatMultiplier(0),1.33*1.60)
     C_Spell.GetSpellDescription=function() return "" end
@@ -315,11 +317,23 @@ test("28 个专精按已学技能更新同一装备评分",function() native(fun
     eq(B.QuestAssist.CompareRewards({fire,frost},s).index,2)
     s.class,s.talentTree,s.role="WARRIOR",257,"TANK"
     learned={}
-    local tank=refresh()
+    local tank,_,_,baseGroup=refresh()
     learned[23922],learned[6343]=true,true
-    local trained=refresh()
+    local trained,_,_,group=refresh()
     assert(trained.BLOCK_VALUE>tank.BLOCK_VALUE and trained.ATTACK_POWER>tank.ATTACK_POWER)
     eq(trained.ARMOR,tank.ARMOR)
+    eq(group.BLOCK_VALUE,baseGroup.BLOCK_VALUE);eq(group.MAIN_DPS,0)
+    assert(group.ATTACK_POWER>0);eq(group.EXPERTISE_RATING,0)
+    learned[845]=true
+    group=select(4,refresh())
+    assert(group.MAIN_DPS>0 and group.MAIN_DPS<trained.MAIN_DPS)
+    s.class,s.talentTree,s.role="DRUID",134,"TANK"
+    learned={[6807]=true}
+    group=select(4,refresh())
+    eq(group.MAIN_DPS,0);eq(group.ATTACK_POWER,0)
+    learned[779]=true
+    group=select(4,refresh())
+    eq(group.MAIN_DPS,0);assert(group.ATTACK_POWER>0);eq(group.FERAL_ATTACK_POWER,group.ATTACK_POWER)
     s.class,s.talentTree,s.role="DRUID",134,"DAMAGER"
     learned={}
     local cat=refresh()

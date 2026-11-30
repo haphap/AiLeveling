@@ -117,6 +117,10 @@ local holyStrikeRanks={679,678,1866,680,2495,5569,10332,10333}
 local holyStrikePercent={25,29,32,36,39,43,46,50}
 local righteousRanks={20154,21084,20287,20288,20289,20290,20291,20292,20293}
 local furyRanks={1311649,1311656,20163,20419,20421,20422,20423}
+local consecrationRanks={26573,20116,20922,20923,20924}
+-- Combined base tick on each of the first four enemies (triggered spells 1280345–1280349).
+local consecrationTick={6,10,17,28,39}
+local consecrationCoeff=0.042
 local function learnedRank(ranks,known)
     for rank=#ranks,1,-1 do
         if known(ranks[rank]) then return rank end
@@ -127,7 +131,7 @@ function G.PaladinSpells(version)
     local known=C_SpellBook and C_SpellBook.IsSpellKnown
     if version~="1.60.1" or not known then return end
     local spells={judgement=known(20271),righteousFury=known(25780),righteous=learnedRank(righteousRanks,known),fury=learnedRank(furyRanks,known),
-        consecration=known(26573) or known(20116) or known(20922) or known(20923) or known(20924),
+        consecration=learnedRank(consecrationRanks,known),
         shield=known(20925) or known(20927) or known(20928) or known(1239570)}
     spells.command=known(20375) or known(20915) or known(20918) or known(20919) or known(20920)
     spells.exorcism=known(879) or known(5614) or known(5615) or known(10312) or known(10313) or known(10314)
@@ -157,7 +161,7 @@ local function holyWeight(key,model,spells,threatMultiplier,targets)
     if spells.strike then holyPerSecond=holyPerSecond+0.429*spells.strike*rates.strike end
     if ret and spells.exorcism then holyPerSecond=holyPerSecond+0.429*rates.exorcism end
     if not ret and spells.shield then holyPerSecond=holyPerSecond+0.08*rates.shield*1.20 end
-    if spells.consecration then holyPerSecond=holyPerSecond+0.042*rates.consecration*targets end
+    if spells.consecration then holyPerSecond=holyPerSecond+consecrationCoeff*rates.consecration*targets end
     -- The 33% all-threat modifier also applies to white hits and cancels in this comparison.
     local relativeThreat=not ret and spells.righteousFury and threatMultiplier and threatMultiplier/1.33 or 1
     return model.MAIN_DPS*holyPerSecond*relativeThreat
@@ -266,11 +270,57 @@ local function physicalWeights(model,profile,known,class,spec,group)
     end
 end
 
+-- Average threat on one of the three other enemies while establishing a four-mob pull.
+-- White hits and attacks aimed only at the selected enemy cannot hold these targets.
+local function secondaryThreatWeights(model,spec,profile,known,spells,multiplier)
+    local mix=A.GearLogMix[spec.key]
+    if spells then
+        local scale=model.MAIN_DPS*(spells.righteousFury and multiplier and multiplier/1.33 or 1)
+        local tick=consecrationTick[spells.consecration] or 0
+        model.SPELL_POWER=spells.consecration and scale*consecrationCoeff or 0
+        model.HOLY_DAMAGE_DONE=model.SPELL_POWER
+        -- One tick per second. Each tick rolls spell hit and spell crit (1.5x).
+        model.HIT_RATING=scale*tick/1000
+        model.CRIT_RATING=scale*tick*0.5/1400
+        model.MAIN_DPS,model.ATTACK_POWER=0,0
+        model.EXPERTISE_RATING,model.ARMOR_PENETRATION_RATING,model.HASTE_RATING=0,0,0
+    else
+        local weaponShare,powerShare=0,0
+        for _,channel in ipairs(profile.channels) do
+            local secondary,total=0,channel.base
+            for _,action in ipairs(channel) do
+                total=total+action.yield
+                local extra=(action.groupFactor or 1)-(action.singleFactor or 1)
+                if extra>0 and learnedRank(action.spell.ranks,known) then
+                    secondary=secondary+action.yield*(mix[action.name] or 1)*extra/3
+                end
+            end
+            if channel.stat=="MAIN_DPS" then weaponShare=secondary/total end
+            if channel.stat=="ATTACK_POWER" then powerShare=secondary/total end
+            if channel.stat=="BLOCK_VALUE" then model.BLOCK_VALUE=model.BLOCK_VALUE*channel.base/total end
+        end
+        model.MAIN_DPS=model.MAIN_DPS*weaponShare
+        model.ATTACK_POWER=model.ATTACK_POWER*powerShare+model.MAIN_DPS/14
+        if model.FERAL_ATTACK_POWER then model.FERAL_ATTACK_POWER=model.ATTACK_POWER end
+        local physicalShare=weaponShare+powerShare
+        model.HIT_RATING=model.HIT_RATING*physicalShare
+        model.CRIT_RATING=model.CRIT_RATING*physicalShare
+        model.ARMOR_PENETRATION_RATING=model.ARMOR_PENETRATION_RATING*physicalShare
+        -- Thunder Clap rolls spell hit; Swipe and Cleave can be dodged.
+        model.EXPERTISE_RATING=model.EXPERTISE_RATING*(spec.key=="feral_bear" and powerShare or weaponShare)
+        model.HASTE_RATING=model.HASTE_RATING*weaponShare
+    end
+    if model.BLOCK_VALUE then model.BLOCK_VALUE=model.BLOCK_VALUE*mix.defenseExposure end
+    model.STRENGTH=2*model.ATTACK_POWER+0.05*(model.BLOCK_VALUE or 0)
+end
+
 local function scenarioWeights(state,spec,known,spells,multiplier,group)
     local model={}
     for stat,weight in pairs(levelWeights(spec,state.level)) do model[stat]=weight end
     local profile=A.GearSkillProfiles and A.GearSkillProfiles[spec.key]
-    if profile then
+    if group and spec.role=="tank" then
+        secondaryThreatWeights(model,spec,profile,known,spells,multiplier)
+    elseif profile then
         if profile.casts then castWeights(model,profile.casts,spec.role,known,A.GearLogMix[spec.key],group) end
         physicalWeights(model,profile,known,state.class,spec.key,group)
     elseif spells then
@@ -282,7 +332,7 @@ local function scenarioWeights(state,spec,known,spells,multiplier,group)
         for _,stat in ipairs({"ARMOR","DODGE_RATING","PARRY_RATING","BLOCK_RATING"}) do
             if model[stat] then model[stat]=model[stat]*exposure end
         end
-        if spec.key=="prot_paladin" then model.BLOCK_VALUE=model.BLOCK_VALUE*exposure end
+        if not group and spec.key=="prot_paladin" then model.BLOCK_VALUE=model.BLOCK_VALUE*exposure end
     end
     return model
 end

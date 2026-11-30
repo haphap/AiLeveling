@@ -75,7 +75,7 @@ local function addScore(tip,data)
     end
     local _,label,_,group,role=A.Gear.Model(state)
     local note=future and (" · 需"..item.requiredLevel.."级") or ""
-    if group and role=="tank" then note=note.." · 两项均含生存" end
+    if group and role=="tank" then note=note.." · 均含生存，群拉看副目标" end
     tip:AddLine(" ")
     tip:AddLine("|TInterface\\AddOns\\AiLeveling\\Media\\gear:16:16|t AILeveling · "..(label or "当前职责")..note,0.66,0.68,0.74)
     tip:AddLine("    "..text:gsub(" · 群体","\n    群体",1),0.90,0.90,0.94,true)
