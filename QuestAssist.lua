@@ -650,6 +650,7 @@ function Q.CompareRewards(items,state)
             end
         end
     end
+    manual=manual or A.Gear.RewardTradeoff(best,comparisons)
     return not manual and best or nil,unknown,manual and comparisons or nil
 end
 

@@ -11,7 +11,7 @@ local function comparison(item,state)
     local upgrade,reason=A.Gear.Upgrade(item,state)
     if not upgrade then return reason or "暂时无法比较" end
     local color="e3c785"
-    if not upgrade.provisional and #upgrade.notes==0 then
+    if not upgrade.provisional and not upgrade.tradeoff and #upgrade.notes==0 then
         color=A.Gear.IsImprovement(upgrade) and "78d973" or upgrade.delta<0 and "eb6b61" or "a8adbd"
     end
     local text=A.Gear.UpgradeText({upgrade=upgrade},true)
@@ -22,7 +22,7 @@ local function comparison(item,state)
     return "|cff"..color..text.."|r"
 end
 
-local lastBagItem,lastState,lastText
+local lastBagItem,lastState,lastSnapshot,lastText
 local function addScore(tip,data)
     if tip~=GameTooltip and tip~=ShoppingTooltip1 and tip~=ShoppingTooltip2 then return end
     local state=A.state
@@ -65,19 +65,20 @@ local function addScore(tip,data)
     local compare=tip==GameTooltip and not wornSlot and not future
     local text
     if not compare then
-        local score,missing=A.Gear.Score(item,state,wornSlot or slots[1])
-        text=score and not missing and A.Gear.ScoreText(score) or "等待装备属性"
-    elseif bag and bag==lastBagItem and state==lastState then text=lastText
+        local score,missing,group,role=A.Gear.Score(item,state,wornSlot or slots[1])
+        text=score and not missing and A.Gear.ScoreText(score,group,role) or "等待装备属性"
+    elseif bag and bag==lastBagItem and state==lastState and lastSnapshot==state.gearSnapshot then text=lastText
     else
         if key and not bag then item.instanceKey=key end
         text=comparison(item,state)
-        if bag then lastBagItem,lastState,lastText=bag,state,text end
+        if bag then lastBagItem,lastState,lastSnapshot,lastText=bag,state,state.gearSnapshot,text end
     end
-    local _,label=A.Gear.Model(state)
+    local _,label,_,group,role=A.Gear.Model(state)
     local note=future and (" · 需"..item.requiredLevel.."级") or ""
+    if group and role=="tank" then note=note.." · 两项均含生存" end
     tip:AddLine(" ")
     tip:AddLine("|TInterface\\AddOns\\AiLeveling\\Media\\gear:16:16|t AILeveling · "..(label or "当前职责")..note,0.66,0.68,0.74)
-    tip:AddLine("    "..text,0.90,0.90,0.94,true)
+    tip:AddLine("    "..text:gsub(" · 群体","\n    群体",1),0.90,0.90,0.94,true)
 end
 
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType

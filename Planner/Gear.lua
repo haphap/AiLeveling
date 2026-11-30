@@ -56,7 +56,7 @@ function G.Model(state)
     if spec then
         local snapshot=state.gearSnapshot
         local model=snapshot and snapshot.spec==spec and snapshot.level==state.level and snapshot.weights
-        return model or levelWeights(spec,state.level),spec.label,spec.key
+        return model or levelWeights(spec,state.level),spec.label,spec.key,model and snapshot.groupWeights,spec.role
     end
     local style=state.damageStyle or "auto"
     local key=state.role=="HEALER" and "healer" or state.role=="TANK" and "tank" or
@@ -144,7 +144,7 @@ function G.PaladinSpells(version)
 end
 
 -- Convert the marginal Holy damage from one spell-power point to the same scale as weapon DPS.
-local function holyWeight(key,model,spells,threatMultiplier)
+local function holyWeight(key,model,spells,threatMultiplier,targets)
     local ret=key=="retribution"
     local rates=A.GearLogMix[key]
     local holyPerSecond=0
@@ -156,26 +156,39 @@ local function holyWeight(key,model,spells,threatMultiplier)
     end
     if spells.strike then holyPerSecond=holyPerSecond+0.429*spells.strike*rates.strike end
     if ret and spells.exorcism then holyPerSecond=holyPerSecond+0.429*rates.exorcism end
-    if not ret and spells.shield then holyPerSecond=holyPerSecond+0.08*rates.shield end
-    if spells.consecration then holyPerSecond=holyPerSecond+0.042*rates.consecration end
+    if not ret and spells.shield then holyPerSecond=holyPerSecond+0.08*rates.shield*1.20 end
+    if spells.consecration then holyPerSecond=holyPerSecond+0.042*rates.consecration*targets end
     -- The 33% all-threat modifier also applies to white hits and cancels in this comparison.
     local relativeThreat=not ret and spells.righteousFury and threatMultiplier and threatMultiplier/1.33 or 1
     return model.MAIN_DPS*holyPerSecond*relativeThreat
 end
 
-local function castWeights(model,casts,role,known,mix)
+local function castWeights(model,casts,role,known,mix,group)
     local rates,availableTime,totalTime,referenceRate={},0,0,0
     local mana,healing,referenceMana,referenceHealing=0,0,0,0
-    for _,cast in ipairs(casts) do
+    local ranks={}
+    for i,cast in ipairs(casts) do
         local spell=cast.spell
-        local maximum=spell.coefficient or spell.coefficients[#spell.ranks]
-        local rank=learnedRank(spell.ranks,known)
+        if not spell.requires or learnedRank(spell.requires,known) then ranks[i]=learnedRank(spell.ranks,known) end
         local sample=mix[cast.name]
         local time=sample and sample[1] or cast.time
-        local yield=time*(sample and sample[2] or cast.targets)
+        totalTime=totalTime+time
+        if ranks[i] then availableTime=availableTime+time end
+    end
+    for i,cast in ipairs(casts) do
+        local spell=cast.spell
+        local maximum=spell.coefficient or spell.coefficients[#spell.ranks]
+        local rank=ranks[i]
+        local sample=mix[cast.name]
+        local time=sample and sample[1] or cast.time
+        local targets=sample and sample[group and 2 or 3] or (group and cast.targets or 1)
+        -- Reapplying a DoT to the same enemy replaces its remaining ticks.
+        if spell.refreshSeconds then
+            targets=math.min(targets,availableTime*1.5*(group and 4 or 1)/(time*spell.refreshSeconds))
+        end
+        local yield=time*targets
         local referenceYield=cast.time*cast.targets
         referenceRate=referenceRate+referenceYield*maximum
-        totalTime=totalTime+time
         if spell.manaRate then
             local last=#spell.ranks
             referenceMana=referenceMana+cast.time*spell.manaRate[last]
@@ -188,7 +201,6 @@ local function castWeights(model,casts,role,known,mix)
         rates[cast.stat]=rates[cast.stat] or 0
         if rank then
             rates[cast.stat]=rates[cast.stat]+yield*(spell.coefficient or spell.coefficients[rank])
-            availableTime=availableTime+time
         end
     end
     if mana>0 then
@@ -205,7 +217,7 @@ local function castWeights(model,casts,role,known,mix)
     end
 end
 
-local function physicalWeights(model,profile,known,class,spec)
+local function physicalWeights(model,profile,known,class,spec,group)
     local meleeDelta,rangedDelta=0,0
     for _,channel in ipairs(profile.channels or {}) do
         local available,total=channel.base,channel.base
@@ -215,7 +227,10 @@ local function physicalWeights(model,profile,known,class,spec)
         end
         for _,action in ipairs(channel) do
             total=total+action.yield
-            if learnedRank(action.spell.ranks,known) then available=available+action.yield*(A.GearLogMix[spec][action.name] or 1) end
+            if learnedRank(action.spell.ranks,known) then
+                local factor=group and action.groupFactor or action.singleFactor
+                available=available+action.yield*(A.GearLogMix[spec][action.name] or 1)*(factor or 1)
+            end
         end
         local stat=channel.stat
         local before=model[stat]
@@ -251,6 +266,27 @@ local function physicalWeights(model,profile,known,class,spec)
     end
 end
 
+local function scenarioWeights(state,spec,known,spells,multiplier,group)
+    local model={}
+    for stat,weight in pairs(levelWeights(spec,state.level)) do model[stat]=weight end
+    local profile=A.GearSkillProfiles and A.GearSkillProfiles[spec.key]
+    if profile then
+        if profile.casts then castWeights(model,profile.casts,spec.role,known,A.GearLogMix[spec.key],group) end
+        physicalWeights(model,profile,known,state.class,spec.key,group)
+    elseif spells then
+        local holy=holyWeight(spec.key,model,spells,multiplier,group and 4 or 1)
+        model.SPELL_POWER,model.HOLY_DAMAGE_DONE=holy,holy
+    end
+    local exposure=A.GearLogMix[spec.key].defenseExposure
+    if exposure then
+        for _,stat in ipairs({"ARMOR","DODGE_RATING","PARRY_RATING","BLOCK_RATING"}) do
+            if model[stat] then model[stat]=model[stat]*exposure end
+        end
+        if spec.key=="prot_paladin" then model.BLOCK_VALUE=model.BLOCK_VALUE*exposure end
+    end
+    return model
+end
+
 -- Collected once per character/spec/level or spellbook change, never in an item tooltip.
 function G.Snapshot(state)
     local spec=selectedSpec(state)
@@ -263,26 +299,21 @@ function G.Snapshot(state)
         if (C_SpellBook.GetNumSpellBookSkillLines() or 0)==0 then return end
     elseif not known(6603) then return end
     local snapshot={spec=spec,level=state.level,build=state.clientBuild}
-    local model={}
-    for stat,weight in pairs(levelWeights(spec,state.level)) do model[stat]=weight end
-    local profile=A.GearSkillProfiles and A.GearSkillProfiles[spec.key]
-    if profile then
-        if profile.casts then castWeights(model,profile.casts,spec.role,known,A.GearLogMix[spec.key]) end
-        physicalWeights(model,profile,known,state.class,spec.key)
-    elseif spec.key=="prot_paladin" or spec.key=="retribution" then
-        local spells=G.PaladinSpells(state.clientVersion)
-        local holy=holyWeight(spec.key,model,spells,spec.role=="tank" and G.HolyThreatMultiplier(state.clientBuild))
-        model.SPELL_POWER,model.HOLY_DAMAGE_DONE=holy,holy
+    local spells,multiplier
+    if spec.key=="prot_paladin" or spec.key=="retribution" then
+        spells=G.PaladinSpells(state.clientVersion)
+        if spec.role=="tank" then multiplier=G.HolyThreatMultiplier(state.clientBuild) end
     end
-    local exposure=A.GearLogMix[spec.key].defenseExposure
-    if exposure then
-        for _,stat in ipairs({"ARMOR","DODGE_RATING","PARRY_RATING","BLOCK_RATING"}) do
-            if model[stat] then model[stat]=model[stat]*exposure end
-        end
-        if spec.key=="prot_paladin" then model.BLOCK_VALUE=model.BLOCK_VALUE*exposure end
+    local learned={}
+    local function isKnown(id)
+        if learned[id]==nil then learned[id]=known(id) or false end
+        return learned[id]
     end
+    local model=scenarioWeights(state,spec,isKnown,spells,multiplier,false)
+    local group=scenarioWeights(state,spec,isKnown,spells,multiplier,true)
+    snapshot.groupWeights=group
     local signature={}
-    for stat,weight in pairs(model) do signature[#signature+1]=stat.."="..string.format("%.6f",weight) end
+    for stat,weight in pairs(model) do signature[#signature+1]=stat.."="..string.format("%.6f,%.6f",weight,group[stat]) end
     table.sort(signature)
     snapshot.weights,snapshot.key=model,spec.key..":"..table.concat(signature,",")
     G.snapshot=snapshot
@@ -290,7 +321,7 @@ function G.Snapshot(state)
 end
 
 function G.IsImprovement(upgrade)
-    return not upgrade.lostShield and not upgrade.provisional and upgrade.delta>0
+    return not upgrade.lostShield and not upgrade.provisional and not upgrade.tradeoff and upgrade.delta>0
 end
 
 local function statValue(stats,stat)
@@ -317,8 +348,8 @@ local function missingWeapon(item,model,slot)
 end
 
 function G.Score(item,state,slot)
-    local model=G.Model(state)
-    return scoreItem(item,model,slot),missingWeapon(item,model,slot)
+    local model,_,_,group,role=G.Model(state)
+    return scoreItem(item,model,slot),missingWeapon(item,model,slot),scoreItem(item,group,slot),role
 end
 
 function G.Usable(item,state)
@@ -349,15 +380,17 @@ end
 function G.Compare(candidate,equipped,state,slot)
     local ok,reason=G.Usable(candidate,state)
     if not ok then return nil,reason end
-    local new,old=G.Score(candidate,state,slot),G.Score(equipped,state,slot)
-    if not equipped then old=0 end
+    local new,_,group=G.Score(candidate,state,slot)
+    local old,_,oldGroup=G.Score(equipped,state,slot)
+    if not equipped then old,oldGroup=0,0 end
     if not new or old==nil then return nil,"装备属性加载中" end
-    return {delta=new-old,qualitative=true,label="属性评分变化"}
+    return {delta=new-old,groupDelta=group and group-oldGroup,qualitative=true,label="属性评分变化"}
 end
 
 function G.Loadout(replacements,state,candidateSlot)
-    local model,_,key=G.Model(state)
-    local itemScore
+    local model,_,key,group,role=G.Model(state)
+    local itemScore,groupScore
+    local groupRemoved,groupAdded=0,0
     local after,removed,added,setUnknown={},0,0
     for slot,item in pairs(state.equipment) do
         if item.pending then return nil,"当前装备属性加载中" end
@@ -369,6 +402,7 @@ function G.Loadout(replacements,state,candidateSlot)
             local score=scoreItem(after[slot],model,slot)
             if not score then return nil,"当前装备属性加载中" end
             removed=removed+score
+            if group then groupRemoved=groupRemoved+scoreItem(after[slot],group,slot) end
         end
         if item~=false then
             local ok,reason=G.Usable(item,state)
@@ -376,7 +410,9 @@ function G.Loadout(replacements,state,candidateSlot)
             local score=scoreItem(item,model,slot)
             if not score then return nil,"候选装备属性加载中" end
             added=added+score
-            if slot==candidateSlot then itemScore=score end
+            local other=scoreItem(item,group,slot)
+            if other then groupAdded=groupAdded+other end
+            if slot==candidateSlot then itemScore,groupScore=score,other end
             if item.setUnknown then setUnknown=true end
             after[slot]=item
         else after[slot]=nil end
@@ -454,7 +490,12 @@ function G.Loadout(replacements,state,candidateSlot)
         if missingWeapon(state.equipment[slot],model,slot) or missingWeapon(item,model,slot) then missing=true;break end
     end
     if missing then notes[#notes+1]="武器伤害加载中" end
-    return {lostShield=lostShield,delta=math.floor((added-removed)*100+0.5)/100,oldScore=removed,newScore=added,
+    local singleDelta=math.floor((added-removed)*100+0.5)/100
+    local groupDelta=group and math.floor((groupAdded-groupRemoved)*100+0.5)/100
+    -- The mean only orders alternatives. A mixed result always requires a choice.
+    return {lostShield=lostShield,delta=group and (singleDelta+groupDelta)/2 or singleDelta,oldScore=removed,newScore=added,
+        singleDelta=singleDelta,groupDelta=groupDelta,groupScore=group and (groupScore or groupAdded),role=role,
+        tradeoff=groupDelta and singleDelta*groupDelta<0,
         itemScore=itemScore or added,slot=candidateSlot,replacements=replacements,provisional=missing,
         qualitative=true,notes=notes,label="属性评分变化"}
 end
@@ -593,8 +634,17 @@ function G:DismissAdvice(value)
     end
 end
 
-function G.ScoreText(score)
-    return string.format("综合评分 %.2f",score)
+local scenarioLabels={tank="仇恨",healer="治疗"}
+function G.ScoreText(score,group,role,singleDelta,groupDelta)
+    if not group then return string.format("基础评分 %.2f",score) end
+    local label=scenarioLabels[role] or "输出"
+    local singleText=string.format("单体%s %.2f",label,score)
+    local groupText=string.format("群体%s %.2f",label,group)
+    if groupDelta then
+        singleText=singleText..string.format("（%+.2f）",singleDelta)
+        groupText=groupText..string.format("（%+.2f）",groupDelta)
+    end
+    return singleText.." · "..groupText
 end
 
 function G.UpgradeText(value,details)
@@ -603,10 +653,11 @@ function G.UpgradeText(value,details)
     local verdict
     if upgrade.lostShield then verdict="保留盾牌"
     elseif upgrade.notes and #upgrade.notes>0 then verdict="特殊效果需确认"
+    elseif upgrade.tradeoff then verdict=upgrade.singleDelta>0 and "单体提升，群体下降" or "群体提升，单体下降"
     elseif G.IsImprovement(upgrade) then verdict="建议换装"
     elseif upgrade.delta<0 then verdict="保留当前装备"
     else verdict="评分持平" end
-    local text=G.ScoreText(upgrade.itemScore or upgrade.newScore).." · "..verdict
+    local text=G.ScoreText(upgrade.itemScore or upgrade.newScore,upgrade.groupScore,upgrade.role,upgrade.singleDelta,upgrade.groupDelta).." · "..verdict
     if details and upgrade.notes and #upgrade.notes>0 then
         text=text.."\n    "..table.concat(upgrade.notes,"\n    ")
     end
@@ -629,6 +680,17 @@ function G.BetterReward(value,best)
     if a.delta~=b.delta then return a.delta>b.delta end
     if a.itemScore~=b.itemScore then return a.itemScore>b.itemScore end
     return value.item.id<best.item.id
+end
+
+function G.RewardTradeoff(best,choices)
+    if not best or not best.upgrade.groupDelta then return false end
+    local a=best.upgrade
+    if a.tradeoff then return true end
+    for _,choice in ipairs(choices) do
+        local b=choice.upgrade
+        if (a.singleDelta-b.singleDelta)*(a.groupDelta-b.groupDelta)<0 then return true end
+    end
+    return false
 end
 
 function G.DungeonSources(state,instanceId)
@@ -691,7 +753,7 @@ function G:SetTarget(id)
     if value.owned then return false,"已经携带目标物品，可直接比较装备" end
     if value.chanceHigh<=0 then return false,"当前来源无法获得目标物品" end
     if value.upgrade.provisional then return false,"武器属性加载中" end
-    if not G.IsImprovement(value.upgrade) and #(value.upgrade.notes or {})==0 then return false,"这件装备没有提升" end
+    if not G.IsImprovement(value.upgrade) and not value.upgrade.tradeoff and #(value.upgrade.notes or {})==0 then return false,"这件装备没有提升" end
     A.char.gearTarget=id
     local count=0
     for _,item in pairs(A.state.equipment) do if item.id==source.itemId then count=count+1 end end
@@ -724,7 +786,7 @@ function G.DungeonBenefits(d,state,data)
     local values={}
     for id,source in pairs(G.DungeonSources(state,d.instanceId)) do
         local value=G.Source(source,state,data)
-        if value and not value.owned and (G.IsImprovement(value.upgrade) or #(value.upgrade.notes or {})>0) then
+        if value and not value.owned and (G.IsImprovement(value.upgrade) or value.upgrade.tradeoff or #(value.upgrade.notes or {})>0) then
             value.sourceId=id;values[#values+1]=value
         end
     end
@@ -763,21 +825,25 @@ end
 function G.TaskBenefits(choice,q,state,data)
     choice.gearSources,choice.rewardPick={},nil
     local rewardPending,rewardManual
+    local choices={}
     for id,source in pairs(G.RewardSources(q)) do
         local value,_,item=G.Source(source,state,data)
         if source.choice then
             item=value and value.item or item
             if not item or item.pending or item.usable==nil or value and value.upgrade.provisional then rewardPending=true end
             if value and #value.upgrade.notes>0 then rewardManual=true end
-            if value and G.BetterReward(value,choice.rewardPick) then choice.rewardPick=value end
+            if value then
+                choices[#choices+1]=value
+                if G.BetterReward(value,choice.rewardPick) then choice.rewardPick=value end
+            end
         end
-        if value and not value.owned and (G.IsImprovement(value.upgrade) or #(value.upgrade.notes or {})>0) then
+        if value and not value.owned and (G.IsImprovement(value.upgrade) or value.upgrade.tradeoff or #(value.upgrade.notes or {})>0) then
             value.sourceId=id;choice.gearSources[id]=value
-            if not value.upgrade.provisional and #(value.upgrade.notes or {})==0 and
+            if G.IsImprovement(value.upgrade) and #(value.upgrade.notes or {})==0 and
                 (not choice.gear or value.upgrade.delta>choice.gear.upgrade.delta) then choice.gear=value end
         end
     end
-    if rewardPending or rewardManual then choice.rewardPick=nil end
+    if rewardPending or rewardManual or G.RewardTradeoff(choice.rewardPick,choices) then choice.rewardPick=nil end
 end
 
 function G.PreferTask(choices,state,options)

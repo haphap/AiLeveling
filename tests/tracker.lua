@@ -1058,7 +1058,7 @@ test("装备和奖励留在任务列表，一键忽略且右键换装只处理�
     B.state.bags[100]=2;refresh()
     eq(T.gear.shown,true);assert(T.gear.text.value:find(bag.link,1,true));assert(T.gear.text.value:find("建议换装",1,true))
     eq(T.gear.parent,T.currentChild);eq(T.gear.shade,nil);eq(T.gear.equip,nil)
-    assert(T.gear.text.value:find("综合评分 6.00",1,true))
+    assert(T.gear.text.value:find("基础评分 6.00",1,true))
     eq(T.reward.shown,false);eq(T.model.questId,1);eq(T.objectives[1].count.value,"3/10")
     B.action.kind="accept";refresh()
     eq(T.reward.shown,true);assert(T.reward.text.value:find(reward.link,1,true))

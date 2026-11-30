@@ -12,12 +12,14 @@ local spells = {
         healingRate={17.2, 33.2, 62, 114.8, 180.8, 258.4, 359.6, 486.8, 632}, manaRate={14, 24, 44, 76, 110, 146, 186, 232, 264}},
     FlashOfLight={ranks={19750, 19939, 19940, 19941, 19942, 19943}, coefficient=0.286,
         healingRate={30.67, 44, 67.33, 100.67, 148.67, 202}, manaRate={23.33, 33.33, 46.67, 60, 76.67, 93.33}},
+    LightsVigil={ranks={1310911,1311590,1311595}, coefficient=0.143/1.5,
+        healingRate={216,324.67,469.33}, manaRate={486.67,666.67,893.33}},
     HolyShock={ranks={1311606, 20473, 20929, 20930}, coefficient=0.286,
         healingRate={76, 104, 153.33, 213.33}, manaRate={106.67, 150, 183.33, 216.67}},
     Smite={ranks={585, 591, 598, 984, 1004, 6060, 10933, 10934}, coefficients={0.286, 0.2855, 0.2856, 0.2856, 0.2856, 0.2856, 0.2856, 0.2856}},
     MindBlast={ranks={8092, 8102, 8103, 8104, 8105, 8106, 10945, 10946, 10947}, coefficient=0.286},
     MindFlay={ranks={15407, 17311, 17312, 17313, 17314, 18807}, coefficient=0.167},
-    ShadowWordPain={ranks={589, 594, 970, 992, 2767, 10892, 10893, 10894}, coefficient=0.8},
+    ShadowWordPain={refreshSeconds=18, ranks={589, 594, 970, 992, 2767, 10892, 10893, 10894}, coefficient=0.8},
     LesserHeal={ranks={2050, 2052, 2053}, coefficients={0.286, 0.2855, 0.2856},
         healingRate={34, 47, 65.2}, manaRate={20, 22.5, 30}},
     Heal={ranks={2054, 2055, 6063, 6064}, coefficient=0.28567,
@@ -96,6 +98,8 @@ local spells = {
     SummonDemon={ranks={688, 697, 712, 713, 691}},
 }
 
+spells.LightsVigil.requires=spells.HolyShock.ranks
+
 -- Reference casting time before log calibration, with the effective number of targets
 -- as the third field. Chain spells count the reduced bounce on a second target.
 local function cast(name, school, time, targets)
@@ -107,33 +111,35 @@ local heal = "HEALING"
 
 -- For attacks, each term is the extra marginal yield relative to the base component
 -- (e.g. two hits every ten seconds with a 2.5-second reference weapon).
-local function attack(name, yield)
-    return {name=name, spell=spells[name], yield=yield}
+-- Original yields include reference targets. Scale only the part attributable to that attack.
+local function attack(name, yield, singleFactor, groupFactor)
+    return {name=name, spell=spells[name], yield=yield, singleFactor=singleFactor, groupFactor=groupFactor}
 end
 local function channel(stat, base, ...)
     return {stat=stat, base=base, ...}
 end
 local main, off, ranged, ap = "MAIN_DPS", "OFF_DPS", "RANGED_DPS", "ATTACK_POWER"
-local volley = attack("Volley", 0.03*14*6*2/60)
-local trap = attack("ExplosiveTrap", 0.10*2*14/30)
+local volley = attack("Volley", 0.03*14*6*2/60, 0.5, 2)
+local trap = attack("ExplosiveTrap", 0.10*2*14/30, 0.5, 2)
 local hunterPower = channel("RANGED_ATTACK_POWER", 1, attack("CallPet", 0.10), volley, trap)
-local multiShot = attack("MultiShot", 2*2.8/10)
-local cleave = attack("Cleave", 2.5/12)
-local whirlwind = attack("Whirlwind", 2*2.5/10)
+local multiShot = attack("MultiShot", 2*2.8/10, 0.5, 1.5)
+local bladeFlurry = attack("BladeFlurry", 15/120, 0, 1)
+local cleave = attack("Cleave", 2.5/12, 0, 1)
+local whirlwind = attack("Whirlwind", 2*2.5/10, 0.5, 2)
 
 A.GearSkillProfiles = {
     arms={channels={channel(main,1,attack("MortalStrike",3.3/6),whirlwind,cleave)}},
     fury={channels={channel(main,1,whirlwind,cleave),channel(off,1,whirlwind),channel(ap,1,attack("Bloodthirst",0.45*14/6))}},
-    prot_warrior={channels={channel(main,1,cleave),channel("BLOCK_VALUE",1,attack("ShieldSlam",2*2.5/6)),channel(ap,1,attack("ThunderClap",0.07*2*14/8))}},
-    holy_paladin={casts={cast("HolyLight",heal,5),cast("FlashOfLight",heal,4),cast("HolyShock",heal,1)}},
+    prot_warrior={channels={channel(main,1,cleave),channel("BLOCK_VALUE",1,attack("ShieldSlam",2*2.5/6)),channel(ap,1,attack("ThunderClap",0.07*2*14/8,0.5,2))}},
+    holy_paladin={casts={cast("HolyLight",heal,5),cast("FlashOfLight",heal,4),cast("HolyShock",heal,1),cast("LightsVigil",heal,0.25,2)}},
     discipline={casts={cast("LesserHeal",heal,1),cast("Heal",heal,1),cast("FlashHeal",heal,2),
         cast("PowerWordShield",heal,4),cast("Penance",heal,3),cast("PrayerOfHealing",heal,1,2),cast("Renew",heal,1),cast("PrayerOfMending",heal,1,2)}},
     holy_priest={casts={cast("LesserHeal",heal,1),cast("Heal",heal,1),cast("GreaterHeal",heal,4),
         cast("Renew",heal,2),cast("FlashHeal",heal,2),cast("PrayerOfHealing",heal,3,2),cast("PowerWordShield",heal,1),cast("PrayerOfMending",heal,1,2)}},
     shadow={casts={cast("Smite",holy,1),cast("MindBlast",shadow,3),cast("MindFlay",shadow,5),cast("ShadowWordPain",shadow,2)}},
     balance={casts={cast("Wrath",nature,3),cast("Starfire",arcane,5),cast("Moonfire",arcane,1),cast("Hurricane",nature,1,2)}},
-    feral_cat={channels={channel(main,1,attack("Claw",1.4/5),attack("Shred",2/5))}},
-    feral_bear={channels={channel(main,1,attack("Maul",0.75*2.5/5)),channel(ap,1,attack("Swipe",0.03*2*14*1.75/3))}},
+    feral_cat={channels={channel(main,1,attack("Claw",1.4/5),attack("Shred",2/5)),channel(ap,1,attack("Swipe",0.03*2*14/3,0.5,1.5))}},
+    feral_bear={channels={channel(main,1,attack("Maul",0.75*2.5/5)),channel(ap,1,attack("Swipe",0.03*2*14*1.75/3,0.5,1.5))}},
     resto_druid={casts={cast("HealingTouch",heal,4),cast("Rejuvenation",heal,3),cast("Regrowth",heal,2),cast("WildGrowth",heal,2,2)}},
     elemental={casts={cast("LightningBolt",nature,7),cast("ChainLightning",nature,2,1.7),cast("FireNova",fire,1,2),cast("MagmaTotem",fire,1,2),cast("FlameShock",fire,1)}},
     enhancement={channels={channel(main,1,attack("Stormstrike",2.5/10),attack("WindfuryWeapon",0.2*2))},
@@ -143,12 +149,12 @@ A.GearSkillProfiles = {
     marksmanship={channels={channel(ranged,1,attack("AimedShot",2.8/6),multiShot),hunterPower}},
     survival={channels={channel(ranged,1,multiShot),
         hunterPower}},
-    assassination={channels={channel(main,1,attack("Backstab",1.5*1.7/6),attack("Mutilate",1.7/6)),
-        channel(off,1,attack("Mutilate",1.7/6))}},
-    combat={channels={channel(main,1,attack("SinisterStrike",2.4/5),attack("BladeFlurry",15/120)),
-        channel(off,1,attack("BladeFlurry",15/120))}},
+    assassination={channels={channel(main,1,attack("Backstab",1.5*1.7/6),attack("Mutilate",1.7/6),bladeFlurry),
+        channel(off,1,attack("Mutilate",1.7/6),bladeFlurry)}},
+    combat={channels={channel(main,1,attack("SinisterStrike",2.4/5),bladeFlurry),
+        channel(off,1,bladeFlurry)}},
     subtlety={channels={channel(main,1,attack("Ambush",2.5*1.7/24),attack("Hemorrhage",2.4/5),
-        attack("Backstab",1.5*1.7/8))}},
+        attack("Backstab",1.5*1.7/8),bladeFlurry),channel(off,1,bladeFlurry)}},
     arcane={casts={cast("Fireball",fire,1),cast("ArcaneMissiles",arcane,5),cast("ArcaneBlast",arcane,5),cast("Blizzard",frost,1,2),cast("ArcaneExplosion",arcane,1,2)}},
     fire={casts={cast("Fireball",fire,7),cast("FireBlast",fire,1),cast("Blizzard",frost,1,2),cast("Flamestrike",fire,2,2),cast("ArcaneExplosion",arcane,1,2)}},
     frost={casts={cast("Fireball",fire,1),cast("Frostbolt",frost,8),cast("ConeOfCold",frost,1,2),cast("Blizzard",frost,2,2),cast("ArcaneExplosion",arcane,1,2)}},

@@ -521,7 +521,7 @@ function G.LowValue(q,state,data,choice,nearbyRate)
                 if not A.Gear or not state.equipment then return end
                 local future=copy(item);future.futureCopy=true
                 local upgrade=A.Gear.Upgrade(future,state)
-                if not upgrade or upgrade.provisional or upgrade.delta>0 or #(upgrade.notes or {})>0 then return end
+                if not upgrade or upgrade.provisional or upgrade.tradeoff or upgrade.delta>0 or #(upgrade.notes or {})>0 then return end
             end
         end
     end

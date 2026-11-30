@@ -82,7 +82,7 @@ test("激流堡兜帽的命中等级进入防骑背包和奖励评分",function(
     eq(reward.index,2);eq(reward.upgrade.delta,bag.delta);eq(choices,nil)
 end) end)
 
-test("当前专精只显示一个综合分，背包、已装备和奖励共用同一口径",function() native(function()
+test("防骑单体与群体评分在背包、已装备和奖励中一致",function() native(function()
     local B,s=fixture()
     s.class,s.role,s.level="PALADIN","TANK",39
     s.clientVersion,s.clientBuild=B.clientVersion,"71139"
@@ -113,7 +113,7 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     local data={lines={{type=0,leftText="头部"}}}
     link=helm.link;post(GameTooltip,data)
     eq(#lines,3);assert(lines[2]:find("AILeveling · 防骑",1,true))
-    assert(lines[3]:find("综合评分 34.54 · 建议换装",1,true));eq(s.role,"TANK")
+    assert(lines[3]:find("群体仇恨 34.02（+19.23） · 建议换装",1,true));eq(s.role,"TANK")
     B.UI.tracker={gear={advice={}}}
     GameTooltip.GetOwner=function() return B.UI.tracker.gear end
     lines={};post(GameTooltip,data);eq(#lines,0)
@@ -126,10 +126,10 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     local candidate=ring(3,15);candidate.instanceKey="0:2"
     s.equipment={[11]=ring(1,10),[12]=ring(2,20)};s.bagEquipment={candidate};link=candidate.link;lines={}
     post(GameTooltip,data)
-    assert(lines[3]:find("综合评分 15.00 · 建议换装（戒指栏 1）",1,true));eq(#lines,3)
+    assert(lines[3]:find("群体仇恨 15.00（+5.00） · 建议换装（戒指栏 1）",1,true));eq(#lines,3)
     s.equipment[11],s.equipment[12]=s.equipment[12],nil
     B.state=setmetatable({},{__index=s});lines={};post(GameTooltip,data)
-    assert(lines[3]:find("综合评分 15.00 · 建议换装（戒指栏 2）",1,true))
+    assert(lines[3]:find("群体仇恨 15.00（+15.00） · 建议换装（戒指栏 2）",1,true))
     -- The Daylight bag and comparison tooltips for Hand of Righteousness and Sword of Serenity.
     s.level=38;s.gearSnapshot=B.Gear.Snapshot(s)
     local mace={id=7721,link="item:7721",instanceKey="0:2",equipLoc="INVTYPE_WEAPONMAINHAND",classID=2,
@@ -140,27 +140,37 @@ test("当前专精只显示一个综合分，背包、已装备和奖励共用�
     s.equipment={[16]=sword,[17]={id=101,equipLoc="INVTYPE_SHIELD",stats={}}};s.bagEquipment={mace}
     B.state=s;link=mace.link;lines={"BIS 评分"};post(GameTooltip,data)
     eq(lines[1],"BIS 评分");assert(lines[3]:find("AILeveling · 防骑 · 需39级",1,true))
-    assert(lines[4]:find("综合评分 164.38",1,true));eq(#lines,4);eq(B.Gear.Upgrade(mace,s),nil)
+    assert(lines[4]:find("单体仇恨 147.11",1,true));eq(#lines,4);eq(B.Gear.Upgrade(mace,s),nil)
     info={getterName="GetInventoryItem",getterArgs={"player",16}}
-    link=sword.link;lines={};post(ShoppingTooltip1,data);assert(lines[3]:find("综合评分 169.50",1,true))
+    link=sword.link;lines={};post(ShoppingTooltip1,data);assert(lines[3]:find("单体仇恨 169.50",1,true))
     lines={};post(GameTooltip,data);eq(#lines,3)
     info={getterName="GetHyperlink"};link=nil;lines={};post(ShoppingTooltip2,{hyperlink=sword.link,lines=data.lines})
-    assert(lines[3]:find("综合评分 169.50",1,true))
+    assert(lines[3]:find("单体仇恨 169.50",1,true))
     s.level=40;s.gearSnapshot=B.Gear.Snapshot(s);mace.usable=true;B.state=setmetatable({},{__index=s})
     info={getterName="GetBagItem",getterArgs={0,2}};link=mace.link;lines={};post(GameTooltip,data)
-    assert(lines[3]:find("综合评分 164.38 · 保留当前装备",1,true));eq(#lines,3)
-    local swap=B.Gear.Upgrade(mace,s);eq(swap.delta,-5.12);eq(#swap.notes,0)
+    assert(lines[3]:find("群体仇恨 163.04（-6.46） · 保留当前装备",1,true));eq(#lines,3)
+    local swap=B.Gear.Upgrade(mace,s);eq(swap.singleDelta,-22.39);eq(swap.groupDelta,-6.46);eq(#swap.notes,0)
     assert(loadfile("QuestAssist.lua"))("AiLeveling",B)
     sword.usable=true
     local chosen,_,choices=B.QuestAssist.CompareRewards({sword,mace},s)
     eq(chosen.index,1);eq(chosen.upgrade.itemScore,B.Gear.Score(sword,s));eq(choices,nil)
+    local halfway={id=901,equipLoc=sword.equipLoc,usable=true,weaponDPS=27.5,stats=sword.stats}
+    s.equipment[16]=halfway
+    local mixed=B.Gear.Upgrade(mace,s)
+    assert(mixed.singleDelta<0 and mixed.groupDelta>0 and not B.Gear.IsImprovement(mixed))
+    assert(B.Gear.UpgradeText({upgrade=mixed}):find("群体提升，单体下降",1,true))
+    -- Both beat an empty slot, but each wins a different scenario.
+    s.equipment[16]=nil
+    chosen,_,choices=B.QuestAssist.CompareRewards({mace,halfway},s)
+    eq(chosen,nil);eq(#choices,2)
+    s.equipment[16]=sword
     C_ClassTalents={GetActiveConfigID=function() return 1 end}
     C_Traits={GetNodeInfo=function(config,id) eq(config,1);eq(id,105334);return {activeRank=5,currentRank=1,maxRanks=5,activeEntry={entryID=130028}} end}
     B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
-    eq(B.Gear.Score(mace,s),167.55)
+    eq(B.Gear.Score(mace,s),149.99)
     learned[26573]=false;B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
-    eq(B.Gear.Score(mace,s),146.24)
-    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"综合评分 146.24 · 保留当前装备")
+    eq(B.Gear.Score(mace,s),144.69)
+    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"单体仇恨 144.69（-24.81） · 群体仇恨 144.69（-24.81） · 保留当前装备")
     s.equipment={[1]={id=51,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_STAMINA_SHORT=10}}}
     local armor={id=52,usable=true,equipLoc="INVTYPE_HEAD",stats={RESISTANCE0_NAME=1000}}
     local defensiveSwap=B.Gear.Upgrade(armor,s)
@@ -264,19 +274,24 @@ test("28 个专精按已学技能更新同一装备评分",function() native(fun
             assert(next(B.GearLogMix[key]),key)
             local old=s.gearSnapshot
             all=true
-            local trained=refresh()
+            local trained,_,_,group,role=refresh()
+            eq(role,spec.role);eq(group.STAMINA,trained.STAMINA)
+            local differs=false
             assert(old.key~=s.gearSnapshot.key,spec.key)
             eq(starter.STAMINA,trained.STAMINA)
             if spec.role=="tank" then
                 local factor=B.GearLogMix[key].defenseExposure
                 assert(factor>0 and factor<1)
+                eq(group.ARMOR,trained.ARMOR)
                 eq(trained.ARMOR,spec.weights.ARMOR*factor)
                 eq(trained.DODGE_RATING,spec.weights.DODGE_RATING*factor)
                 eq(trained.STAMINA,spec.weights.STAMINA)
             end
             for stat,weight in pairs(trained) do
-                assert(weight>=0 and weight<math.huge and (starter[stat] or 0)>=0,spec.key.." "..stat)
+                assert(weight>=0 and weight<math.huge and group[stat]>=0 and group[stat]<math.huge,spec.key.." "..stat)
+                if math.abs(weight-group[stat])>1e-8 then differs=true end
             end
+            assert(differs,spec.key.." has identical fully trained scenarios")
             local readCount=reads
             eq(B.Gear.Snapshot(s),s.gearSnapshot)
             B.Gear.Score({stats={ITEM_MOD_STAMINA_SHORT=10}},s)
@@ -398,7 +413,7 @@ test("交任务时列出低属性被动奖励与普通提升的权衡，不直�
     local lines=table.concat(B.QuestAssist:RewardLines(),"\n")
     GetQuestID,GetNumQuestChoices,GetQuestItemLink=quest,choices,link
     assert(lines:find("额外攻击",1,true));assert(lines:find("第 1 项",1,true));assert(lines:find("第 2 项",1,true))
-    assert(lines:find("综合评分 1.00",1,true));assert(lines:find("综合评分 6.00",1,true));assert(lines:find("交付奖励：悬停比较",1,true))
+    assert(lines:find("基础评分 1.00",1,true));assert(lines:find("基础评分 6.00",1,true));assert(lines:find("交付奖励：悬停比较",1,true))
     local a=B.Items:Read(11815,"item:11815");local b=B.Items:Read(999,"item:999")
     local best,unknown,comparisons=B.QuestAssist.CompareRewards({a,b},s)
     eq(best,nil);eq(unknown,nil);eq(#comparisons,2)

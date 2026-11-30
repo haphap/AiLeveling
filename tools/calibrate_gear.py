@@ -28,7 +28,7 @@ OCCUPANCY = dict(Fireball=3.5, Frostbolt=3, Blizzard=8, Flamestrike=3, ArcaneBla
 # with ambiguous rank rows we retain the reference yield.
 AREA_TICKS = dict(Blizzard=8, Hurricane=10, RainOfFire=4, MagmaTotem=10, WildGrowth=7,
                   ArcaneExplosion=1, ConeOfCold=1, FireNova=1, PrayerOfHealing=1,
-                  PrayerOfMending=1, ChainHeal=1, ChainLightning=1)
+                  LightsVigil=1, PrayerOfMending=1, ChainHeal=1, ChainLightning=1)
 DOT_TICKS = dict(ShadowWordPain=6, Corruption=6, BaneOfAgony=12, Rejuvenation=4, Renew=5)
 # Hits per second implicit in the reference physical yields in GearSkills.lua.
 PHYSICAL = dict(Cleave=1/12, Whirlwind=2/10, MortalStrike=1/6, Bloodthirst=1/6,
@@ -36,6 +36,8 @@ PHYSICAL = dict(Cleave=1/12, Whirlwind=2/10, MortalStrike=1/6, Bloodthirst=1/6,
                 Shred=1/5, Stormstrike=1/10, WindfuryWeapon=.4/2.5, MultiShot=2/10,
                 AimedShot=1/6, SinisterStrike=1/5, Hemorrhage=1/5, Backstab=1/6,
                 Ambush=1/24, Mutilate=1/6, Volley=12/60, ExplosiveTrap=2/30)
+CAST_RATES = {"Whirlwind": 1/10, "Cleave": 1/12, "ThunderClap": 1/8,
+              "Swipe": 1/3, "MultiShot": 1/10, "Volley": 1/60, "ExplosiveTrap": 1/30}
 HOLY = {"seal": ("SealofFury", "SealofRighteousness"), "command": ("SealsofCommand",),
         "judgement": ("JudgementofFury", "JudgementofRighteousness", "JudgementofCommand"),
         "consecration": ("Consecration",), "strike": ("HolyStrike",),
@@ -57,9 +59,9 @@ end"""
     values = defaultdict(dict)
     for line in output.splitlines():
         spec, key, *cast = line.split()
-        values[spec][key] = tuple(map(float, cast)) or (1.,)
+        values[spec][key] = (*map(float, cast), 1.) if cast else (1.,)
     for spec, speed in (("prot_paladin", 2.5), ("retribution", 3.3)):
-        values[spec] = dict(seal=(1/speed,), judgement=(.1,), consecration=(2.,), strike=(1/8,))
+        values[spec] = dict(seal=(1/speed,), judgement=(.1,), consecration=(1.,), strike=(1/8,))
         if spec == "prot_paladin":
             values[spec]["shield"] = (.25,)
         else:
@@ -81,14 +83,20 @@ def observed(spec, rows, prior):
             return result
         for key in prior:
             hits = sum(r[2] for name in HOLY[key] for r in families[name.lower()])
-            if hits:
+            if key == "consecration":
+                # Eight ticks per cast, with spell-power scaling on at most four targets.
+                casts = sum(r[1] for r in families["consecration"])
+                if casts and hits:
+                    speed = 2.5 if spec == "prot_paladin" else 3.3
+                    result[key] = (min(1, min(hits, 8*casts) / white / speed),)
+            elif hits:
                 result[key] = (hits / white / (2.5 if spec == "prot_paladin" else 3.3),)
         return result
 
     # Use high-CPM rows to minimize rounding error in the implied run duration.
     durations = sorted(((r[3], 60*r[2]/r[3]) for r in rows if r[2] and r[3]), reverse=True)
     seconds = statistics.median(t for _, t in durations[:3]) if durations else None
-    cast_budget = sum(v[0] for v in prior.values() if len(v) == 2)
+    cast_budget = sum(v[0] for v in prior.values() if len(v) > 1)
     occupied = {}
     for key, baseline in prior.items():
         if key == "Hellfire":
@@ -96,7 +104,8 @@ def observed(spec, rows, prior):
             # its trigger counts do not tell us how many channels were started.
             events = sum(r[2] for r in families["hellfireeffect"])
             if events and seconds:
-                result[key] = (baseline[0], events/seconds * cast_budget/baseline[0])
+                targets = min(4, events/seconds * cast_budget/baseline[0])
+                result[key] = (baseline[0], targets, min(1, targets))
             continue
         ranks = families[key.lower()]
         if not ranks:
@@ -108,11 +117,14 @@ def observed(spec, rows, prior):
                 ranks = [r for r in ranks if r[1]]
             hits = sum(r[2] for r in ranks)
             casts = sum(r[1] for r in ranks)
-            if key == "Cleave":  # First hit replaces a white swing.
-                hits = max(0, hits-casts)
+            # Target multiplicity is applied by the scenario, separately from cast frequency.
+            if key in CAST_RATES:
+                if casts:
+                    result[key] = (casts / seconds / CAST_RATES[key],)
+                continue
             if key == "Mutilate":  # Both weapon channels use one strike per cast.
                 hits = casts or hits/2
-            if hits and (key != "Cleave" or casts):
+            if hits:
                 rate = 1/8 if (spec, key) == ("subtlety", "Backstab") else PHYSICAL[key]
                 result[key] = (hits / seconds / rate,)
             continue
@@ -132,19 +144,24 @@ def observed(spec, rows, prior):
                 targets = min(5, targets)
         elif key in DOT_TICKS:
             targets = min(1, events/DOT_TICKS[key])
+        single = min(1, targets)
         if spec in ("resto_druid", "resto_shaman", "holy_paladin", "holy_priest", "discipline"):
             # Shares are effective healing. Recover raw healing before pooling ranks.
             retained = [r for r in ranks if r[3] is not None and r[3] < 100]
             effective = sum(r[0] for r in retained)
             raw = sum(r[0]/(1 - r[3]/100) for r in retained)
-            targets *= effective/raw if raw else 1
-        occupied[key] = casts*OCCUPANCY.get(key, 1.5), targets
+            retention = effective/raw if raw else 1
+            single *= retention
+            targets = min(5, targets) * retention
+        else:
+            targets = min(4, targets)
+        occupied[key] = casts*OCCUPANCY.get(key, 1.5), targets, single
 
     # Redistribute only the modeled time of spells visible in this cohort.
     budget = sum(prior[k][0] for k in occupied)
-    used = sum(t for t, _ in occupied.values())
-    for k, (time, targets) in occupied.items():
-        result[k] = (budget*time/used, targets)
+    used = sum(v[0] for v in occupied.values())
+    for k, (time, targets, single) in occupied.items():
+        result[k] = (budget*time/used, targets, single)
     return result
 
 
@@ -156,10 +173,11 @@ def fit(prior, groups, paladin):
             continue
         # Missing spells keep their time allocation in that dungeon. Weight yields
         # by occupied time, so independently averaged time and targets do not inflate AoE.
-        if len(base) == 2:
+        if len(base) > 1:
             weights = [(PRIOR_PARSES, base)] + [(n, row.get(key, base)) for n, row in groups]
             time = sum(n*v[0] for n, v in weights)
-            output[key] = time/sum(n for n, _ in weights), sum(n*v[0]*v[1] for n, v in weights)/time
+            output[key] = (time/sum(n for n, _ in weights),
+                           *(sum(n*v[0]*v[i] for n, v in weights)/time for i in (1, 2)))
         else:
             weights = [(PRIOR_PARSES, base)] + measured
             output[key] = (sum(n*v[0] for n, v in weights)/sum(n for n, _ in weights),)
@@ -204,7 +222,7 @@ def main():
         else:
             train[spec].append((n, obs))
     assert len(train) == len(check) == len(prior) == 28
-    lines = ["-- Generated by tools/calibrate_gear.py. Cast pairs are occupied time and effective yield.",
+    lines = ["-- Generated by tools/calibrate_gear.py. Cast entries are occupied time, effective group targets and effective single targets.",
              "local _, A = ...", "A.GearLogMix = {"]
     exposure = tank_exposure()
     improved = 0
@@ -215,7 +233,7 @@ def main():
         fields = [f"defenseExposure={exposure[spec]:.5f}"] if spec in exposure else []
         for k, value in sorted(model.items()):
             literal = ", ".join(f"{v:.5f}".rstrip("0").rstrip(".") for v in value)
-            fields.append(k+"="+("{"+literal+"}" if len(value) == 2 else literal))
+            fields.append(k+"="+("{"+literal+"}" if len(value) > 1 else literal))
         lines.append("    "+spec+"={"+", ".join(fields)+"},")
         # Scale each observed ability to its own reference units; compare equal
         # weight abilities, then count specs, so a common class cannot dominate.
