@@ -221,6 +221,11 @@ function B:DungeonMap(view,e,groups,top,width,filter)
         atlas.canvas.pinOrder={"entry","ready","active","open","site","boss"}
         atlas.canvas.icons={entry="entry",site="target",boss="gear"}
         atlas.note=UI:Text(atlas,"guideNote",UI.colors.muted)
+        atlas.resize=UI:ListButton(atlas,"放大地图",1,function()
+            view.mapWide=not view.mapWide
+            self:DungeonDetail(self.selected)
+        end,"guideLabel")
+        atlas.resize:SetPoint("TOPRIGHT")
         atlas.layer=UI:ListButton(atlas,"",1,function(button)
             UI:Menu(button,function(_,menu)
                 for _,page in ipairs(atlas.pages) do
@@ -242,12 +247,18 @@ function B:DungeonMap(view,e,groups,top,width,filter)
     end
     local page=view.mapPage or atlas.pages[1]
     view.mapPage=page
-    width=width or view:GetWidth()
+    if not page then view.mapWide=false end
+    width=(not page or view.mapWide) and view:GetWidth() or width or view:GetWidth()
     atlas:SetPoint("TOPLEFT",0,-top);atlas:SetWidth(width);atlas:Show()
     atlas.layer:SetShown(page~=nil)
+    atlas.resize:SetShown(page~=nil)
     local y,height=0,0
     if page then
-        atlas.layer:SetPoint("TOPLEFT");atlas.layer:SetWidth(width)
+        atlas.resize.text:SetText(view.mapWide and "还原地图" or "放大地图")
+        local buttonWidth=math.ceil(atlas.resize.text:GetStringWidth())+2*UI.metrics.padding
+        atlas.resize:SetWidth(buttonWidth)
+        atlas.layer:SetPoint("TOPLEFT");atlas.layer:SetWidth(width-buttonWidth-UI.metrics.tight)
+        atlas.layer.text:SetWidth(atlas.layer:GetWidth()-UI.metrics.gap)
         atlas.layer.text:SetText(page.label..(#atlas.pages>1 and "  ▼" or ""))
         atlas.layer:SetEnabled(#atlas.pages>1)
         y=atlas.layer:GetHeight()+UI.metrics.tight
@@ -262,6 +273,7 @@ function B:DungeonMap(view,e,groups,top,width,filter)
                 pin.selectLabel=pin.task and "点击查看任务" or "点击查看装备掉落"
                 pin.select=function()
                     GameTooltip:Hide()
+                    view.mapWide=false
                     if pin.task then view.tab="quests";view.expanded=pin.task.id
                     else view.tab="loot";view.boss=pin.boss end
                     self:DungeonDetail(self.selected)
@@ -291,6 +303,7 @@ function B:DungeonMap(view,e,groups,top,width,filter)
         if height>0 then UI.PlaceMapPins(canvas,pins,width,height);y=y+height+UI.metrics.tight end
     end
     atlas.canvas:SetShown(height>0)
+    atlas.resize:SetEnabled(height>0 or view.mapWide)
     local note
     if not page then note="此副本尚未收录地图与地点。"
     elseif height==0 then note="此图层的底图暂不可用。"

@@ -396,7 +396,7 @@ function B:Refresh(mode,reuse,opening)
     if modeChanged then self.message=nil end
     if modeChanged or self.layoutScale~=scale then
         self.layoutScale=scale
-        local listWidth=mode==4 and 204 or 232
+        local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or 232
         local split=listWidth+24
         self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,600-2*metrics.guidePadding)
         local searchY=math.ceil(A.UI.detailHeading:GetStringHeight())+metrics.guidePadding
@@ -411,7 +411,7 @@ function B:Refresh(mode,reuse,opening)
         local listY=summaryY+math.ceil(metrics.hit*scale)
         if mode==4 then
             self.levelFilter:ClearAllPoints();self.levelFilter:SetPoint("TOPLEFT",0,-listY)
-            self.levelFilter:SetHeight(searchHeight);listY=listY+searchHeight+metrics.tight
+            self.levelFilter:SetSize(listWidth,searchHeight);listY=listY+searchHeight+metrics.tight
         end
         self.list:ClearAllPoints();self.list:SetPoint("TOPLEFT",0,-listY)
         self.list:SetSize(listWidth,self.frame:GetHeight()-listY);self.child:SetWidth(listWidth)
@@ -1196,7 +1196,7 @@ function B:DungeonDetail(e)
             end,"guideLabel")
         end
         view.chart=newProgressChart(self,view,dungeonStates,{"副本任务完成度","本次可做","任务经验"},function()
-            view.tab="quests";view.questPage=1;view.expanded=false;view.questScroll:SetVerticalScroll(0)
+            view.tab="quests";view.questPage=1;view.expanded=false;view.mapWide=false;view.questScroll:SetVerticalScroll(0)
         end)
         view.hint=A.UI:Text(view,"body")
         view.note=CreateFrame("Frame",nil,view);view.note:EnableMouse(true)
@@ -1244,7 +1244,7 @@ function B:DungeonDetail(e)
     local displayed=available or rewards
     if view.instance~=e.dungeon.instanceId then
         view.instance=e.dungeon.instanceId;view.boss=1;view.expanded=false;view.mapPage=nil;view.chart.filter=nil
-        view.tab="quests";view.questPage=1;view.questScroll:SetVerticalScroll(0)
+        view.tab="quests";view.questPage=1;view.mapWide=false;view.questScroll:SetVerticalScroll(0)
     end
     local known=A.indexReady and A.state.completionKnown~=false
     local counts={0,0,0,0,0}
@@ -1290,24 +1290,30 @@ function B:DungeonDetail(e)
     for _,line in pairs({A.Dungeon.EncounterProgress(e.dungeon,A.state),A.Dungeon:TaskActivityText(e.key)}) do
         view.tip[#view.tip+1]=line
     end
-    local gap=metrics.section*A.UI:FontScale()
-    local sideWidth=math.min(width*.44,math.max(210*A.UI:FontScale(),width*.40))
+    local gap=metrics.gap*A.UI:FontScale()
+    local sideWidth=math.min(width*.40,math.max(180*A.UI:FontScale(),width*.25))
     local mapWidth=width-gap-sideWidth
     local x=mapWidth+gap
     local mapBottom=self:DungeonMap(view,e,groups,y,mapWidth,chart.filter)
+    if not view.mapPage then
+        x,sideWidth,y=0,width,mapBottom
+    end
     local tabHeight=metrics.button*A.UI:FontScale()
     local tabWidth=sideWidth/2
     for i,key in ipairs({"quests","loot"}) do
         local button=view.tabs[key]
+        button:SetShown(not view.mapWide)
         button:SetPoint("TOPLEFT",x+(i-1)*tabWidth,-y);button:SetSize(tabWidth,tabHeight)
         A.UI:MarkChoice(button,view.tab==key)
     end
     local bodyTop=y+tabHeight+metrics.tight
     local bottom=math.max(mapBottom,y+205*A.UI:FontScale())
     local height=bottom-bodyTop
-    view.questScroll:SetShown(view.tab=="quests")
+    view.questScroll:SetShown(not view.mapWide and view.tab=="quests")
     view.pager:Hide()
-    if view.tab=="quests" then
+    if view.mapWide then
+        if view.loot then view.loot:Hide() end
+    elseif view.tab=="quests" then
         if view.loot then view.loot:Hide() end
         local span=math.max(1,sideWidth-22)
         self:DungeonQuestList(view,e,span)
@@ -1428,13 +1434,17 @@ function B:DungeonQuestList(view,e,width)
             if q then A.Gear.TaskBenefits(task,q,A.state,A.Data);task.gearRead=true end
         end
         row.baseColor=expanded and colors.selected or colors.panel;row:SetBackdropColor(unpack(row.baseColor))
+        local stacked=width<180*A.UI:FontScale()
         local statusWidth=math.min(width*.34,58*A.UI:FontScale())
-        row.text:SetWidth(width-36-statusWidth);row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
+        row.text:SetWidth(width-36-(stacked and 0 or statusWidth));row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
         local active=(A.state.quests or {})[task.id]
         local icon=task.group==5 and "done" or A.UI.QuestIcon(task.group==1 and "turnin" or task.group==2 and "objective" or "accept",nil,active and active.objectives)
         row.icon:SetText(A.UI:Icon(icon,14))
-        row.status:ClearAllPoints();row.status:SetPoint("TOPRIGHT",-8,-metrics.gap)
-        row.status:SetWidth(statusWidth);row.status:SetText(i>=insideFirst and i<insideFirst+#inside and "副本内接" or A.UI.DungeonPickupStatus(task,A.state))
+        row.status:ClearAllPoints()
+        if stacked then row.status:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-2)
+        else row.status:SetPoint("TOPRIGHT",-8,-metrics.gap) end
+        row.status:SetJustifyH(stacked and "LEFT" or "RIGHT")
+        row.status:SetWidth(stacked and width-36 or statusWidth);row.status:SetText(i>=insideFirst and i<insideFirst+#inside and "副本内接" or A.UI.DungeonPickupStatus(task,A.state))
         row.status:SetTextColor(unpack(tones[task.group]))
         local direction,seconds
         if expanded then direction,seconds=d:TaskDirection(task) end
@@ -1448,7 +1458,8 @@ function B:DungeonQuestList(view,e,width)
         if task.lowValue then meta[#meta+1]=task.lowValue.suggestion end
         row.meta:SetShown(expanded)
         if expanded then row.meta:SetWidth(width-32);row.meta:SetText(table.concat(meta," · ")) end
-        local h=math.max(row.text:GetStringHeight(),row.status:GetStringHeight())+metrics.gap+metrics.tight
+        local titleHeight,statusHeight=row.text:GetStringHeight(),row.status:GetStringHeight()
+        local h=(stacked and titleHeight+2+statusHeight or math.max(titleHeight,statusHeight))+metrics.gap+metrics.tight
         row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",24,-h)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
         if expanded then
