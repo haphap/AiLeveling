@@ -134,12 +134,19 @@ return function(test,eq,F,plan)
         eq(count,39);eq(entries["reference:36"].title,"死亡矿井")
         assert(loadfile("UI/Main.lua"))("AiLeveling",B)
         assert(loadfile("UI/Browser.lua"))("AiLeveling",B)
+        local calls,original=0,B.Dungeon.Tasks
+        B.Dungeon.Tasks=function(...) calls=calls+1;return original(...) end
         local rows={};for _,row in ipairs(B.UI.Browser:DungeonRows()) do rows[row.key]=row end
         eq(rows["reference:36"].levels,"推荐 17—26级")
         eq(rows["reference:34"].levels,"推荐 24—32级")
         eq(rows["reference:3065"].levels,"推荐 13—20级")
         eq(rows["reference:3109"].levels,"查看任务")
-        eq(rows["reference:36"].tasks[1].id,7938)
+        eq(calls,0)
+        local selected=rows["reference:36"]
+        local tasks=B.UI.Browser:DungeonTasks(selected)
+        eq(tasks[1].id,7938);eq(B.UI.Browser:DungeonTasks(selected),tasks);eq(calls,1)
+        s.revision=s.revision+1
+        B.UI.Browser:DungeonTasks(selected);eq(calls,2)
         s.level=40
         local browser=B.UI.Browser
         eq(browser:DungeonRows()[1].levelGap,0)

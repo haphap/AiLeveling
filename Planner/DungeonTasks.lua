@@ -223,7 +223,7 @@ function D.Catalog()
     return catalog and catalog.entries or {}
 end
 
-function D.Tasks(d,state,data,targets)
+function D.Tasks(d,state,data,targets,deferGear)
     targets=targets or {}
     local refs={}
     for id,kind in pairs(d.quests[state.faction] or {}) do refs[id]=kind end
@@ -292,7 +292,7 @@ function D.Tasks(d,state,data,targets)
             end
             local key=recipient and recipient.entityId and (recipient.entityKind..":"..recipient.entityId)
             local rewards={}
-            if group~=5 and A.Gear and A.Gear.TaskBenefits then A.Gear.TaskBenefits(rewards,q,state,data) end
+            if not deferGear and group~=5 and A.Gear and A.Gear.TaskBenefits then A.Gear.TaskBenefits(rewards,q,state,data) end
             rows[#rows+1]={id=id,title=q.title,group=group,allowed=allowed,reason=reason,position=point,areaId=areaId,pickupItem=pickupItem,
                 objectiveIndex=point and point.objectiveIndex or objectiveIndex,insideObjectives=localObjectives[id],
                 xp=group~=5 and A.TaskGuide and A.TaskGuide.XP(q,state.level,state) or nil,

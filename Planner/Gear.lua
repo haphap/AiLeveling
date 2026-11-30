@@ -756,7 +756,11 @@ end
 function G.GetSource(id,data,state)
     data=data or A.Data
     if type(id)~="string" then return end
-    if id:match("^drop:") then return G.DungeonSources(state or A.state)[id] end
+    if id:match("^drop:") then
+        local catalog=A.DungeonCatalog
+        state=state or A.state
+        return state and catalog and state.clientVersion==catalog.version and catalog.loot and catalog.loot[id] or nil
+    end
     if not data or not data.GetQuest then return end
     local quest,item=id:match("^reward:(%d+):(%d+)$")
     if quest and item then return G.RewardSources(data:GetQuest(tonumber(quest)))[id] end
@@ -832,10 +836,10 @@ function G:SyncTarget(state)
     state.gearTarget=A.char.gearTarget
 end
 
-function G.DungeonBenefits(d,state,data)
+function G.DungeonBenefits(d,state,data,items)
     local values={}
     for id,source in pairs(G.DungeonSources(state,d.instanceId)) do
-        local value=G.Source(source,state,data)
+        local value=(not items or items[source.itemId]) and G.Source(source,state,data)
         if value and not value.owned and (G.IsImprovement(value.upgrade) or value.upgrade.tradeoff or #(value.upgrade.notes or {})>0) then
             value.sourceId=id;values[#values+1]=value
         end

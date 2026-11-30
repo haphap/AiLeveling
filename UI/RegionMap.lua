@@ -145,6 +145,8 @@ local function drawArt(canvas,map,width)
 end
 
 local function navigate(row)
+    if row.inspectOnly then return end
+    if row.select then row.select();return end
     local q,p=row.quest,row.point
     if row.key=="done" or row.blocked then UI:QuestClick(q.id,"LeftButton");return end
     local kind=phases[row.key].kind
@@ -164,19 +166,19 @@ local function newPin(canvas)
     pin.icon=icon
     pin:SetScript("OnEnter",function(b)
         GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-        GameTooltip:SetText("区域任务")
+        GameTooltip:SetText(canvas.pinHeading or "区域任务")
         for _,row in ipairs(b.rows) do
             GameTooltip:AddDoubleLine(row.label,row.location,1,.82,.35,.8,.87,1)
         end
         local first=b.rows[1]
-        local action=#b.rows>1 and "点击选择任务" or (first.key=="done" or first.blocked) and "点击查看任务详情" or "点击开始导航"
-        GameTooltip:AddLine(action)
+        local action=#b.rows>1 and "点击选择地点" or first.selectLabel or (first.key=="done" or first.blocked) and "点击查看任务详情" or "点击开始导航"
+        if #b.rows>1 or not first.inspectOnly then GameTooltip:AddLine(action) end
         GameTooltip:Show()
     end)
     pin:SetScript("OnLeave",function() GameTooltip:Hide() end)
     pin:SetScript("OnClick",function(b)
         if #b.rows==1 then navigate(b.rows[1]);return end
-        MenuUtil.CreateContextMenu(b,function(_,menu)
+        UI:Menu(b,function(_,menu)
             for _,row in ipairs(b.rows) do
                 menu:CreateButton(row.label,function() navigate(row) end)
             end
@@ -207,7 +209,8 @@ local function placePins(canvas,rows,width,height)
         end
         group.rows[#group.rows+1]=r
         if not r.blocked then group.blocked=false end
-        if not group.ids[r.quest.id] then group.ids[r.quest.id]=true;group.count=group.count+1 end
+        local id=r.id or r.quest.id
+        if not group.ids[id] then group.ids[id]=true;group.count=group.count+1 end
     end
     local used,links=0,0
     for _,site in ipairs(sites) do
@@ -221,16 +224,16 @@ local function placePins(canvas,rows,width,height)
             line:SetColorTexture(.10,.12,.18,.95);line:SetSize(gap-size+2,size*.22)
             line:SetPoint("LEFT",canvas,"TOPLEFT",x+(slot-1)*gap+size/2-1,-y);line:Show()
         end
-        for _,key in ipairs(phaseOrder) do
+        for _,key in ipairs(canvas.pinOrder or phaseOrder) do
             local group=site.groups[key]
             if group then
                 used=used+1
                 local pin=canvas.pins[used] or newPin(canvas);canvas.pins[used]=pin
                 pin.x,pin.y,pin.rows=x,y,group.rows
                 pin:SetPoint("CENTER",canvas,"TOPLEFT",x,-y);pin:SetSize(size,size)
-                pin.icon:SetTexture(UI.IconTexture(phases[key].icon or phases[key].kind))
+                pin.icon:SetTexture(UI.IconTexture(canvas.icons and canvas.icons[key] or phases[key].icon or phases[key].kind))
                 pin.icon:SetDesaturated(group.blocked)
-                UI:SetMapPinNumber(pin,group.count,width)
+                UI:SetMapPinNumber(pin,(not canvas.clusterOnly or group.count>1) and group.count,width)
                 pin:Show();x=x+gap
             end
         end
@@ -238,6 +241,9 @@ local function placePins(canvas,rows,width,height)
     for i=links+1,#(canvas.links or {}) do canvas.links[i]:Hide() end
     for i=used+1,#canvas.pins do canvas.pins[i]:Hide() end
 end
+
+UI.DrawMapArt=drawArt
+UI.PlaceMapPins=placePins
 
 function B:OpenRegionMapMenu(owner)
     local view=self.regionMap

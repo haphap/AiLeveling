@@ -1,0 +1,288 @@
+local _,A=...
+local UI=A.UI
+local B=UI.Browser
+
+-- These four instance IDs contain several independently illustrated wings.
+local wings={
+    [189]={"sm_graveyard","sm_library","sm_armory","sm_cathedral"},
+    [229]={"lower_blackrock_spire","upper_blackrock_spire"},
+    [329]={"stratholme_main","stratholme_service"},
+    [429]={"dire_maul_east","dire_maul_west","dire_maul_north"},
+}
+local wingLabels={
+    sm_graveyard="墓地",sm_library="图书馆",sm_armory="军械库",sm_cathedral="大教堂",
+    lower_blackrock_spire="下层",upper_blackrock_spire="上层",stratholme_main="正门",stratholme_service="后门",
+    dire_maul_east="东区",dire_maul_west="西区",dire_maul_north="北区",
+}
+local function atlasIDs(instance,ns)
+    return wings[instance] or {ns and ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[instance]}
+end
+
+-- Keep the addon's sourced drops and supplement them with the installed Forever journal.
+function B:DungeonDropGroups(instance)
+    local catalog=A.DungeonCatalog.dropsByInstance
+    local ns=_G.DF_NS
+    local journal=ns and ns.DungeonLoot
+    if not journal then return catalog and catalog[instance] or {} end
+    local cache=self.dropCatalog
+    if not cache or cache.journal~=journal or cache.catalog~=catalog then
+        cache={journal=journal,catalog=catalog,groups={}};self.dropCatalog=cache
+    end
+    if cache.groups[instance] then return cache.groups[instance] end
+    local groups,byNpc,byName,seen={},{},{},{}
+    local function source(name,npc,items,wing,base,alias)
+        local prefix=(wing or "").."/"
+        local g=npc and byNpc[npc] or byName[prefix..name] or alias and byName[prefix..alias]
+        if not g or npc and g.npc and npc~=g.npc then
+            g={name=name,npc=npc,wing=wing,observed=base and base.observed,beta=base and base.beta,items={}}
+            groups[#groups+1]=g;seen[g]={}
+        end
+        byName[prefix..name]=g
+        if alias then byName[prefix..alias]=g;g.name=name;g.alias=alias end
+        if npc then g.npc=npc;byNpc[npc]=g end
+        for _,item in ipairs(items) do
+            local id=base and item or item[1]
+            if type(id)=="number" and id>0 and not seen[g][id] then
+                seen[g][id]=true;g.items[#g.items+1]=id
+            end
+        end
+    end
+    for _,g in ipairs(catalog and catalog[instance] or {}) do source(g.name,g.npc,g.items,g.wing,g) end
+    for _,id in ipairs(atlasIDs(instance,ns)) do
+        for _,boss in ipairs(journal[id] or {}) do
+            if boss[5] and #boss[5]>0 then
+                local name=boss[1]=="Trash mobs" and "普通敌人" or boss[2] or boss[1]
+                source(name,tonumber(boss[4]),boss[5],wingLabels[id],nil,boss[1])
+            end
+        end
+    end
+    cache.groups[instance]=groups
+    return groups
+end
+
+local statusKeys={"ready","active","open"}
+local function valid(x,y,limit)
+    return type(x)=="number" and type(y)=="number" and x>=0 and y>=0 and x<=limit and y<=limit
+end
+
+-- Atlas pins use illustration percentages. Outdoor pages use normalized C_Map coordinates.
+function B:DungeonMapPages(e,ns)
+    local pages,outdoor,quests,targets={},{},{},{}
+    local m=ns and ns.MapModule
+    if m and m.LayersFor and m.CustomFor and m.CustomFloorFor and m.FloorNumAt and m.Layout and m.SetTile and m.PathAt then
+        local ids=atlasIDs(e.dungeon.instanceId,ns)
+        for _,id in ipairs(ids) do
+            local layers=m.LayersFor(id)
+            local count=layers and #layers or (m.CustomFor(id) and 1 or 0)
+            for i=1,count do
+                local floor=m.FloorNumAt(id,i)
+                local name=m.FloorName and m.FloorName(id,floor) or nil
+                local wing=wingLabels[id]
+                local label=name or (count>1 and ("第 "..floor.." 层") or "全图")
+                pages[#pages+1]={atlas=id,index=i,floor=floor,tiled=layers~=nil,
+                    label=wing and (wing.." · "..label) or label}
+            end
+        end
+    end
+    local function zone(map)
+        if not outdoor[map] then
+            local info=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+            outdoor[map]={map=map,label=info and info.name or ("地图 #"..map),pins={}}
+        end
+        return outdoor[map]
+    end
+    if #pages==0 then
+        for _,area in ipairs(e.dungeon.areas or {}) do
+            local map=A.Data.maps and A.Data.maps[area]
+            local info=map and map>0 and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+            if info and info.mapType==4 then zone(map).interior=true end
+        end
+    end
+    local approach=e.dungeon.entryArea and A.Data.maps and A.Data.maps[e.dungeon.entryArea]
+    if approach and approach>0 then
+        local page=zone(approach)
+        page.entrance=true;page.hint=e.dungeon.entryHint
+    end
+    for i,entry in ipairs(e.dungeon.entrances or {}) do
+        local map=A.Data.maps and A.Data.maps[entry[1]]
+        if map and map>0 and valid(entry[2],entry[3],100) then
+            local p=zone(map)
+            p.entrance=true
+            p.pins[#p.pins+1]={key="entry",id=i,label=e.title.."入口",location=p.label,
+                point={x=entry[2]/100,y=entry[3]/100},inspectOnly=true}
+        end
+    end
+    for _,task in ipairs(e.tasks) do
+        quests[task.id]=task
+        local key=statusKeys[task.group]
+        local p=task.position
+        if key and p and p.map and p.map>0 and valid(p.x,p.y,1) and not (p.approximate or p.areaOnly or p.startItemId) then
+            local page=zone(p.map)
+            page.pins[#page.pins+1]={key=key,id=task.id,task=task,label=task.title,
+                location=UI.DungeonPickupStatus(task,A.state).." · "..(p.entityName or page.label),point=p}
+        end
+        if #pages>0 and (task.group==2 or task.group==3) and A.Data.db and A.Data.ObjectiveEntries then
+            local q=A.Data:GetQuest(task.id,A.state)
+            local goals=q and A.Data:ObjectiveEntries(q,A.state)
+            for _,npc in ipairs(goals and goals[1] or {}) do
+                local id=npc[1]
+                if id then
+                    targets[id]=targets[id] or {};targets[id][#targets[id]+1]=task
+                end
+            end
+        end
+    end
+    local zones={}
+    for _,page in pairs(outdoor) do zones[#zones+1]=page end
+    table.sort(zones,function(a,b)
+        if a.interior~=b.interior then return a.interior==true end
+        if a.entrance~=b.entrance then return a.entrance==true end
+        return a.map<b.map
+    end)
+    for _,page in ipairs(zones) do
+        if page.entrance then page.label="入口 · "..page.label end
+        pages[#pages+1]=page
+    end
+    return pages,quests,targets
+end
+
+local function atlasPins(page,ns,quests,targets,groups)
+    local pins={}
+    local function add(key,id,x,y,label,location,task,boss)
+        if valid(x,y,100) then
+            pins[#pins+1]={key=key,id=id,point={x=x/100,y=y/100},label=label,location=location,
+                task=task,boss=boss,inspectOnly=not (task or boss)}
+        end
+    end
+    local markers=ns.MapPins and ns.MapPins[page.atlas] or {}
+    for _,p in ipairs(markers.quest or {}) do
+        local task=quests[p[3]]
+        if task and (p[4] or 1)==page.floor then
+            add("site",task.id,p[1],p[2],task.title,UI.DungeonPickupStatus(task,A.state)..
+                (p[5] and p[5]~="" and (" · "..p[5]) or ""),task)
+        end
+    end
+    for i,p in ipairs(markers.entrance or {}) do
+        if (p[4] or 1)==page.floor then add("entry",i,p[1],p[2],"出入口",page.label) end
+    end
+    local m=ns.MapModule
+    for _,p in ipairs(m.PinsFor and m.PinsFor(page.atlas,page.floor) or {}) do
+        local npc=tonumber(p.npc)
+        local name=p.zh or p.en
+        local index
+        for i,g in ipairs(groups) do
+            if (npc and g.npc==npc) or (not g.wing or g.wing==wingLabels[page.atlas]) and (g.name==name or g.name==p.en or g.alias==p.en) then
+                index=i;npc=npc or g.npc;break
+            end
+        end
+        add("boss",npc or name,p.left,p.top,name,index and (#groups[index].items.." 件掉落") or "首领",nil,index)
+        for _,task in ipairs(targets[npc] or {}) do
+            add("site",task.id,p.left,p.top,task.title,"任务目标 · "..name,task)
+        end
+    end
+    return pins
+end
+
+local function drawFloor(canvas,page,m,width)
+    if canvas.floorPage==page and canvas:GetWidth()==width then return canvas:GetHeight() end
+    local height=width*m.ART_H/m.ART_W
+    canvas:SetSize(width,height);canvas.map=nil
+    for _,t in ipairs(canvas.tiles) do t:Hide() end
+    local function tile(i,x,y,w,h)
+        local t=canvas.tiles[i] or canvas:CreateTexture(nil,"BACKGROUND")
+        canvas.tiles[i]=t;t:SetDrawLayer("BACKGROUND");t:ClearAllPoints()
+        t:SetPoint("TOPLEFT",canvas,"TOPLEFT",x,-y);t:SetSize(w,h);t:Show()
+        return t
+    end
+    local id,i=page.atlas,page.index
+    local file,v
+    if page.tiled then file,v=m.CustomFloorFor(id,i) else file,v=m.CustomFor(id) end
+    if file then
+        local t=tile(1,0,0,width,height);t:SetTexture(file);t:SetTexCoord(0,1,0,v or 1)
+    else
+        local path=m.PathAt(id,i)
+        if not path then return 0 end
+        local fixed=m.TILE_FIX and m.TILE_FIX[id] and m.TILE_FIX[id][m.ArtIdx(id,i)]
+        for _,p in ipairs(m.Layout(width,height)) do
+            local t=tile(p.n,p.x,p.y,p.w,p.h)
+            m.SetTile(t,id,i,path,p.n,fixed and fixed[p.n]);t:SetTexCoord(p.u0,p.u1,p.v0,p.v1)
+        end
+    end
+    canvas.floorPage=page
+    return height
+end
+
+function B:DungeonMap(view,e,groups,top)
+    local atlas=view.atlas
+    if not atlas then
+        atlas=CreateFrame("Frame",nil,view);view.atlas=atlas
+        atlas.canvas=CreateFrame("Frame",nil,atlas);atlas.canvas.pins={};atlas.canvas.tiles={}
+        atlas.canvas.pinHeading="副本地点";atlas.canvas.clusterOnly=true
+        atlas.canvas.pinOrder={"entry","ready","active","open","site","boss"}
+        atlas.canvas.icons={entry="entry",site="target",boss="gear"}
+        atlas.note=UI:Text(atlas,"guideNote",UI.colors.muted)
+        atlas.layer=UI:ListButton(atlas,"",1,function(button)
+            UI:Menu(button,function(_,menu)
+                for _,page in ipairs(atlas.pages) do
+                    menu:CreateButton(page.label,function() view.mapPage=page;self:DungeonDetail(self.selected) end)
+                end
+            end)
+        end)
+    end
+    local ns=_G.DF_NS
+    if atlas.tasks~=e.tasks or atlas.ns~=ns then
+        local previous=view.mapPage
+        atlas.pages,atlas.quests,atlas.targets=self:DungeonMapPages(e,ns)
+        atlas.tasks,atlas.ns=e.tasks,ns
+        view.mapPage=nil
+        for _,page in ipairs(atlas.pages) do
+            if previous and page.atlas==previous.atlas and page.index==previous.index and page.map==previous.map then view.mapPage=page;break end
+        end
+    end
+    local page=view.mapPage or atlas.pages[1]
+    view.mapPage=page
+    local width=view:GetWidth()
+    atlas:SetPoint("TOPLEFT",0,-top);atlas:SetWidth(width);atlas:Show()
+    atlas.layer:SetShown(page~=nil)
+    local y,height=0,0
+    if page then
+        atlas.layer:SetPoint("TOPLEFT");atlas.layer:SetWidth(width)
+        atlas.layer.text:SetText(page.label..(#atlas.pages>1 and "  ▼" or ""))
+        atlas.layer:SetEnabled(#atlas.pages>1)
+        y=atlas.layer:GetHeight()+UI.metrics.tight
+        local canvas=atlas.canvas
+        canvas:SetPoint("TOPLEFT",0,-y)
+        if page.atlas then
+            height=drawFloor(canvas,page,ns.MapModule,width)
+            if not page.pins then page.pins=atlasPins(page,ns,atlas.quests,atlas.targets,groups) end
+        else canvas.floorPage=nil;height=UI.DrawMapArt(canvas,page.map,width) end
+        for _,pin in ipairs(page.pins) do
+            if (pin.task or pin.boss) and not pin.select then
+                pin.selectLabel=pin.task and "点击查看任务" or "点击查看装备掉落"
+                pin.select=function()
+                    GameTooltip:Hide()
+                    if pin.task then view.tab="quests";view.expanded=pin.task.id
+                    else view.tab="loot";view.boss=pin.boss end
+                    self:DungeonDetail(self.selected)
+                    local row
+                    if pin.task then
+                        for _,r in ipairs(view.rows) do if r.questId==pin.task.id and r:IsShown() then row=r;break end end
+                    else row=view.bosses[pin.boss] end
+                    if row then self.info:SetVerticalScroll(math.min(row.scrollOffset,math.max(0,self.infoChild:GetHeight()-self.info:GetHeight()))) end
+                end
+            end
+        end
+        if height>0 then UI.PlaceMapPins(canvas,page.pins,width,height);y=y+height+UI.metrics.tight end
+    end
+    atlas.canvas:SetShown(height>0)
+    local note
+    if not page then note="此副本尚未收录地图与地点。"
+    elseif height==0 then note="此图层的底图暂不可用。"
+    elseif page.atlas then note=UI:Icon("target",13).." 任务地点    "..UI:Icon("gear",13).." 首领    "..UI:Icon("entry",13).." 出入口"
+    else note=UI:Icon("accept",13).." 接取    "..UI:Icon("active",13).." 目标    "..UI:Icon("turnin",13).." 交付    "..UI:Icon("entry",13).." 副本入口" end
+    if page and page.hint then note=note.."\n"..page.hint end
+    if page and not (atlas.pages[1].atlas or atlas.pages[1].interior) then note=note.."   ·   暂无副本分层图" end
+    atlas.note:SetPoint("TOPLEFT",0,-y);atlas.note:SetWidth(width);atlas.note:SetText(note)
+    y=y+atlas.note:GetStringHeight()+UI.metrics.gap;atlas:SetHeight(y)
+    return top+y
+end

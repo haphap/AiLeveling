@@ -526,6 +526,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     B.Dungeon.ToggleTaskBatchWait=function() waiting=true;return true end
     B.Selection.Automatic=function() stopped=true;return true end
     B.Instances={Retry=function() retried=true;return true end}
+    browser.DungeonTasks=function(_,entry) return entry.tasks end
     browser.DungeonDetail=function() end;browser.Refresh=function() end
     browser.selected={key=suggestion.dungeonId,title=suggestion.title,dungeon={},tasks={{id=166}}}
     browser:Detail();eq(browser.buttons[1].enabled,true);eq(browser.buttons[2].shown,false)
@@ -674,6 +675,59 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     s.completionKnown=false;refresh();eq(view.pickups.value,"正在核对副本任务…")
     B.finish()
 end)
+test("副本分层与野外任务分图，点位打开任务或对应首领装备",function()
+    local B=ready(true);local ui=B.UI
+    local previous,oldMap=DF_NS,C_Map
+    local d={id="reference:70",title="奥达曼",instanceId=70,entrances={{3,44.6,12.1}},quests={}}
+    local rows={{id=1,title="宝箱",group=2,allowed=true,position={areaOnly=true,map=1418,x=.5,y=.5}},
+        {id=2,title="交付",group=1,allowed=true,position={map=1455,x=.3,y=.4,entityName="收件人"}}}
+    B.Data.maps={[3]=1418}
+    B.DungeonCatalog={entries={[d.id]=d},dropsByInstance={[70]={{npc=123,name="首领",items={100}}}}}
+    B.Dungeon={Catalog=function() return B.DungeonCatalog.entries end,Tasks=function() return rows end,
+        TaskInstance=function() end,TaskApproach=function(a) return a end,CanContinueTask=function() return true end,
+        TaskRewards=function() return {count=2,ready=1,unknownXP=0,xp=100} end,
+        GroupStatus=function() end,EncounterProgress=function() end,TaskActivityText=function() end}
+    B.Travel={Walk=function() end}
+    local direction,scored=0,0
+    ui.Dungeon.TaskDirection=function() direction=direction+1;return "查看宝箱" end
+    B.Gear={DungeonBenefits=function(_,_,_,items)
+        scored=scored+1;assert(items[100] and items[101] and not items[102]);return {}
+    end}
+    DF_NS={InstanceMap={inst={[70]="uldaman"}},MapPins={uldaman={quest={{25,75,1,3,"洞外宝箱"}}}},
+        DungeonLoot={uldaman={{"Keeper","首领","","123",{{100},{101}}},{"Second","第二位","","456",{{102}}}}},
+        MapModule={ART_W=1002,ART_H=668,LayersFor=function() return {"main","outside"} end,
+            FloorNumAt=function(_,i) return i==1 and 1 or 3 end,FloorName=function(_,n) return n==1 and "大厅" or "入口洞穴" end,
+            CustomFor=function() end,CustomFloorFor=function(_,i) return "图层"..i,1 end,
+            Layout=function() error("单图不应被切片") end,SetTile=function() end,PathAt=function() end,
+            PinsFor=function(_,n) return n==1 and {{npc="123",zh="首领",left=60,top=70}} end}}
+    C_Map={GetMapInfo=function(id) return {name=tostring(id)} end,
+        GetMapArtLayers=function() return {{layerWidth=500,layerHeight=250,tileWidth=512,tileHeight=256}} end,
+        GetMapArtLayerTextures=function() return {321} end}
+    local browser=ui.Browser
+    ui.details:Show();ui:SelectTab(4)
+    local view=browser.dungeonDetail
+    eq(direction,0);eq(scored,0);eq(view.tab,"quests")
+    view.tabs.map:Click()
+    local atlas=view.atlas
+    eq(#atlas.pages,4);eq(view.mapPage.label,"大厅");eq(atlas.canvas.tiles[1].texture,"图层1")
+    atlas.canvas.pins[1]:Click()
+    eq(view.tab,"loot");eq(view.boss,1);eq(scored,1)
+    eq(#browser:DungeonDropGroups(70)[1].items,2)
+    assert(view.items.columns[1]:GetText():find("item:100",1,true))
+    browser:DungeonDetail(browser.selected);eq(scored,1)
+    view.tabs.map:Click();atlas.layer:Click();B.menu["入口洞穴"].callback()
+    eq(atlas.canvas.tiles[1].texture,"图层2")
+    local pin=atlas.canvas.pins[1]
+    eq(pin.rows[1].point.x,.25);eq(pin.rows[1].point.y,.75)
+    pin:Click();eq(view.expanded,1);eq(view.tab,"quests");eq(direction,1)
+    view.tabs.map:Click();atlas.layer:Click();B.menu["1455"].callback()
+    eq(view.mapPage.pins[1].key,"ready");eq(atlas.canvas.tiles[1].texture,321)
+    DF_NS=nil;browser:DungeonDetail(browser.selected)
+    eq(#atlas.pages,2);eq(atlas.pages[1].pins[1].key,"entry");eq(#atlas.pages[1].pins,1)
+    eq(#browser:DungeonDropGroups(70)[1].items,1)
+    C_Map,DF_NS=oldMap,previous;B.finish()
+end)
+
 test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     local B=ready();local U=B.UI
     U:SetNavigation(100,0.7,true);eq(U.navFrame.shown,true);eq(U.tracker.navTitle.value,U.QuestName("当前任务"))
