@@ -321,6 +321,7 @@ test("配置迁移、复制、切换与恢复保留角色进度，并可刷新�
     local B=setup();local char=B.char
     char.turnIns[1]=1;char.locked=1;B.state.completed[1]=true
     local db={scale=1.3,quantity=false,trackerDocked=false,position={"RIGHT","RIGHT",-120,80},mapTaskScope="route",pins=false,arrow=false}
+    db.nearbyPosition={"BOTTOM","BOTTOM",20,110}
     B:InitializeProfiles(db,char)
     eq(B.settings.scale,1.3);eq(B.settings.quantity,false);eq(db.scale,nil)
     local S=B.UI.Settings
@@ -333,13 +334,19 @@ test("配置迁移、复制、切换与恢复保留角色进度，并可刷新�
     eq(B.settings.fontScale,1.1);eq(B.UI.title.fontSize,titleSize*1.1)
     B.UI:TrackerMenu(B.UI.frame);B.menu["放大字体 · 120%"].callback()
     B.UI:TrackerMenu(B.UI.frame);eq(B.menu["放大字体"].enabled,false)
+    eq(B.UI.tracker.nearby.point[5],110);B.settings.nearbyPosition[4]=150
     B.settings.position[3]=-200
     eq(db.profiles["默认"].position[3],-120)
     B:SelectProfile("默认");eq(B.settings.fontScale,1);eq(B.UI.frame.point[4],-120)
+    eq(B.UI.tracker.nearby.point[5],110)
     S.profile.scripts.OnClick();eq(char.profile,"大字");eq(B.settings.fontScale,1.2)
+    eq(B.UI.tracker.nearby.point[5],150)
     db.defaultProfile="大字"
     local other={};B:InitializeProfiles(db,other);eq(other.profile,"大字")
-    B:InitializeProfiles(db,char);B:RestoreSettings()
+    B:InitializeProfiles(db,char);B.UI:CreateTracker()
+    eq(B.UI.tracker.nearby.point[5],150)
+    B:RestoreSettings()
+    eq(B.settings.nearbyPosition,nil);eq(B.UI.tracker.nearby.point[1],"TOP");eq(B.UI.tracker.nearby.point[5],-150)
     eq(db.profiles["默认"].scale,1.3);eq(B.settings.scale,1);eq(B.settings.position,nil)
     eq(db.profiles["默认"].mapTaskScope,"route");eq(B.settings.mapTaskScope,"all");eq(B.settings.pins,true)
     eq(char.turnIns[1],1);eq(char.locked,1);eq(B.state.completed[1],true)
@@ -907,7 +914,7 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     eq(Q.targetButton.point[4],750);eq(Q.targetButton.point[5],900);eq(Q.targetButton.width,36)
     eq(anchor.shown,true);eq(Q.targetButton.icon,nil)
     B.combat(true);anchor.centerX=700;Q:LayoutTarget();eq(Q.targetButton.point[4],750)
-    B.combat(false);B.UI.frame.scripts.OnDragStop();eq(Q.targetButton.point[4],1050)
+    B.combat(false);B.UI.frame.scripts.OnDragStart();B.UI.frame.scripts.OnDragStop();eq(Q.targetButton.point[4],1050)
     local tip={};GameTooltip.SetOwner=function(_,owner) tip.owner=owner end
     GameTooltip.SetText=function(_,value) tip.title=value end
     GameTooltip.AddLine=function(_,value) tip[#tip+1]=value end;GameTooltip.Show=function() end

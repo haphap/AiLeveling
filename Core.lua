@@ -35,7 +35,7 @@ function A:NormalizeSettings(settings)
         if invalid then settings[key]=default end
     end
     settings.maxSoulShards=math.floor(settings.maxSoulShards)
-    for _,key in ipairs({"position","detailPosition","navigationPosition"}) do
+    for _,key in ipairs({"position","detailPosition","navigationPosition","nearbyPosition"}) do
     local p=settings[key]
     if p then
         local points={TOPLEFT=true,TOP=true,TOPRIGHT=true,LEFT=true,CENTER=true,RIGHT=true,BOTTOMLEFT=true,BOTTOM=true,BOTTOMRIGHT=true}
@@ -136,7 +136,7 @@ function A:CopyProfile(name)
     if self.db.profiles[name] then return false,"已有同名配置，请换一个名称" end
     local settings={}
     for key in pairs(self.defaults) do settings[key]=self.settings[key] end
-    for _,key in ipairs({"position","detailPosition","navigationPosition"}) do
+    for _,key in ipairs({"position","detailPosition","navigationPosition","nearbyPosition"}) do
         if self.settings[key] then settings[key]={unpack(self.settings[key])} end
     end
     self.db.profiles[name]=settings
@@ -286,6 +286,7 @@ end
 
 function A:ApplySettings()
     self.UI:PlaceNavigation(true)
+    self.UI:PlaceNearby()
     for _,entry in ipairs({{self.UI.frame,"position","RIGHT","RIGHT",-60,100},
         {self.UI.details,"detailPosition","CENTER","CENTER",0,0}}) do
         local frame,p=entry[1],self.settings[entry[2]]

@@ -410,24 +410,31 @@ end
 
 function UI:Movable(handle,key,frame,button)
     frame=frame or handle
+    local moving
     frame:SetMovable(true);handle:EnableMouse(true);handle:RegisterForDrag(button or "LeftButton")
     handle:SetScript("OnDragStart",function()
         if not A.settings.lockWindow and (frame~=self.navAnchor or not InCombatLockdown()) then
             if key=="position" then A.settings.trackerDocked=false end
             if frame==self.navAnchor then self.navDragging=true end
             frame:StartMoving()
+            moving=true
         end
     end)
-    handle:SetScript("OnDragStop",function()
+    local function finish(save)
+        if not moving then return end
         if frame==self.navAnchor then
             if InCombatLockdown() then return end
             self.navDragging=nil
         end
+        moving=nil
         frame:StopMovingOrSizing()
+        if save==false then return end
         local point,_,relative,x,y=frame:GetPoint()
         A.settings[key]={point,relative,x,y}
         if key=="position" and A.QuestAssist then A.QuestAssist:LayoutTarget() end
-    end)
+    end
+    handle:SetScript("OnDragStop",function() finish() end)
+    return finish
 end
 
 function UI:ClampNavigation()

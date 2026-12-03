@@ -970,6 +970,16 @@ local function completionCheckbox(parent)
     return button
 end
 
+function UI:PlaceNearby()
+    local notice=self.tracker and self.tracker.nearby
+    if not notice then return end
+    notice.finishMove(false)
+    local p=A.settings.nearbyPosition
+    notice:ClearAllPoints()
+    if p then notice:SetPoint(p[1],UIParent,p[2],p[3],p[4])
+    else notice:SetPoint("TOP",UIParent,"TOP",0,-150) end
+end
+
 function UI:CreateTracker()
     local f=CreateFrame("Frame","AiLevelingMain",UIParent)
     self.frame,self.tracker=f,{}
@@ -987,7 +997,14 @@ function UI:CreateTracker()
     T.background=self:PanelBackground(f,palette.hud,"trackerTransparency")
     T.nearby=CreateFrame("Button",nil,f)
     local notice=T.nearby
-    notice:SetPoint("TOP",UIParent,"TOP",0,-150);notice:SetClampedToScreen(true);notice:SetFrameStrata("HIGH")
+    notice:SetClampedToScreen(true);notice:SetFrameStrata("HIGH")
+    notice.finishMove=self:Movable(notice,"nearbyPosition")
+    self:PlaceNearby()
+    notice:SetScript("OnMouseDown",function() notice.dragged=nil end)
+    notice:HookScript("OnDragStart",function()
+        notice.dragged=true
+        GameTooltip:Hide()
+    end)
     notice.fill=self:PanelBackground(notice,palette.hud,"hudTransparency")
     notice.mark=notice:CreateTexture(nil,"ARTWORK");notice.mark:SetColorTexture(unpack(palette.gold))
     notice.icon=notice:CreateTexture(nil,"ARTWORK")
@@ -997,13 +1014,15 @@ function UI:CreateTracker()
     notice:SetScript("OnEnter",function()
         GameTooltip:SetOwner(notice,"ANCHOR_BOTTOM");GameTooltip:SetText("顺便完成")
         GameTooltip:AddLine(notice.title or "",1,1,1,true)
-        GameTooltip:AddLine("点击让箭头指向此处",unpack(palette.gold))
+        GameTooltip:AddLine("左键点击指路",unpack(palette.gold))
+        GameTooltip:AddLine(A.settings.lockWindow and "窗口位置已锁定" or "按住左键拖动提示条",1,1,1)
         GameTooltip:AddLine("右键：在这附近忽略（忽略两次后，本地区内不再提示）。",palette.muted[1],palette.muted[2],palette.muted[3],true)
         GameTooltip:Show()
     end)
     notice:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    notice:SetScript("OnHide",function() GameTooltip:Hide() end)
+    notice:SetScript("OnHide",function() notice.finishMove();GameTooltip:Hide() end)
     notice:SetScript("OnClick",function(_,button)
+        if notice.dragged then return end
         local key=notice.key
         self:UpdateNearby()
         if not key or notice.key~=key then return end

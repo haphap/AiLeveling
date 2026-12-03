@@ -429,6 +429,17 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     B.UI:RenderTracker();eq(T.model.rows[1].along,true);eq(T.rows[1].objectives[1].count.value,"3/10");eq(T.rows[1].progress.shown,false)
     local notice=T.nearby
     eq(notice.shown,true);eq(notice.body.value,"从 焦焚残骸 收集 一捆木材，还差 7  ·  100 码")
+    eq(notice.point[1],"TOP");eq(notice.point[2],UIParent);eq(notice.point[5],-150)
+    notice.scripts.OnMouseDown();notice.scripts.OnDragStart();eq(notice.moving,true)
+    notice.scripts.OnDragStop();notice.scripts.OnClick(nil,"LeftButton")
+    eq(notice.moving,false);eq(B.Navigation.manual,nil);eq(B.settings.nearbyPosition[3],25)
+    local saved=B.settings.nearbyPosition
+    B.settings.lockWindow=true;notice.scripts.OnMouseDown();notice.scripts.OnDragStart();eq(notice.moving,false)
+    notice.scripts.OnDragStop();eq(B.settings.nearbyPosition,saved);B.settings.lockWindow=false
+    notice.scripts.OnMouseDown();notice.scripts.OnDragStart();notice.scripts.OnHide()
+    eq(notice.moving,false);eq(B.settings.nearbyPosition[4],-30)
+    B.UI:PlaceNearby();B.UI:UpdateNearby();eq(notice.point[4],25);eq(notice.point[5],-30)
+    notice.scripts.OnMouseDown()
     notice.scripts.OnClick(nil,"RightButton");B.UI:UpdateNearby();eq(notice.shown,false);eq(B.state.skipped[4],nil)
     local position,mainPoint=B.state.position,B.action.position
     B.state.position={map=1,x=0.56,y=0.5};starter.position.x=0.58;B.action.position={map=1,x=0.65,y=0.5}
@@ -854,7 +865,7 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     B.state.inInstance=false;U:RenderTracker();eq(U.frame,originalFrame);eq(T.instanceRoster,nil);eq(T.model.dungeonName,nil);assert(#T.model.rows>0)
     B.indexReady=indexReady
     B.settings.arrow=true
-    U.navFrame.scripts.OnDragStop();eq(B.settings.navigationPosition[3],25)
+    U.navFrame.scripts.OnDragStart(U.navFrame);U.navFrame.scripts.OnDragStop();eq(B.settings.navigationPosition[3],25)
     B:NormalizeSettings(B.settings);eq(B.settings.navigationPosition[3],25)
     B:RestoreSettings();eq(B.settings.navigationPosition,nil)
     assert(loadfile("Planner/Travel.lua"))("AiLeveling",B)
