@@ -1,6 +1,7 @@
 return function(test,eq,F,A)
 local B={char={},settings={learn=true},Travel=A.Travel,Progression=A.Progression,Experience=A.Experience,
     Merchant=A.Merchant,RequestRefresh=function() end,
+    Flights={Itinerary=function() return {{seconds=10,low=10,high=10,hearths=0}} end},
     Navigation={Distance=function(_,a,b) return a and b and a.map==b.map and math.abs(a.x-b.x) or nil end}}
 for _,file in ipairs({"Planner/TaskGuide.lua","Planner/CombatXP.lua","Camping.lua","Planner/TaskQueue.lua"}) do
     assert(loadfile(file))("AiLeveling",B)
@@ -9,7 +10,7 @@ local C=B.CombatXP
 local function state()
     return {level=45,xp=0,maxXP=117500,position={map=1,x=0,y=0},now=0,hearthReady=0,
         bags={},quests={},runSpeed=7,groupSize=1,group={},clientVersion="1.60.1",interface=16001,
-        restUnits=2,restedBonus=5000}
+        restedBonus=5000}
 end
 local function task(id,kind,mob,count)
     return {questId=id,stageIndex=1,remainingXP=600,stagesComplete=true,stages={{kind=kind,
@@ -18,7 +19,6 @@ end
 local mob={id=1,key="1:1",unit=100,seconds=10}
 test("击杀经验按任务阶段兑现，共同击杀只计一次，后接任务重新计算",function()
     local s=state();s.restedBonus=600
-    B.Flights={Itinerary=function() return {{seconds=10,low=10,high=10,hearths=0}} end}
     local result=B.TaskQueue.Evaluate({task(1,"objective",mob,8),task(2,"objective",mob,10),
         task(3,"accept"),task(3,"objective",mob,5),task(3,"turnin")},s,B.Navigation)
     eq(result.baseKillXP,1500);eq(result.restXP,600);eq(result.xp,2700)
@@ -47,8 +47,10 @@ test("拾取点和商人不计击杀，实测掉率允许不同物品共享一�
 end)
 test("帐篷只计算可兑现的额外经验；等队免额外耗时且操作不预支经验",function()
     local s=state();s.tentPercent=20
-    eq(C.CampGain(s,4000,20),0);eq(C.CampGain(s,15000,20),6750)
-    s.restUnits=1;eq(C.CampGain(s,15000,20),10000)
+    eq(C.CampGain(s,4000,20),0);eq(C.CampGain(s,15000,20),10000)
+    eq(C.CampCap(s.maxXP,20),23500);eq(C.CampCap(s.maxXP,5),5875)
+    eq(C.CampCap(B.Experience.xpToLevel[46],20),24640)
+    eq(C.CampGain(s,math.huge,20),18500)
     local action={kind="objective"}
     local plan={taskQueue={xp=20000,baseKillXP=15000,seconds=500}}
     local tent={percent=20,name="探险帐篷"}
@@ -60,6 +62,43 @@ test("帐篷只计算可兑现的额外经验；等队免额外耗时且操作�
     assert(C.Reminder(s,plan,{kind="dungeonWait"},tent):find("进本前"))
     s.restedBonus=24000;eq(C.Reminder(s,plan,action,tent),nil)
     s.group.raid=true;eq(C.Reminder(s,plan,action,tent),nil)
+end)
+test("帐篷逐只加倍，跨过储备末端只领余额，交任务不扣储备",function()
+    local s=state();s.restedBonus=250
+    local stages={task(1,"objective",mob,1),task(1,"turnin"),task(2,"objective",mob,2),
+        task(3,"objective",mob,3),task(4,"objective",mob,4)}
+    local result=B.TaskQueue.Evaluate(stages,s,B.Navigation)
+    eq(result.steps[1].xp,200);eq(result.steps[2].xp,600)
+    eq(result.steps[3].xp,200);eq(result.steps[4].xp,150);eq(result.steps[5].xp,100)
+    eq(result.baseKillXP,400);eq(result.restXP,250);eq(result.restedBonus,0)
+    s.restedBonus=100
+    local exact=B.TaskQueue.Evaluate({stages[1],stages[3]},s,B.Navigation)
+    eq(exact.steps[1].xp,200);eq(exact.steps[2].xp,100)
+end)
+test("击杀使角色提前升级，同一目标后续击杀及交付改按新等级",function()
+    local s=state();s.xp=s.maxXP-400;s.restedBonus=300
+    local id=9999999
+    local q={id=id,questLevel=45,taskFacts={level=45,xp={{1,600},{46,300}}}}
+    local facts={name="穴居人",minLevel=45,maxLevel=45,rank=0}
+    local data={GetQuest=function() return q end,db={Npc={Get=function(_,k) return facts[k] end}}}
+    local spec=C.Describe({kind="objective",need=3,targetKind="npc",targetId=1,position={map=1}},s,data)
+    eq(spec.unit,270)
+    local objective=task(id,"objective",spec,3)
+    local result=B.TaskQueue.Evaluate({objective,task(id,"turnin")},s,B.Navigation,data)
+    eq(result.baseKillXP,781);eq(result.restXP,300);eq(result.steps[2].xp,300)
+    eq(result.forecast.level,46);eq(result.forecast.xp,981)
+    s.restedBonus=0;eq(C.Project(objective,s),795)
+    s.restedBonus=23500
+    local across=B.TaskQueue.Evaluate({task(id,"objective",spec,1),objective},s,B.Navigation,data)
+    eq(across.baseKillXP,781);eq(across.restXP,781);eq(across.restedBonus,22719)
+    -- Turning a quest in first changes the level used by the very next kill.
+    local afterHandIn=B.TaskQueue.Evaluate({task(id,"turnin"),task(id,"objective",spec,1)},s,B.Navigation,data)
+    eq(afterHandIn.steps[1].xp,600);eq(afterHandIn.baseKillXP,255);eq(afterHandIn.restXP,255)
+    -- A target that turns grey on the level-up still takes time to kill.
+    facts.minLevel,facts.maxLevel=36,36;s.xp=s.maxXP-1
+    spec=C.Describe({kind="objective",need=3,targetKind="npc",targetId=1,position={map=1}},s,data)
+    local base,seconds=C.Project(task(id,"objective",spec,3),s)
+    eq(base,math.floor(spec.unit+0.5));eq(seconds,spec.seconds*3)
 end)
 test("国服原文区分击杀、休息、小队奖励和交付，使用真实每波耗时",function()
     local globals={"COMBATLOG_XPGAIN_FIRSTPERSON","COMBATLOG_XPGAIN_EXHAUSTION1_GROUP","GetTime"}
@@ -91,9 +130,10 @@ test("副本入口、原地清怪与手动路线各自保留边界",function()
     eq(C.Run(s,70).xp,6000);eq(C.Run(s,71),nil)
 end)
 test("客户端休息条变化校准奖励，帐篷物品、专业、冷却与近期营地限制提醒",function()
-    local globals={"GetTime","GetXPExhaustion","PlayerHasToy","C_Container","C_UnitAuras","InCombatLockdown"}
+    local globals={"GetTime","GetXPExhaustion","PlayerHasToy","C_Container","C_UnitAuras","InCombatLockdown","UnitLevel"}
     local saved={};for _,key in ipairs(globals) do saved[key]=_G[key] end
     local now,raw,toy,cd,buff=1000,900,false,0,nil
+    UnitLevel=function() return 45 end
     GetTime=function() return now end
     GetXPExhaustion=function() return raw end
     PlayerHasToy=function(id) return id==288185 and toy end
@@ -107,6 +147,13 @@ test("客户端休息条变化校准奖励，帐篷物品、专业、冷却与�
     buff=nil;C.lastRaw=1000;C.pendingBonus=100;C.settleAt=now
     C.Tick();eq(B.char.restXPUnits,1)
     raw=700;C.pendingBonus=100;C.settleAt=now;C.Tick();eq(B.char.restXPUnits,2)
+    raw=0;C.lastRaw=60;C.pendingBonus=60;C.settleAt=now;C.Tick();eq(B.char.restXPUnits,1)
+    buff=1229451;C.placed={percent=20,expires=now+60}
+    raw=47000;C.lastRaw=0;C.settleAt=now;C.Tick();eq(B.char.restXPUnits,2)
+    C.Snapshot(s);eq(s.restedBonus,23500)
+    raw=23500;C.lastRaw=0;C.settleAt=now;C.Tick();eq(B.char.restXPUnits,1)
+    C.Snapshot(s);eq(s.restedBonus,23500)
+    C.placed=nil
     for _,key in ipairs(globals) do _G[key]=saved[key] end
 end)
 end

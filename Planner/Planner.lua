@@ -9,6 +9,14 @@ local function copy(map)
     return result
 end
 
+local function handInLevel(state,timing)
+    local gain=(timing.baseKillXP or 0)+(timing.restBonus or 0)
+    if gain>0 and state.maxXP and state.maxXP>0 and (state.xp or 0)+gain>=state.maxXP then
+        return A.Progression.Advance(state,gain).level
+    end
+    return state.level
+end
+
 -- Keep the quest reward separate from the personal kill yield used for route comparisons.
 function P.TaskChoices(state,data,ids,onlySelected,options)
     local choices,seen={},{}
@@ -117,6 +125,12 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
                 (q.questLevel or state.level)<=state.level+2) then
                 choice.timing=A.TaskGuide.Timing(state.position,choice,state,A.Navigation)
                 if not choice.unlock then choice.lowValue=A.TaskGuide.LowValue(q,state,data,choice) end
+            end
+            if choice.timing then
+                choice.rewardLevel=handInLevel(state,choice.timing)
+                if choice.rewardLevel~=state.level then
+                    choice.remainingXP=choice.rewardLevel==60 and 0 or A.TaskGuide.XP(q,choice.rewardLevel,state)
+                end
             end
             if choice.remainingXP then
                 choice.forecast=A.Progression.Advance(state,A.TaskGuide.RouteXP(choice.timing or {},choice.remainingXP))
@@ -239,9 +253,9 @@ function P.TaskOrder(state,choices,data)
     local projected=copy(state)
     while #pending>0 do
         local completion,distances,allStages={},{},true
-        local timings,allTimes,allXP= {},true,true
+        local timings,rewards,allTimes,allXP={},{},true,true
         for index,choice in ipairs(pending) do
-            if choice.remainingXP==nil then allXP=false end
+            rewards[index]=choice.remainingXP
             local pos=choice.actions[1].position
             if origin and pos then
                 distances[index]=A.Navigation and A.Navigation.Distance and A.Navigation:Distance(origin,pos,true)
@@ -249,6 +263,11 @@ function P.TaskOrder(state,choices,data)
                 if A.TaskGuide then
                     timings[index]=A.TaskGuide.Timing(origin,choice,projected,A.Navigation)
                     total=timings[index].geometric
+                    local level=handInLevel(projected,timings[index])
+                    if level~=(choice.rewardLevel or state.level) then
+                        local q=data and data.GetQuest and data:GetQuest(choice.questId)
+                        rewards[index]=level==60 and 0 or q and A.TaskGuide.XP(q,level,projected)
+                    end
                 end
                 if distances[index]~=nil or timings[index] and timings[index].seconds then
                     if timings[index] then
@@ -258,6 +277,7 @@ function P.TaskOrder(state,choices,data)
                     if total==nil then allStages=false end
                 else timings[index]=nil end
             end
+            if rewards[index]==nil then allXP=false end
         end
         local useTime=allTimes
         local useRate=useTime and allXP and A.TaskGuide and A.TaskGuide.MovementRate
@@ -268,12 +288,12 @@ function P.TaskOrder(state,choices,data)
                 distances[index]
             if timings[index] then
                 if useTime then distance=timings[index].seconds end
-                if useRate then distance=-A.TaskGuide.ChoiceRate(projected,timings[index],choice.remainingXP) end
+                if useRate then distance=-A.TaskGuide.ChoiceRate(projected,timings[index],rewards[index]) end
             end
             local forced=#order==0 and choice.questId==state.locked
             if forced then best=index;break end
             if not best or (localTarget and not bestLocal) or (localTarget==bestLocal and
-                ((distance and not bestDistance) or (distance and bestDistance and (distance<bestDistance or useRate and distance==bestDistance and (choice.remainingXP>pending[best].remainingXP or choice.remainingXP==pending[best].remainingXP and timings[index].seconds<timings[best].seconds))))) then
+                ((distance and not bestDistance) or (distance and bestDistance and (distance<bestDistance or useRate and distance==bestDistance and (rewards[index]>rewards[best] or rewards[index]==rewards[best] and timings[index].seconds<timings[best].seconds))))) then
                 best,bestDistance,bestLocal=index,distance,localTarget
             end
         end
@@ -284,9 +304,9 @@ function P.TaskOrder(state,choices,data)
                 if choice.questId==state.currentTask and not (state.quests[choice.questId] or {}).ready and index~=best and current then
                     local keep
                     if useRate then
-                        keep=A.TaskGuide.ChoiceRate(projected,current,choice.remainingXP)>=
-                            A.TaskGuide.ChoiceRate(projected,proposed,pending[best].remainingXP)*0.9
-                        if current.seconds==proposed.seconds and choice.remainingXP<pending[best].remainingXP then keep=false end
+                        keep=A.TaskGuide.ChoiceRate(projected,current,rewards[index])>=
+                            A.TaskGuide.ChoiceRate(projected,proposed,rewards[best])*0.9
+                        if current.seconds==proposed.seconds and rewards[index]<rewards[best] then keep=false end
                     else keep=current.seconds<=proposed.seconds/0.9 or current.low<=proposed.high end
                     if keep then best=index;held=true end
                     break
@@ -297,6 +317,12 @@ function P.TaskOrder(state,choices,data)
         choice.orderHeld=held
         choice.orderTiming=timings[best]
         if choice.orderTiming then
+            if A.Progression and projected.maxXP and projected.maxXP>0 then
+                local gain=A.TaskGuide.RouteXP(choice.orderTiming,rewards[best] or 0)
+                local earned=A.Progression.Advance(projected,gain)
+                projected.level,projected.xp,projected.maxXP=earned.level,earned.xp,earned.maxXP
+                projected.xpUncertain=earned.uncertain or rewards[best]==nil
+            end
             projected.killLedger=choice.orderTiming.killLedger or projected.killLedger
             projected.restedBonus=math.max(0,(projected.restedBonus or 0)-(choice.orderTiming.restBonus or 0))
         end

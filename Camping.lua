@@ -79,9 +79,8 @@ end
 
 function C.Snapshot(s)
     local raw=rawRest()
-    s.restUnits=A.char.restXPUnits==1 and 1 or 2
-    s.restedBonus=raw and math.floor(raw/s.restUnits)
-    s.tentBarScale=A.char.tentBarScale==2 and 2 or 1
+    local rawUnits=A.char.restXPUnits==1 and 1 or 2
+    s.restedBonus=raw and math.floor(raw/rawUnits)
     s.plannedDifficulty=GetDungeonDifficultyID and GetDungeonDifficultyID()
     local levels={}
     for i=1,s.groupSize do
@@ -301,16 +300,16 @@ function C.Tick()
     if C.settleAt and now>=C.settleAt then
         local raw=rawRest()
         local bonus=C.pendingBonus or 0
-        if raw and C.lastRaw and raw>0 and bonus>0 then
+        if raw and C.lastRaw and bonus>0 then
             local ratio=(C.lastRaw-raw)/bonus
             if (ratio==1 or ratio==2) and A.char.restXPUnits~=ratio then A.char.restXPUnits=ratio;A:RequestRefresh(true) end
         end
         if raw and C.lastRaw and raw>C.lastRaw and C.placed and C.placed.expires>now and A.state.maxXP and
             (aura(1229451) or aura(1325299)) then
-            local nominal=A.state.maxXP*C.placed.percent/100
+            local nominal=C.CampCap(A.state.maxXP,C.placed.percent)
             for scale=1,2 do
-                if math.abs(raw-nominal*scale)<=1 and A.char.tentBarScale~=scale then
-                    A.char.tentBarScale=scale;A:RequestRefresh(true)
+                if math.abs(raw-nominal*scale)<=1 and A.char.restXPUnits~=scale then
+                    A.char.restXPUnits=scale;A:RequestRefresh(true)
                 end
             end
         end

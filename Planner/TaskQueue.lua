@@ -179,8 +179,8 @@ function Q.Evaluate(order,state,navigation,data,cache)
                     if choice.stageIndex and last.kind~="turnin" then xp=0
                     elseif not context.xpUncertain then
                         local quest=data and data:GetQuest(choice.questId)
-                        xp=quest and A.TaskGuide.XP(quest,context.level,context) or
-                            (context.level==state.level and choice.remainingXP or nil)
+                        xp=context.level==60 and 0 or quest and A.TaskGuide.XP(quest,context.level,context)
+                        if xp==nil and context.level==(choice.rewardLevel or state.level) then xp=choice.remainingXP end
                     end
                     local forecast=killGain>0 and {level=context.level,xp=context.xp,maxXP=context.maxXP,uncertain=context.xpUncertain} or path.forecast
                     if xp and A.Progression and not (xp==0 and context.maxXP and context.maxXP>(context.xp or 0)) then
@@ -295,7 +295,7 @@ function Q.Interleave(order,state,navigation,data,cache,seedOrder,prefix)
         multiple=multiple or #choice.stages>1
         for index,stage in ipairs(choice.stages) do
             stages[#stages+1]={questId=choice.questId,stagesComplete=true,stages={stage},
-                stageIndex=index,sourceChoice=choice,remainingXP=choice.remainingXP}
+                stageIndex=index,sourceChoice=choice,remainingXP=choice.remainingXP,rewardLevel=choice.rewardLevel}
         end
     end
     local groups,byQuest=A.TaskGuide.DeliveryGroups(order,state,nil,true)
@@ -333,7 +333,7 @@ function Q.Interleave(order,state,navigation,data,cache,seedOrder,prefix)
                     for index,stage in ipairs(choice.stages) do
                         if stage.kind==kind then
                             phased[#phased+1]={questId=choice.questId,stagesComplete=true,stages={stage},
-                                stageIndex=index,sourceChoice=choice,remainingXP=choice.remainingXP}
+                                stageIndex=index,sourceChoice=choice,remainingXP=choice.remainingXP,rewardLevel=choice.rewardLevel}
                         end
                     end
                 end

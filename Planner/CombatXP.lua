@@ -37,7 +37,20 @@ function C.Context(s,instance)
         instance and difficulty or 0},":")
 end
 
--- Freeze the target and unit yield once per candidate; route permutations only change counts.
+local groupBonus={1,1,7/6,1.3,1.4}
+
+local function estimateUnit(mob,level)
+    local highest=math.max(mob.highest or level,level)
+    if mob.hi<=grey(highest) then return 0 end
+    if mob.rank~=0 and mob.rank~=1 then return end
+    if mob.size>1 and (not groupBonus[mob.size] or not mob.highest or not mob.levelSum or mob.levelSum<=0) then return end
+    local xp=(normalXP(highest,mob.lo)+normalXP(highest,mob.hi))/2
+    if mob.rank==1 then xp=xp*(mob.instance and 2.5 or 2) end
+    if mob.size>1 then xp=xp*groupBonus[mob.size]*level/(mob.levelSum+level-mob.playerLevel) end
+    return xp
+end
+
+-- Keep the target facts so later kills can be priced at the level reached on the route.
 function C.Describe(stage,s,data)
     if stage.kind~="objective" or not stage.need or stage.need<=0 or s.level>=60 or
         not data.db or not data.db.Npc or not data.db.Npc.Get or s.group and s.group.raid then return end
@@ -67,23 +80,15 @@ function C.Describe(stage,s,data)
     local xp=history[key..":mob:"..name]
     local pace=history[key..":pace"]
     local cost=pace and pace.mean
-    local unit=xp and xp.mean
     local size=s.groupSize or 1
-    if not unit and not C.CanEarn(s,hi) then unit=0 end
-    if not unit and (rank==0 or rank==1) and (size==1 or size<=5 and s.highestGroupLevel and s.partyLevelSum and s.partyLevelSum>0) then
-        local level=size==1 and s.level or s.highestGroupLevel
-        unit=(normalXP(level,lo)+normalXP(level,hi))/2
-        if rank==1 then unit=unit*(instance and 2.5 or 2) end
-        if size>1 then
-            local groupBonus=({1,1,7/6,1.3,1.4})[size]
-            unit=unit*groupBonus*s.level/s.partyLevelSum
-        end
-    end
-    -- Start measuring a drop even when a personal yield or drop rate is not available yet.
+    local mob={key=tostring(point.map)..":"..id,id=id,name=name,drop=drop,lo=lo,hi=hi,rank=rank,
+        playerLevel=s.level,size=size,highest=size>1 and s.highestGroupLevel or nil,
+        levelSum=s.partyLevelSum,instance=not not instance}
+    mob.unit=xp and xp.mean or estimateUnit(mob,s.level)
     local yield=drop and history[key..":drop:"..id..":"..drop]
-    return {key=tostring(point.map)..":"..id,id=id,name=name,drop=drop,
-        perItem=drop and yield and yield.mean or nil,unit=unit,
-        seconds=cost or (unit and (rank==1 and 45 or 20)*1.16^math.max(-5,math.min(5,hi-s.level))/math.sqrt(size) or nil)}
+    mob.perItem=yield and yield.mean
+    mob.seconds=cost or (mob.unit and (rank==1 and 45 or 20)*1.16^math.max(-5,math.min(5,hi-s.level))/math.sqrt(size) or nil)
+    return mob
 end
 
 -- Immutable prefix ledger. An acceptance snapshots kills up to that instant.
@@ -91,6 +96,9 @@ end
 function C.Project(choice,s,prior)
     local kills,accepted,used=prior and prior.kills,prior and prior.accepted,prior and prior.used
     local base,seconds=0,0
+    local level,rest=s.level,s.restedBonus or 0
+    local nextLevelXP=not s.xpUncertain and s.maxXP and s.maxXP>0 and s.maxXP-(s.xp or 0)
+    local curve
     for _,stage in ipairs(choice.stages or {}) do
         local mob=stage.combat
         if stage.kind=="accept" and kills then
@@ -107,7 +115,28 @@ function C.Project(choice,s,prior)
             if amount>0 and itemKey then used=copy(used);used[itemKey]=baseline+amount end
             if extra>0 then
                 kills=copy(kills);kills[mob.key]=priorKills+extra
-                base=base+extra*mob.unit;seconds=seconds+extra*mob.seconds
+                seconds=seconds+extra*mob.seconds
+                while extra>0 and level<60 do
+                    local unit=mob.unit
+                    if mob.playerLevel and level~=mob.playerLevel then unit=estimateUnit(mob,level) end
+                    if not unit or unit<=0 then break end
+                    local count=extra
+                    local possible=math.floor(base+count*unit+0.5)
+                    if nextLevelXP and possible+C.Bonus(possible,rest)>=nextLevelXP then
+                        -- Only the kill that crosses the threshold is priced at the old level.
+                        local required=math.ceil(math.max(nextLevelXP/2,nextLevelXP-rest))
+                        count=math.min(extra,math.max(1,math.ceil((required-0.5-base)/unit)))
+                    end
+                    base=base+count*unit
+                    extra=extra-count
+                    local rounded=math.floor(base+0.5)
+                    local earned=rounded+C.Bonus(rounded,rest)
+                    while nextLevelXP and earned>=nextLevelXP and level<60 do
+                        level=level+1
+                        curve=curve or A.Progression and A.Progression.Curve(s)
+                        nextLevelXP=curve and curve[level] and nextLevelXP+curve[level]
+                    end
+                end
             end
         end
     end
@@ -122,10 +151,14 @@ function C.Bonus(base,rest)
     return math.min(base,rest or 0)
 end
 
--- Use the native blue-bar length as the common unit for both tent caps.
+-- The tent grants a budget of *extra* kill XP. Raw exhaustion units only matter at the API boundary.
+function C.CampCap(maxXP,percent)
+    return math.floor(maxXP*percent/100)
+end
+
 function C.CampGain(s,base,percent)
     if not percent or not s.restedBonus or not s.maxXP then return 0 end
-    local cap=math.floor(s.maxXP*percent/100*(s.tentBarScale or 1)/(s.restUnits or 2))
+    local cap=C.CampCap(s.maxXP,percent)
     return math.max(0,C.Bonus(base,cap)-C.Bonus(base,s.restedBonus))
 end
 
