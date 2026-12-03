@@ -9,7 +9,7 @@ local A={clientVersion="1.60.1",build="70862",interface=16001,Navigation={Distan
 end}}
 C_Map={GetMapInfo=function(id) return {mapID=id} end};C_QuestLog={}
 for _,file in ipairs({"State.lua","Hearth.lua","Data/TaskFacts.lua","Data/ItemLimits.lua","Data/Experience.lua","Data/Flights.lua","Data/Questie.lua","Planner/Eligibility.lua",
-    "Planner/Chains.lua","Planner/TaskGuide.lua","Planner/TaskQueue.lua","Planner/Estimates.lua","Planner/Gear.lua","Planner/Progression.lua","Planner/Travel.lua","Planner/Flights.lua",
+    "Planner/Chains.lua","Planner/CombatXP.lua","Planner/TaskGuide.lua","Planner/TaskQueue.lua","Planner/Estimates.lua","Planner/Gear.lua","Planner/Progression.lua","Planner/Travel.lua","Planner/Flights.lua",
     "Planner/Supplies.lua","Planner/Dungeon.lua","Planner/Planner.lua","QuestAssist.lua"}) do
     assert(loadfile(root.."/"..file))("AiLeveling",A)
 end

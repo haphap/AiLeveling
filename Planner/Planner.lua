@@ -9,7 +9,7 @@ local function copy(map)
     return result
 end
 
--- Task ordering depends on destinations and movement, not execution-time estimates.
+-- Keep the quest reward separate from the personal kill yield used for route comparisons.
 function P.TaskChoices(state,data,ids,onlySelected,options)
     local choices,seen={},{}
     local unlocks=A.TaskGuide and A.TaskGuide.UnlockRecommendations(state,data,data.ids or ids) or {}
@@ -98,7 +98,6 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
                 choice.distance=action.position and A.Navigation and A.Navigation.Distance and A.Navigation:Distance(state.position,action.position,true)
             end
             choice.remainingXP=A.TaskGuide.XP(q,state.level,state)
-            if choice.remainingXP then choice.forecast=A.Progression.Advance(state,choice.remainingXP) end
         end
         if kind=="accept" and A.Supplies then choice.acceptBlocked=A.Supplies.AcceptIssue(state) end
         local facts=q.taskFacts or not active and data.CacheQuest and data:CacheQuest(q,state)
@@ -118,6 +117,9 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
                 (q.questLevel or state.level)<=state.level+2) then
                 choice.timing=A.TaskGuide.Timing(state.position,choice,state,A.Navigation)
                 if not choice.unlock then choice.lowValue=A.TaskGuide.LowValue(q,state,data,choice) end
+            end
+            if choice.remainingXP then
+                choice.forecast=A.Progression.Advance(state,A.TaskGuide.RouteXP(choice.timing or {},choice.remainingXP))
             end
         end
         if A.Dungeon and A.Dungeon.TaskEntryIssue then
@@ -146,7 +148,7 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
             not choice.requireCheck and choice.status~="turnin" and (choice.level or 0)<=state.level+2 and
             point and state.position and point.map==state.position.map and seconds and seconds>=60 and seconds<300 and
             choice.remainingXP and choice.remainingXP>0 then
-            local rate=A.TaskGuide.MovementRate(seconds,choice.remainingXP)
+            local rate=A.TaskGuide.ChoiceRate(state,choice.timing,choice.remainingXP)
             nearbyRate=math.max(nearbyRate or 0,rate)
         end
     end
@@ -195,8 +197,8 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
         if A.TaskGuide and a.timing and b.timing and a.timing.seconds and b.timing.seconds then
             -- Keep one basis per status and priority group; skipped rewards do not change the active comparison.
             if not unknownXP[a.status..(a.lowValue and ":low" or "")] then
-                local ar=A.TaskGuide.MovementRate(a.timing.seconds,a.remainingXP)
-                local br=A.TaskGuide.MovementRate(b.timing.seconds,b.remainingXP)
+                local ar=A.TaskGuide.ChoiceRate(state,a.timing,a.remainingXP)
+                local br=A.TaskGuide.ChoiceRate(state,b.timing,b.remainingXP)
                 if ar~=br then return ar>br end
                 if a.remainingXP~=b.remainingXP then return a.remainingXP>b.remainingXP end
             end
@@ -266,7 +268,7 @@ function P.TaskOrder(state,choices,data)
                 distances[index]
             if timings[index] then
                 if useTime then distance=timings[index].seconds end
-                if useRate then distance=-A.TaskGuide.MovementRate(timings[index].seconds,choice.remainingXP) end
+                if useRate then distance=-A.TaskGuide.ChoiceRate(projected,timings[index],choice.remainingXP) end
             end
             local forced=#order==0 and choice.questId==state.locked
             if forced then best=index;break end
@@ -282,8 +284,8 @@ function P.TaskOrder(state,choices,data)
                 if choice.questId==state.currentTask and not (state.quests[choice.questId] or {}).ready and index~=best and current then
                     local keep
                     if useRate then
-                        keep=A.TaskGuide.MovementRate(current.seconds,choice.remainingXP)>=
-                            A.TaskGuide.MovementRate(proposed.seconds,pending[best].remainingXP)*0.9
+                        keep=A.TaskGuide.ChoiceRate(projected,current,choice.remainingXP)>=
+                            A.TaskGuide.ChoiceRate(projected,proposed,pending[best].remainingXP)*0.9
                         if current.seconds==proposed.seconds and choice.remainingXP<pending[best].remainingXP then keep=false end
                     else keep=current.seconds<=proposed.seconds/0.9 or current.low<=proposed.high end
                     if keep then best=index;held=true end
@@ -294,6 +296,10 @@ function P.TaskOrder(state,choices,data)
         local choice=table.remove(pending,best)
         choice.orderHeld=held
         choice.orderTiming=timings[best]
+        if choice.orderTiming then
+            projected.killLedger=choice.orderTiming.killLedger or projected.killLedger
+            projected.restedBonus=math.max(0,(projected.restedBonus or 0)-(choice.orderTiming.restBonus or 0))
+        end
         choice.orderBasis=timings[best] and useTime and (useRate and "movement-xp" or "movement-time") or
             (allStages and completion[best] and "completion-geometry" or "geometry")
         order[#order+1]=choice
@@ -389,7 +395,7 @@ function P.TaskRegions(state,plan,data)
         end
         local routed={}
         if r.queue then
-            r.travelSeconds=r.queue.seconds
+            r.travelSeconds=r.queue.seconds-(r.queue.combatSeconds or 0)
             for _,step in ipairs(r.queue.steps) do routed[step.choice.questId]=true end
         else
             -- Keep tasks with incomplete routes available through the existing fallback.
@@ -421,8 +427,12 @@ function P.TaskRegions(state,plan,data)
             local routes=A.Flights.Routes(state.position,point,state,A.Navigation)
             r.seconds=routes and routes[1] and routes[1].seconds
         elseif point and A.Travel then r.seconds=A.Travel.Walk(state.position,point,state,A.Navigation) end
-        if r.queue and r.queue.xpKnown then reward=r.queue.xp end
-        r.rate=knownRewards>0 and r.travelSeconds and A.TaskGuide.MovementRate(r.travelSeconds,reward) or nil
+        if r.queue then
+            reward=r.queue.xpKnown and r.queue.xp or reward+(r.queue.baseKillXP or 0)+(r.queue.restXP or 0)
+        end
+        if knownRewards>0 and r.travelSeconds then
+            r.rate=A.TaskGuide.RouteRate(state,r.queue.seconds,reward,r.queue.baseKillXP)
+        end
     end
     table.sort(regions,function(a,b)
         if (a.first~=nil)~=(b.first~=nil) then return a.first~=nil end
@@ -683,6 +693,11 @@ function P.Build(state, data, options)
         local suggested,choices=A.Dungeon.SuggestTaskBatch(state,data,options)
         result.suggestedDungeon=result.suggestedDungeon or suggested
         result.dungeonChoices=choices
+        local outdoor=result.taskQueue
+        if suggested and suggested.runRate and outdoor and outdoor.xpKnown and outdoor.seconds>0 and
+            suggested.runRate>A.TaskGuide.RouteRate(state,outdoor.seconds,outdoor.xp,outdoor.baseKillXP) and suggested.priority==1 then
+            suggested.recommendation="按上次清怪收益，进本比当前野外路线快"
+        end
     end
     if A.Dungeon.TaskBatchWaitPlan then A.Dungeon.TaskBatchWaitPlan(result,state,data,options) end
     if A.Services then result.bindingChoices=A.Services.PlanBindings(result,state,data) end

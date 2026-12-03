@@ -1,0 +1,112 @@
+return function(test,eq,F,A)
+local B={char={},settings={learn=true},Travel=A.Travel,Progression=A.Progression,Experience=A.Experience,
+    Merchant=A.Merchant,RequestRefresh=function() end,
+    Navigation={Distance=function(_,a,b) return a and b and a.map==b.map and math.abs(a.x-b.x) or nil end}}
+for _,file in ipairs({"Planner/TaskGuide.lua","Planner/CombatXP.lua","Camping.lua","Planner/TaskQueue.lua"}) do
+    assert(loadfile(file))("AiLeveling",B)
+end
+local C=B.CombatXP
+local function state()
+    return {level=45,xp=0,maxXP=117500,position={map=1,x=0,y=0},now=0,hearthReady=0,
+        bags={},quests={},runSpeed=7,groupSize=1,group={},clientVersion="1.60.1",interface=16001,
+        restUnits=2,restedBonus=5000}
+end
+local function task(id,kind,mob,count)
+    return {questId=id,stageIndex=1,remainingXP=600,stagesComplete=true,stages={{kind=kind,
+        questId=id,position={map=1,x=0,y=0},combat=mob,need=count}}}
+end
+local mob={id=1,key="1:1",unit=100,seconds=10}
+test("击杀经验按任务阶段兑现，共同击杀只计一次，后接任务重新计算",function()
+    local s=state();s.restedBonus=600
+    B.Flights={Itinerary=function() return {{seconds=10,low=10,high=10,hearths=0}} end}
+    local result=B.TaskQueue.Evaluate({task(1,"objective",mob,8),task(2,"objective",mob,10),
+        task(3,"accept"),task(3,"objective",mob,5),task(3,"turnin")},s,B.Navigation)
+    eq(result.baseKillXP,1500);eq(result.restXP,600);eq(result.xp,2700)
+    eq(result.steps[1].xp,1400);eq(result.steps[2].xp,200);eq(result.steps[4].xp,500)
+    eq(result.forecast.xp,2700);eq(result.combatSeconds,150);eq(result.seconds,200);eq(result.restedBonus,0)
+    eq(s.restedBonus,600)
+end)
+test("拾取点和商人不计击杀，实测掉率允许不同物品共享一批怪",function()
+    local s=state()
+    local data={db={Npc={Get=function(_,k) return ({name="穴居人",rank=0,minLevel=45,maxLevel=45})[k] end}}}
+    local stage={kind="objective",targetKind="item",targetId=42,position={map=1,entityKind="npc",entityId=1},need=4}
+    local spec=C.Describe(stage,s,data);eq(spec.unit,270);eq(spec.perItem,nil)
+    stage.combat=spec;eq(C.Project({stages={stage}},s),0)
+    s.combatHistory={[C.Context(s)..":drop:1:42"]={mean=2}}
+    stage.combat=C.Describe(stage,s,data)
+    local xp,_,ledger=C.Project({questId=1,stages={stage}},s);eq(xp,2160)
+    xp,_,ledger=C.Project(task(2,"objective",{key="1:1",unit=270,seconds=20},5),s,ledger);eq(xp,0)
+    eq(C.Project({questId=3,stages={stage}},s,ledger),2160)
+    stage.position.sourceKind="vendor";eq(C.Describe(stage,s,data),nil)
+    stage.position.entityKind="object";stage.position.sourceKind=nil;eq(C.Describe(stage,s,data),nil)
+    stage.position.entityKind=nil
+    local objects={}
+    data.db.Item={Get=function(_,k) return k=="npcDrops" and {1} or k=="objectDrops" and objects end}
+    eq(C.Describe(stage,s,data).perItem,2)
+    objects[1]=7;eq(C.Describe(stage,s,data),nil)
+end)
+test("帐篷只计算可兑现的额外经验；等队免额外耗时且操作不预支经验",function()
+    local s=state();s.tentPercent=20
+    eq(C.CampGain(s,4000,20),0);eq(C.CampGain(s,15000,20),6750)
+    s.restUnits=1;eq(C.CampGain(s,15000,20),10000)
+    local action={kind="objective"}
+    local plan={taskQueue={xp=20000,baseKillXP=15000,seconds=500}}
+    local tent={percent=20,name="探险帐篷"}
+    assert(C.Reminder(s,plan,action,tent):find("10000"));eq(s.restedBonus,5000)
+    eq(B.TaskGuide.RouteRate(s,500,20000,15000),30000/560)
+    plan.taskQueue.seconds=60;eq(C.Reminder(s,plan,action,tent),nil)
+    plan.taskQueue.baseKillXP=0;eq(C.Reminder(s,plan,action,tent),nil)
+    s.restedBonus=0;plan.taskBatch={waiting=true}
+    assert(C.Reminder(s,plan,{kind="dungeonWait"},tent):find("进本前"))
+    s.restedBonus=24000;eq(C.Reminder(s,plan,action,tent),nil)
+    s.group.raid=true;eq(C.Reminder(s,plan,action,tent),nil)
+end)
+test("国服原文区分击杀、休息、小队奖励和交付，使用真实每波耗时",function()
+    local globals={"COMBATLOG_XPGAIN_FIRSTPERSON","COMBATLOG_XPGAIN_EXHAUSTION1_GROUP","GetTime"}
+    local saved={};for _,key in ipairs(globals) do saved[key]=_G[key] end
+    COMBATLOG_XPGAIN_FIRSTPERSON="%s死亡，你获得%d点经验值。"
+    COMBATLOG_XPGAIN_EXHAUSTION1_GROUP="%s死亡，你获得了%d点经验值。（%s点%s奖励，+%d组队奖励）"
+    local line="穴居人死亡，你获得了120点经验值。（60点充分休息奖励，+5组队奖励）"
+    local name,base,bonus=C.ReadKill(line);eq(name,"穴居人");eq(base,60);eq(bonus,60)
+    eq(C.ReadKill("你获得了120点经验值。"),nil)
+    local s=state();B.state=s;local now=20;GetTime=function() return now end
+    C.Event("PLAYER_REGEN_DISABLED");C.Event("CHAT_MSG_COMBAT_XP_GAIN",line);C.Event("CHAT_MSG_COMBAT_XP_GAIN",line)
+    now=40;C.Event("PLAYER_REGEN_ENABLED");local key=C.Context(s)
+    eq(B.char.combatHistory[key..":pace"].mean,10);eq(B.char.combatHistory[key..":mob:穴居人"].mean,60)
+    now=55;C.Event("PLAYER_REGEN_DISABLED");C.Event("CHAT_MSG_COMBAT_XP_GAIN",line)
+    now=70;C.Event("PLAYER_REGEN_ENABLED");assert(math.abs(B.char.combatHistory[key..":pace"].mean-50/3)<0.01)
+    for _,key in ipairs(globals) do _G[key]=saved[key] end
+end)
+test("副本入口、原地清怪与手动路线各自保留边界",function()
+    local s=state();s.restedBonus=0
+    local action={kind="dungeonEnter",position={map=1,x=20}}
+    local plan={fallback=action,taskQueue={xpKnown=true,xp=600,seconds=120,baseKillXP=0}}
+    local tent={percent=5,peer="队友"}
+    assert(C.Reminder(s,plan,action,tent):find("请队友"));action.position.x=150;eq(C.Reminder(s,plan,action,tent),nil)
+    plan.fallback={kind="objective"}
+    local site={pulls=3,start=0,last=120,base=2400,key=C.Context(s),point=s.position}
+    assert(C.Grind(s,plan,site,125):find("1200"));s.locked=1;eq(C.Grind(s,plan,site,125),nil)
+    s.locked=nil;eq(C.Grind(s,plan,site,350),nil)
+    s.combatHistory={[C.Context(s,70)..":visit"]={xp=6000,seconds=900,n=1}}
+    eq(C.Run(s,70).xp,6000);eq(C.Run(s,71),nil)
+end)
+test("客户端休息条变化校准奖励，帐篷物品、专业、冷却与近期营地限制提醒",function()
+    local globals={"GetTime","GetXPExhaustion","PlayerHasToy","C_Container","C_UnitAuras","InCombatLockdown"}
+    local saved={};for _,key in ipairs(globals) do saved[key]=_G[key] end
+    local now,raw,toy,cd,buff=1000,900,false,0,nil
+    GetTime=function() return now end
+    GetXPExhaustion=function() return raw end
+    PlayerHasToy=function(id) return id==288185 and toy end
+    InCombatLockdown=function() return false end
+    C_Container={GetItemCooldown=function() return 0,cd,1 end}
+    C_UnitAuras={GetPlayerAuraBySpellID=function(id) return id==buff and {} or nil end}
+    local s=state();s.bags[279978]=1;s.skills={[165]=19};B.state=s;B.plan=nil
+    C.placed=nil;eq(C.OwnTent(s),nil);s.skills[165]=20;eq(C.OwnTent(s),5)
+    toy=true;eq(C.OwnTent(s),20);cd=2000;eq(C.OwnTent(s),nil)
+    buff=1229487;eq(C.Tent(s).percent,5);cd=0;buff=1229451;eq(C.Tent(s),nil)
+    buff=nil;C.lastRaw=1000;C.pendingBonus=100;C.settleAt=now
+    C.Tick();eq(B.char.restXPUnits,1)
+    raw=700;C.pendingBonus=100;C.settleAt=now;C.Tick();eq(B.char.restXPUnits,2)
+    for _,key in ipairs(globals) do _G[key]=saved[key] end
+end)
+end

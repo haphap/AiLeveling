@@ -80,6 +80,7 @@ function G.ItemRequirements(q,state,data,reference)
                 old={kind="objective",questId=q.id,title=q.title,text=o.text,position=point,areaId=areaId,
                     objectiveIndex=active and index or nil,expected=not active,targetKind="item",targetId=identity.id,purchase=point and point.purchase,
                     need=need,providedOnAccept=o.providedOnAccept}
+                if A.CombatXP then old.combat=A.CombatXP.Describe(old,state,data) end
                 byId[identity.id]=old;result[#result+1]=old
             else old.need=math.max(old.need,need) end
         end
@@ -174,6 +175,9 @@ function G.Stages(q,state,data,first)
     local finish=data:Target(q,lookup)
     local finishArea=not finish and data.UnmappedTargetArea and data:UnmappedTargetArea(q,lookup)
     reward(add("turnin",finish,"目标全部完成后，前往交付。",nil,true,finishArea))
+    if A.CombatXP then
+        for _,stage in ipairs(stages) do stage.combat=A.CombatXP.Describe(stage,state,data) end
+    end
     return stages,complete
 end
 
@@ -309,7 +313,7 @@ function G.Distance(origin,choice,navigation,state)
     return geometric,seconds
 end
 
-function G.Timing(origin,choice,state,navigation)
+local function travelTiming(origin,choice,state,navigation)
     local cache=state.travelCache
     local key,noHearthKey,wait
     if cache and origin and choice.stagesComplete and A.Flights and not (state.dead or state.onTaxi or state.inInstance) then
@@ -394,7 +398,39 @@ function G.Timing(origin,choice,state,navigation)
     return result
 end
 
--- This is reward per movement second, not XP per gameplay second.
+-- Geometry may be cached across quests. Combat depends on the actual objectives and route prefix.
+function G.Timing(origin,choice,state,navigation)
+    local route=travelTiming(origin,choice,state,navigation)
+    if not A.CombatXP or not route or not route.seconds then return route end
+    local base,seconds,ledger=A.CombatXP.Project(choice,state,state.killLedger)
+    if ledger==state.killLedger and seconds==0 then return route end
+    local result=copy(route)
+    result.baseKillXP,result.restBonus,result.killLedger=base,A.CombatXP.Bonus(base,state.restedBonus),ledger
+    result.combatSeconds=seconds
+    result.seconds,result.low,result.high=route.seconds+seconds,route.low+seconds,route.high+seconds
+    result.movementOnly=seconds==0
+    return result
+end
+
+-- Price one optional stop for the route; forecasts keep the actual balance until the client grants it.
+function G.RouteRate(s,seconds,xp,base)
+    if seconds==nil or xp==nil then return end
+    local rate=G.MovementRate(seconds,xp)
+    if A.CombatXP and base and base>0 and s.tentPercent and (not s.maxSeconds or seconds+60<=s.maxSeconds) then
+        rate=math.max(rate,(xp+A.CombatXP.CampGain(s,base,s.tentPercent))/(seconds+60))
+    end
+    return rate
+end
+
+function G.ChoiceRate(state,timing,questXP)
+    local xp=G.RouteXP(timing,questXP)
+    return G.RouteRate(state,timing.seconds,xp,timing.baseKillXP)
+end
+
+function G.RouteXP(timing,questXP)
+    return questXP and questXP+(timing.baseKillXP or 0)+(timing.restBonus or 0)
+end
+
 function G.MovementRate(seconds,xp)
     if seconds==nil or xp==nil then return end
     if xp==0 then return 0 end
@@ -483,12 +519,20 @@ function G.LowValue(q,state,data,choice,nearbyRate)
     local gap=state.level-q.questLevel
     local xp,base=G.XP(q,state.level,state),G.XP(q,q.questLevel,state)
     if not xp or not base or base<=0 then return end
-    local obsolete=gap>=6 and xp<=base*0.25
     if state.regionTarget then return end -- Explicit region completion includes low-XP tasks.
     -- Count the whole remaining journey, including the return to the recipient.
-    local travel=choice and choice.timing and choice.timing.seconds
+    local timing=choice and choice.timing
+    local travel=timing and (timing.travel or timing.seconds)
+    if timing then xp=G.RouteXP(timing,xp) end
+    local obsolete=gap>=6 and xp<=base*0.25
+    -- For a cheaply screened quest, inspect its kill targets before discarding it on the hand-in alone.
+    if obsolete and not choice and A.CombatXP and data.db and data.db.Npc and data.db.Npc.Get then
+        for _,goal in ipairs(q.taskFacts and q.taskFacts.objectives or {}) do
+            if goal.kind=="npc" and goal.id and A.CombatXP.CanEarn(state,data.db.Npc.Get(goal.id,"maxLevel")) then return end
+        end
+    end
     local lowXP=xp<=base*0.5 or type(state.maxXP)=="number" and state.maxXP>0 and xp<=state.maxXP*0.02
-    local inefficient=travel and travel>=300 and nearbyRate and G.MovementRate(travel,xp)<nearbyRate/3
+    local inefficient=travel and travel>=300 and nearbyRate and G.RouteRate(state,timing.seconds,xp,timing.baseKillXP)<nearbyRate/3
     local distant=travel and travel>=300 and (lowXP or inefficient)
     if not obsolete and not distant then return end
     local index=data.chainIndex

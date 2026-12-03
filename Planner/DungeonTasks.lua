@@ -423,6 +423,7 @@ function D.SuggestTaskBatch(state,data,options)
             local early=below or entryLocked
             local rows,current={},{}
             local ongoing=false
+            local insideTurnInXP=0
             for _,row in ipairs(D.Tasks(d,state,data,targets)) do
                 if not row.lowValue and not row.requireCheck and row.group~=5 and D.CanContinueTask(row) then
                     local later=row.group~=1 and (row.questLevel or state.level)>state.level+2
@@ -447,6 +448,7 @@ function D.SuggestTaskBatch(state,data,options)
                         if (not early or insideDelivery) and not row.preparation and row.relation~="preparation" and
                             (row.group~=1 or insideDelivery) then
                             current[#current+1]=row
+                            if insideDelivery then insideTurnInXP=insideTurnInXP+(row.xp or 0) end
                         end
                     end
                 end
@@ -482,7 +484,11 @@ function D.SuggestTaskBatch(state,data,options)
                 elseif ongoing or available.ready>0 then recommendation="继续任务线"
                 elseif lastRecommendedLevel then recommendation="推荐至"..range[2].."级"
                 end
-                candidates[#candidates+1]={id=d.id,kind="dungeon",reference=true,dungeonId=d.id,title=d.title,
+                local run=not early and not above and not preparationOnly and available.count>available.ready and
+                    A.CombatXP and A.CombatXP.Run(state,d.instanceId)
+                local combatXP=run and run.xp+A.CombatXP.Bonus(run.xp,state.restedBonus)
+                candidates[#candidates+1]={killXP=combatXP,runRate=combatXP and seconds and A.TaskGuide.RouteRate(state,seconds+run.seconds,combatXP+insideTurnInXP,run.xp),
+                    id=d.id,kind="dungeon",reference=true,dungeonId=d.id,title=d.title,
                     requiresAcceptance=true,actions={entry},rewards=rewards,remainingXP=xp,
                     priority=priority,ongoing=ongoing or available.ready>0,nearby=nearby,recommendation=recommendation,
                     availableRewards=available,availableTasks=available.count,lastRecommendedLevel=lastRecommendedLevel,
@@ -502,6 +508,16 @@ function D.SuggestTaskBatch(state,data,options)
         if aa~=bb then return aa<bb end
         return tostring(a.id)<tostring(b.id)
     end)
+    -- Compare measured runs within the same eligibility tier. Keep the catalog order for missing samples.
+    local first=candidates[1]
+    if first and first.runRate then
+        local best=1
+        for i,c in ipairs(candidates) do
+            if c.priority==first.priority and c.ongoing==first.ongoing and c.nearby==first.nearby and
+                c.lastRecommendedLevel==first.lastRecommendedLevel and c.runRate and c.runRate>candidates[best].runRate then best=i end
+        end
+        if best>1 then table.insert(candidates,1,table.remove(candidates,best)) end
+    end
     return candidates[1],candidates
 end
 

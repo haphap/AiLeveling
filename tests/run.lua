@@ -3,7 +3,7 @@ local A, passed = {}, 0
 local function load(path) assert(loadfile(path))("AiLeveling", A) end
 for _, path in ipairs({"State.lua","Items.lua","Merchant.lua","Services.lua","Transport.lua","Instances.lua","Data/Questie.lua","Planner/Eligibility.lua",
     "Planner/Chains.lua","Planner/Travel.lua","Data/GearSpecs.lua","Data/GearSkills.lua","Data/GearLogMix.lua","Planner/Gear.lua","Planner/Progression.lua","Planner/Supplies.lua","Planner/Dungeon.lua","Planner/Planner.lua",
-    "Planner/Selection.lua","QuestAssist.lua", "Data/Audit.lua","Data/Experience.lua","Planner/Estimates.lua"}) do load(path) end
+    "Planner/CombatXP.lua","Camping.lua","Planner/Selection.lua","QuestAssist.lua", "Data/Audit.lua","Data/Experience.lua","Planner/Estimates.lua"}) do load(path) end
 local F = dofile("tests/fixtures.lua")
 A.Navigation=F.Navigation
 local function test(name, run)
@@ -387,6 +387,7 @@ dofile("tests/merchant.lua")(test,eq,F,A,plan)
 dofile("tests/party.lua")(test,eq,F)
 dofile("tests/services.lua")(test,eq,F,A,plan)
 dofile("tests/experience.lua")(test,eq,F,A,plan)
+dofile("tests/combat_xp.lua")(test,eq,F,A)
 dofile("tests/reference_flights.lua")(test,eq,F,A,plan)
 dofile("tests/public_transit.lua")(test,eq,F,A,plan)
 dofile("tests/pvp_tasks.lua")(test,eq,F,A,plan)

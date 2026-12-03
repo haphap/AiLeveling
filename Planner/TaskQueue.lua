@@ -119,7 +119,7 @@ function Q.Evaluate(order,state,navigation,data,cache)
     end
     local paths={{position=state.position,seconds=0,low=0,high=0,xp=0,xpKnown=true,
         forecast={level=state.level,xp=state.xp,maxXP=state.maxXP,uncertain=state.xpUncertain},
-        initial=false,hearthReady=state.hearthReady}}
+        initial=false,hearthReady=state.hearthReady,restedBonus=state.restedBonus,baseKillXP=0,restXP=0,combatSeconds=0}}
     cache=cache or {}
     -- Reuse identical task prefixes across the trial orders in this solve.
     if cache.prefixState~=state then cache.prefixState,cache.prefixes=state,{} end
@@ -165,8 +165,16 @@ function Q.Evaluate(order,state,navigation,data,cache)
                 context.xpUncertain=path.forecast.uncertain or path.forecast.xpUncertain
                 local p=path.position
                 if not p then return end
+                context.killLedger,context.restedBonus=path.killLedger,path.restedBonus
                 local timing=A.TaskGuide.Timing(p,evaluated,context,navigation)
                 if timing and timing.seconds and timing.travelRoutes then
+                    local base,bonus=timing.baseKillXP or 0,timing.restBonus or 0
+                    local killGain=base+bonus
+                    if killGain>0 and A.Progression then
+                        local earned=A.Progression.Advance(context,killGain)
+                        context.level,context.xp,context.maxXP=earned.level,earned.xp,earned.maxXP
+                        context.xpUncertain=earned.uncertain
+                    end
                     local xp
                     if choice.stageIndex and last.kind~="turnin" then xp=0
                     elseif not context.xpUncertain then
@@ -174,11 +182,12 @@ function Q.Evaluate(order,state,navigation,data,cache)
                         xp=quest and A.TaskGuide.XP(quest,context.level,context) or
                             (context.level==state.level and choice.remainingXP or nil)
                     end
-                    local forecast=path.forecast
+                    local forecast=killGain>0 and {level=context.level,xp=context.xp,maxXP=context.maxXP,uncertain=context.xpUncertain} or path.forecast
                     if xp and A.Progression and not (xp==0 and context.maxXP and context.maxXP>(context.xp or 0)) then
                         forecast=A.Progression.Advance(context,xp)
                     end
-                    if xp==nil then forecast=copy(path.forecast);forecast.uncertain=true end
+                    if xp==nil then forecast=copy(forecast);forecast.uncertain=true end
+                    local stepXP=(xp or 0)+killGain
                     for _,route in ipairs(timing.travelRoutes) do
                         local stepTiming=timing
                         if route~=timing.travelPlan then
@@ -188,15 +197,18 @@ function Q.Evaluate(order,state,navigation,data,cache)
                             stepTiming.travelLow,stepTiming.travelHigh=route.low,route.high
                             stepTiming.flightCount=route.flights
                             stepTiming.hearthReady,stepTiming.hearthCount=route.hearthReady,route.hearths
-                            stepTiming.seconds,stepTiming.low,stepTiming.high=route.seconds,route.low,route.high
+                            local work=timing.combatSeconds or 0
+                            stepTiming.seconds,stepTiming.low,stepTiming.high=route.seconds+work,route.low+work,route.high+work
                             stepTiming.initial=route.initial
                         end
                         if not state.maxSeconds or path.seconds+stepTiming.seconds<=state.maxSeconds then
                             nextPaths[#nextPaths+1]={position=last.position,
                                 seconds=path.seconds+stepTiming.seconds,low=path.low+stepTiming.low,high=path.high+stepTiming.high,
-                                xp=path.xp+(xp or 0),xpKnown=path.xpKnown and xp~=nil,forecast=forecast,
+                                restedBonus=math.max(0,(path.restedBonus or 0)-bonus),killLedger=timing.killLedger or path.killLedger,
+                                baseKillXP=path.baseKillXP+base,restXP=path.restXP+bonus,combatSeconds=path.combatSeconds+(timing.combatSeconds or 0),
+                                xp=path.xp+stepXP,xpKnown=path.xpKnown and xp~=nil,forecast=forecast,
                                 previous=path,index=index,
-                                step={choice=choice.sourceChoice or choice,stage=choice.stageIndex and evaluated.stages[1] or nil,timing=stepTiming,xp=xp},initial=path.initial or stepTiming.initial,
+                                step={choice=choice.sourceChoice or choice,stage=choice.stageIndex and evaluated.stages[1] or nil,timing=stepTiming,xp=xp and stepXP},initial=path.initial or stepTiming.initial,
                                 hearthReady=route.hearthReady}
                         end
                     end
@@ -224,8 +236,9 @@ local function better(candidate,current,state)
     if not candidate then return false end
     if not current then return true end
     local useXP=candidate.xpKnown and current.xpKnown
-    local cr=useXP and A.TaskGuide.MovementRate(candidate.seconds,candidate.xp)
-    local old=useXP and A.TaskGuide.MovementRate(current.seconds,current.xp)
+    local rate=A.TaskGuide.RouteRate
+    local cr=useXP and rate(state,candidate.seconds,candidate.xp,candidate.baseKillXP)
+    local old=useXP and rate(state,current.seconds,current.xp,current.baseKillXP)
     local improved
     if useXP and cr~=old then improved=cr>old
     else
@@ -456,7 +469,7 @@ function Q.Pickup(order,choices,state,navigation,data,queue)
     end
     for _,choice in ipairs(candidates) do
         if choice.status=="accept" and not choice.lowValue and not choice.acceptBlocked and not choice.entryBlocked and
-            not choice.requireCheck and choice.stagesComplete and (choice.remainingXP==nil or choice.remainingXP>0) then
+            not choice.requireCheck and choice.stagesComplete and (choice.remainingXP==nil or choice.remainingXP>0 or choice.timing and (choice.timing.baseKillXP or 0)>0) then
             local trial={copy(choice)}
             for _,existing in ipairs(order) do
                 if routed[existing.questId] then trial[#trial+1]=copy(existing) end

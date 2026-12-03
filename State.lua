@@ -438,6 +438,9 @@ function State:Refresh(force, manual)
     end
     if A.Dungeon.TaskBatchSnapshot then fingerprint[#fingerprint+1]=A.Dungeon:TaskBatchSnapshot(s,previous) end
     fingerprint[#fingerprint+1]="map:"..tostring(s.position and s.position.map)
+    if A.CombatXP and A.CombatXP.Snapshot then
+        fingerprint[#fingerprint+1]=A.CombatXP.Snapshot(s)
+    end
     if A.Services then fingerprint[#fingerprint+1]=A.Services:Snapshot(s) end
     s.routeFocus=State.RouteFocus(s,s.serviceStop)
     for kind, sample in pairs(A.char.samples) do

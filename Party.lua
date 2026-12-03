@@ -1,5 +1,5 @@
 local _,A=...
-A.Party={members={},peers={},pending={}}
+A.Party={members={},peers={},pending={},camps={}}
 local P=A.Party
 local prefix="AiLeveling1"
 local kinds={none="暂无当前任务",paused="已暂停",accept="接取",objective="进行",turnin="交付",manual="手动导航",
@@ -24,6 +24,9 @@ function P:Roster()
         end
     end
     for name,peer in pairs(self.peers) do if not members[name] or members[name].guid~=peer.guid then self.peers[name]=nil end end
+    for name,camp in pairs(self.camps) do
+        if not members[name] or members[name].guid~=camp.guid then self.camps[name]=nil end
+    end
     self.members=members;self.lastPayload=nil
     if not next(members) then self.pending={};self.readyQuests=nil end
 end
@@ -60,6 +63,13 @@ function P:Receive(tag,message,channel,sender)
     if not self.members[full] and type(sender)=="string" and not sender:find("-",1,true) then full=sender.."-"..GetNormalizedRealmName() end
     local member=self.members[full]
     if not member then return end
+    local percent=message:match("^camp|(%d+)$")
+    if percent then
+        percent=tonumber(percent)
+        if percent==0 then self.camps[full]=nil
+        elseif percent==5 or percent==20 then self.camps[full]={guid=member.guid,seen=GetTime(),percent=percent} end
+        return
+    end
     local fields={};for part in (message.."|"):gmatch("(.-)|") do fields[#fields+1]=part end
     local version,level,id,kind,ready=fields[2],tonumber(fields[3]),tonumber(fields[4]),fields[5],fields[6]
     if fields[1]~="1" or not version or #version>32 or not version:match("^[%w._%-]+$") or not level or level<1 or level>100 or level%1~=0 or
@@ -116,7 +126,12 @@ function P:Update()
             C_ChatInfo.SendAddonMessage(prefix,payload,channel)
             self.lastPayload,self.lastSent=payload,now
         end
-    else self.peers={};self.lastPayload=nil end
+        local camp=A.CombatXP and not A.char.paused and A.CombatXP.OwnTent(A.state) or 0
+        if not C_ChatInfo.InChatMessagingLockdown() and (camp~=(self.lastCamp or 0) or camp>0 and now>=(self.nextCamp or 0)) then
+            C_ChatInfo.SendAddonMessage(prefix,"camp|"..camp,channel)
+            self.lastCamp,self.nextCamp=camp,now+15
+        end
+    else self.peers={};self.camps={};self.lastPayload=nil;self.lastCamp=nil end
     if not A.settings.autoShareQuests or A.char.paused or IsShiftKeyDown() then self.pending={} end
     for id,expires in pairs(self.pending) do
         if expires<now then self.pending[id]=nil

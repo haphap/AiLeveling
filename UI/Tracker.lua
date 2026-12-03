@@ -25,7 +25,11 @@ local function metrics(choice,xpOnly)
     local xp=choice and choice.remainingXP
     local reward="经验 "..(xp and string.format("%.0f",xp) or "—")
     if xpOnly then return reward end
-    local seconds=choice and choice.timing and choice.timing.seconds
+    local timing=choice and choice.timing
+    if timing and (timing.baseKillXP or 0)>0 then
+        reward=reward..string.format(" · 击杀约 %d",timing.baseKillXP+(timing.restBonus or 0))
+    end
+    local seconds=timing and (timing.travel or timing.seconds)
     local time="—"
     if seconds then
         seconds=math.ceil(seconds)
@@ -783,7 +787,8 @@ end
 local function dungeonRewardSummary(candidate)
     local rewards=candidate.availableRewards
     if not rewards or rewards.count==0 then return candidate.rewards.count.."项任务" end
-    return rewards.count.."项任务 · 经验 "..UI.DungeonXPText(rewards)
+    return rewards.count.."项任务 · 经验 "..UI.DungeonXPText(rewards)..
+        (candidate.killXP and string.format(" · 清怪约 %d",candidate.killXP) or "")
 end
 
 function UI:DungeonReminderMenu(owner)
@@ -1773,8 +1778,12 @@ function UI:RenderTracker(along)
         if model.feedback then guidance=model.feedback..(guidance~="" and ("\n"..guidance) or "") end
     end
     local reminder=model.bindingReminder
+    local camp=A.CombatXP and A.CombatXP.hint
+    if camp and not A.char.paused and not model.dungeonName then reminder=reminder and (reminder.."\n"..camp) or camp end
     if reminder then guidance=reminder..(guidance~="" and ("\n"..guidance) or "") end
-    self.body:SetMaxLines(reminder and 0 or 2)
+    local grind=A.CombatXP and A.CombatXP.grindHint
+    if grind and not A.char.paused and not model.dungeonName then guidance=guidance..(guidance~="" and "\n" or "")..grind end
+    self.body:SetMaxLines((reminder or grind) and 0 or 2)
     self.body:SetText(guidance)
     self.body:SetTextColor(unpack((model.feedback or model.kind=="turnin") and palette.green or guide and palette.muted or palette.white))
     T.questTitle.detail=model.dungeonName and "点击查看副本任务详情" or (place and (place.."\n") or "")..table.concat(lines,"\n")

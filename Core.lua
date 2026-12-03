@@ -438,6 +438,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if hearthChanged then A.dirty=true end
     if A.ready and A.Services then A.Services:Event(event,...) end
     if A.ready and A.Dungeon and A.Dungeon.EncounterEvent then A.Dungeon:EncounterEvent(event,...) end
+    if A.ready and A.CombatXP and (event=="UPDATE_EXHAUSTION" or event=="CHAT_MSG_COMBAT_XP_GAIN" or event=="LOOT_OPENED" or
+        event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_ENTERING_WORLD" or
+        event=="ENCOUNTER_END" or event=="PLAYER_DEAD" or event=="PLAYER_LOGOUT" or event=="UNIT_SPELLCAST_SUCCEEDED") then
+        A.CombatXP.Event(event,...)
+    end
     if event == "ADDON_LOADED" then
         if ... ~= addonName then return end
         A:Start()
@@ -445,7 +450,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         for _, name in ipairs({"PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "QUEST_ACCEPTED",
             "QUEST_DATA_LOAD_RESULT", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_COMPLETE", "QUEST_PROGRESS", "QUEST_FINISHED", "GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_DETAIL", "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE",
             "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE", "CHAT_MSG_ADDON", "PARTY_LEADER_CHANGED", "UNIT_CONNECTION", "UNIT_NAME_UPDATE", "PLAYER_ROLES_ASSIGNED", "UNIT_SPEED", "PLAYER_TARGET_CHANGED", "PLAYER_FLAGS_CHANGED", "PLAYER_LOGOUT",
-            "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_UPDATE_RESTING", "MINIMAP_UPDATE_TRACKING", "PLAYER_DIFFICULTY_CHANGED", "PLAYER_ALIVE", "PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_REGEN_ENABLED",
+            "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_UPDATE_RESTING", "UPDATE_EXHAUSTION", "LOOT_OPENED", "CHAT_MSG_COMBAT_XP_GAIN", "MINIMAP_UPDATE_TRACKING", "PLAYER_DIFFICULTY_CHANGED", "PLAYER_ALIVE", "PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_REGEN_ENABLED",
             "PLAYER_REGEN_DISABLED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_COOLDOWN", "BAG_OPEN", "BAG_CLOSED", "UPDATE_INVENTORY_DURABILITY", "MERCHANT_SHOW", "MERCHANT_CLOSED"}) do
             frame:RegisterEvent(name)
         end
@@ -466,7 +471,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if batch and not (batch.entered or A.state.inInstance) then A:RequestRefresh() end
     elseif event=="MINIMAP_UPDATE_TRACKING" then
         A.Navigation:DrawPins()
-    elseif event=="CHAT_MSG_ADDON" then
+    elseif event=="LOOT_OPENED" or event=="CHAT_MSG_COMBAT_XP_GAIN" or event=="UPDATE_EXHAUSTION" or event=="CHAT_MSG_ADDON" then
         return
     elseif event=="QUEST_COMPLETE" then
         A.QuestAssist:RewardDialog(true)
@@ -626,6 +631,7 @@ frame:SetScript("OnUpdate", function(_, elapsed)
         A.Transport:Update()
         if A.Hearth then A.Hearth:Update() end
         A.Instances:Update()
+        if A.CombatXP then A.CombatXP.Tick() end
         A.Dungeon:UpdateTaskActivity(A.state)
         if A.LevelingTracker then A.LevelingTracker:Update() end
         A.Navigation:Update()
