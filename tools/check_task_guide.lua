@@ -46,7 +46,9 @@ do
         assert(not allowed and reason=="无限版已停用")
     end
     local successor=A.Data:GetQuest(93128)
-    assert(successor.requiredLevel==35 and successor.preQuestGroup[1]==93122)
+    -- Providers 1.0.13 and 1.1.5 encode this sole prerequisite as all-of and any-of respectively.
+    local parents=successor.preQuestGroup or successor.preQuestSingle or {}
+    assert(successor.requiredLevel==35 and #parents==1 and parents[1]==93122)
 end
 local plan=run(function() return A.Planner.Build(s,A.Data,options) end)
 assert(plan.fallback and #plan.taskChoices>0)
@@ -452,6 +454,8 @@ do
     local q=assert(A.Data:GetQuest(78270));local context={}
     for key,value in pairs(s) do context[key]=value end
     context.level,context.quests,context.completed=23,{},{}
+    context.class,context.classMask="ROGUE",db.Enum.classKeys.ROGUE
+    context.quests[78261]={objectives={}} -- The work order belongs to the active parent quest.
     context.position=assert(A.Data:Target(q,context))
     local descriptions=A.Data:ReferenceObjectiveTargets(q,context)
     assert(#descriptions==1 and descriptions[1].targetId==210187 and descriptions[1].numRequired==1)

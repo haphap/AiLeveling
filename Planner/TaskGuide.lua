@@ -399,13 +399,32 @@ local function travelTiming(origin,choice,state,navigation)
 end
 
 -- Geometry may be cached across quests. Combat depends on the actual objectives and route prefix.
-function G.Timing(origin,choice,state,navigation)
+function G.Timing(origin,choice,state,navigation,data)
     local route=travelTiming(origin,choice,state,navigation)
     if not A.CombatXP or not route or not route.seconds then return route end
     local base,seconds,ledger=A.CombatXP.Project(choice,state,state.killLedger)
     if ledger==state.killLedger and seconds==0 then return route end
     local result=copy(route)
     result.baseKillXP,result.restBonus,result.killLedger=base,A.CombatXP.Bonus(base,state.restedBonus),ledger
+    if state.tentPercent then
+        local total=base+result.restBonus
+        local reward=not choice.stageIndex and (choice.remainingXP or 0) or 0
+        local gain,camp=A.CombatXP.CampScenario(state,base,total+reward,state.tentPercent)
+        if camp then
+            local rested=A.CombatXP.Project(choice,camp,state.killLedger)
+            local withTent=rested+A.CombatXP.Bonus(rested,camp.restedBonus)
+            local directLevel=A.Progression.Advance(state,total).level
+            local campLevel=A.Progression.Advance(state,withTent).level
+            local before,after=reward,reward
+            if not choice.stageIndex and (directLevel~=state.level or campLevel~=state.level) then
+                local quest=data and data.GetQuest and data:GetQuest(choice.questId)
+                before=directLevel==60 and 0 or quest and G.XP(quest,directLevel,state)
+                after=campLevel==60 and 0 or quest and G.XP(quest,campLevel,state)
+            end
+            gain=before and after and A.CombatXP.CampDifference(state,total+before,withTent+after) or 0
+        end
+        result.campGain=gain or 0
+    end
     result.combatSeconds=seconds
     result.seconds,result.low,result.high=route.seconds+seconds,route.low+seconds,route.high+seconds
     result.movementOnly=seconds==0
@@ -413,18 +432,19 @@ function G.Timing(origin,choice,state,navigation)
 end
 
 -- Price one optional stop for the route; forecasts keep the actual balance until the client grants it.
-function G.RouteRate(s,seconds,xp,base)
+function G.RouteRate(s,seconds,xp,base,campGain)
     if seconds==nil or xp==nil then return end
     local rate=G.MovementRate(seconds,xp)
     if A.CombatXP and base and base>0 and s.tentPercent and (not s.maxSeconds or seconds+60<=s.maxSeconds) then
-        rate=math.max(rate,(xp+A.CombatXP.CampGain(s,base,s.tentPercent))/(seconds+60))
+        if campGain==nil then campGain=A.CombatXP.CampScenario(s,base,xp,s.tentPercent,true) end
+        if campGain and campGain>0 then rate=math.max(rate,(xp+campGain)/(seconds+60)) end
     end
     return rate
 end
 
 function G.ChoiceRate(state,timing,questXP)
     local xp=G.RouteXP(timing,questXP)
-    return G.RouteRate(state,timing.seconds,xp,timing.baseKillXP)
+    return G.RouteRate(state,timing.seconds,xp,timing.baseKillXP,timing.campGain)
 end
 
 function G.RouteXP(timing,questXP)
@@ -532,7 +552,7 @@ function G.LowValue(q,state,data,choice,nearbyRate)
         end
     end
     local lowXP=xp<=base*0.5 or type(state.maxXP)=="number" and state.maxXP>0 and xp<=state.maxXP*0.02
-    local inefficient=travel and travel>=300 and nearbyRate and G.RouteRate(state,timing.seconds,xp,timing.baseKillXP)<nearbyRate/3
+    local inefficient=travel and travel>=300 and nearbyRate and G.RouteRate(state,timing.seconds,xp,timing.baseKillXP,timing.campGain)<nearbyRate/3
     local distant=travel and travel>=300 and (lowXP or inefficient)
     if not obsolete and not distant then return end
     local index=data.chainIndex

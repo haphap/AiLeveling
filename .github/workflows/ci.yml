@@ -1,0 +1,33 @@
+name: Tests
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+    inputs:
+      release_ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.release_ref || github.sha }}
+          persist-credentials: false
+      - name: Check pinned data and run Python tests
+        run: |
+          python3 tools/prepare_test_inputs.py
+          python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Check Lua, validate data and build the add-on
+        if: ${{ !inputs.release_ref }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lua5.1
+          python3 tools/build.py

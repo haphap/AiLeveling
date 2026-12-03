@@ -101,12 +101,13 @@ function C.Project(choice,s,prior)
     local curve
     for _,stage in ipairs(choice.stages or {}) do
         local mob=stage.combat
-        if stage.kind=="accept" and kills then
-            accepted=copy(accepted);accepted[choice.questId]=kills
+        local questId=stage.questId or choice.questId
+        if stage.kind=="accept" and kills and questId then
+            accepted=copy(accepted);accepted[questId]=kills
         elseif mob and mob.unit and mob.seconds and (not mob.drop or mob.perItem) then
             local need=stage.itemGain or math.max(0,(stage.need or 0)-(stage.have or 0))
             local priorKills=kills and kills[mob.key] or 0
-            local start=accepted and accepted[choice.questId]
+            local start=accepted and accepted[questId]
             local baseline=start and start[mob.key] or 0
             local itemKey=mob.drop and (mob.key..":"..mob.drop)
             if itemKey then baseline=math.max(baseline,used and used[itemKey] or 0) end
@@ -162,6 +163,84 @@ function C.CampGain(s,base,percent)
     return math.max(0,C.Bonus(base,cap)-C.Bonus(base,s.restedBonus))
 end
 
+-- Below the next level the same kills and hand-ins keep their prices in both runs.
+function C.CampScenario(s,base,total,percent,aggregateOnly)
+    local gain=C.CampGain(s,base,percent)
+    if gain>0 and (s.xpUncertain or (s.xp or 0)+total+gain>=s.maxXP) then
+        if aggregateOnly or s.xpUncertain then return end
+        local camp=copy(s)
+        camp.restedBonus=C.CampCap(s.maxXP,percent)
+        camp.tentPercent=nil
+        return gain,camp
+    end
+    return gain
+end
+
+-- Only XP up to level 60 can be used, including on the final kill or hand-in.
+function C.CampDifference(s,direct,rested)
+    if rested<=direct then return 0 end
+    local limit=s.maxXP-(s.xp or 0)
+    local curve
+    for level=s.level+1,59 do
+        if limit>=rested then break end
+        curve=curve or A.Progression.Curve(s)
+        if not (curve and curve[level]) then return 0 end
+        limit=limit+curve[level]
+    end
+    return math.max(0,math.min(rested,limit)-direct)
+end
+
+local function dungeonObjectives(plan)
+    local route={stages={}}
+    local inside=plan.taskBatch.journey and plan.taskBatch.journey.inside
+    if inside then
+        for _,step in ipairs(inside) do route.stages[#route.stages+1]=step.action end
+    else
+        for _,choice in ipairs(plan.taskChoices or {}) do
+            if choice.status=="objective" then
+                for _,stage in ipairs(choice.stages or {}) do
+                    if stage.kind=="objective" then route.stages[#route.stages+1]=stage end
+                end
+            end
+        end
+    end
+    return route
+end
+
+-- Hand-ins inside the instance can change the level used for the next group of kills.
+local function dungeonXP(route,state)
+    local context=copy(state)
+    local ledger
+    local base,total,seconds=0,0,0
+    local pending={stages={}}
+    local function settle(turnin)
+        local kills,time,nextLedger=C.Project(pending,context,ledger)
+        local bonus=C.Bonus(kills,context.restedBonus)
+        base,seconds,ledger=base+kills,seconds+time,nextLedger
+        context.restedBonus=context.restedBonus-bonus
+        local function advance(xp)
+            total=total+xp
+            if xp>0 then
+                local f=A.Progression.Advance(context,xp)
+                context.level,context.xp,context.maxXP,context.xpUncertain=f.level,f.xp,f.maxXP,f.uncertain
+            end
+        end
+        advance(kills+bonus)
+        if turnin then
+            local q=A.Data and A.Data:GetQuest(turnin.questId,context)
+            local xp=context.level==60 and 0 or q and A.TaskGuide.XP(q,context.level,context)
+            if xp==nil then context.xpUncertain=true else advance(xp) end
+        end
+        pending.stages={}
+    end
+    for _,stage in ipairs(route.stages) do
+        if stage.kind=="turnin" then settle(stage)
+        else pending.stages[#pending.stages+1]=stage end
+    end
+    settle()
+    return base,total,seconds,context.xpUncertain
+end
+
 function C.Reminder(s,plan,action,tent)
     if not tent or not s.restedBonus or not s.maxXP or s.maxXP<=0 or s.level>=60 or
         s.dead or s.onTaxi or s.inInstance or s.group and s.group.raid or not action or plan.maintenance or plan.serviceStop then return end
@@ -182,15 +261,27 @@ function C.Reminder(s,plan,action,tent)
     local sample=dungeon and C.Run(s,dungeon.instanceId)
     local queue=plan.taskQueue
     local base=entry and sample and sample.xp or not entry and queue and queue.baseKillXP
-    if entry and not sample and plan.taskBatch then
-        local expected=0
-        for _,choice in ipairs(plan.taskChoices or {}) do
-            if choice.status=="objective" then
-                local xp=C.Project(choice,s)
-                expected=math.max(expected,xp)
+    local gain
+    if entry and sample then
+        gain=C.CampScenario(s,base,base+C.Bonus(base,s.restedBonus),tent.percent,true)
+        if gain==nil then base=nil end -- A visit total cannot reprice individual kills.
+    end
+    if entry and not base and plan.taskBatch then
+        local route=dungeonObjectives(plan)
+        local direct,total,seconds,uncertain=dungeonXP(route,s)
+        if seconds>0 and not uncertain then
+            base=direct
+            local camp
+            gain,camp=C.CampScenario(s,base,total,tent.percent)
+            if camp then
+                local _,rested,_,unknown=dungeonXP(route,camp)
+                gain=not unknown and C.CampDifference(s,total,rested) or 0
             end
         end
-        if expected>0 then base=expected end
+    elseif not entry and queue and queue.campPercent then
+        if queue.campPercent~=tent.percent or queue.campStartingRest~=s.restedBonus or
+            queue.campLevel~=s.level or queue.campStartingXP~=s.xp then return end
+        gain=queue.campGain
     end
     local text=tent.placed and "在附近的帐篷坐满1分钟" or tent.peer and
         ("请"..tent.peer.."在营火旁搭帐篷，一起坐满1分钟") or "在营火旁搭"..tent.name.."，坐满1分钟"
@@ -198,14 +289,17 @@ function C.Reminder(s,plan,action,tent)
         if entry and s.restedBonus==0 then return "进本前休息 · "..text.."，补充休息经验。" end
         return
     end
-    local gain=C.CampGain(s,base,tent.percent)
-    if gain<=0 then return end
+    if gain==nil and not entry then
+        gain=C.CampScenario(s,base,queue.xp,tent.percent,true)
+    end
+    if not gain or gain<=0 then return end
     -- During an explicit group wait the minute overlaps the existing wait.
     if action.kind~="dungeonWait" then
+        if not entry and queue and queue.campOverBudget then return end
         local rate=entry and sample and sample.xp/sample.seconds or queue and queue.seconds>0 and queue.xp/queue.seconds
         if rate and gain<=rate*60 or not rate and not entry then return end
     end
-    return string.format("%s · %s，本段预计多获 %d 击杀经验。",entry and "进本前休息" or "打怪前休息",text,gain)
+    return string.format("%s · %s，本段预计多获 %d 经验。",entry and "进本前休息" or "打怪前休息",text,gain)
 end
 
 -- Offer another short pull only from recent, nearby evidence on this character.
@@ -222,7 +316,7 @@ function C.Grind(s,plan,site,now)
     local span=math.min(300,queue.seconds)
     local base=site.base/(site.last-site.start)*span
     local gain=base+C.Bonus(base,s.restedBonus)
-    local routeRate=A.TaskGuide.RouteRate(s,queue.seconds,queue.xp,queue.baseKillXP)
+    local routeRate=A.TaskGuide.RouteRate(s,queue.seconds,queue.xp,queue.baseKillXP,queue.campGain)
     if gain/span<=routeRate*1.1 then return end
     return string.format("附近清怪 · 按刚才 %d 波估算，每分钟 %d 经验，当前任务路线约 %d。",site.pulls,
         math.floor(gain/span*60+0.5),math.floor(routeRate*60+0.5))

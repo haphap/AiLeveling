@@ -18,7 +18,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    with:
+      release_ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+
   release:
+    needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:

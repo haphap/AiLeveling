@@ -100,6 +100,63 @@ test("击杀使角色提前升级，同一目标后续击杀及交付改按新�
     local base,seconds=C.Project(task(id,"objective",spec,3),s)
     eq(base,math.floor(spec.unit+0.5));eq(seconds,spec.seconds*3)
 end)
+test("帐篷与直接开打使用同一队列，升级变灰或交付降档不会虚增收益",function()
+    local s=state();s.xp=s.maxXP-150;s.restedBonus=0;s.tentPercent=20
+    local raw={name="灰线测试怪",minLevel=36,maxLevel=36,rank=0}
+    local quest={id=101,questLevel=45,taskFacts={level=45,xp={{1,600},{46,100}}}}
+    local data={db={Npc={Get=function(_,key) return raw[key] end}},GetQuest=function() return quest end}
+    s.combatHistory={[C.Context(s)..":mob:"..raw.name]={mean=100},[C.Context(s)..":pace"]={mean=40}}
+    local spec=C.Describe({kind="objective",need=3,targetKind="npc",targetId=1,position=s.position},s,data)
+    local objective=task(101,"objective",spec,3)
+    local tent={name="探险帐篷",percent=20}
+    local function check(order)
+        local direct=B.TaskQueue.Evaluate(order,s,B.Navigation,data)
+        local rested={};for k,v in pairs(s) do rested[k]=v end
+        rested.tentPercent=nil;rested.restedBonus=C.CampCap(s.maxXP,20)
+        local camp=B.TaskQueue.Evaluate(order,rested,B.Navigation,data)
+        eq(direct.campGain,math.max(0,camp.xp-direct.xp))
+        eq(B.TaskGuide.RouteRate(s,direct.seconds,direct.xp,direct.baseKillXP,direct.campGain),
+            math.max(direct.xp/direct.seconds,camp.xp/(camp.seconds+60)))
+        eq(C.Reminder(s,{taskQueue=direct},{kind="objective"},tent),nil)
+        return direct,camp
+    end
+    local direct,camp=check({objective});eq(direct.xp,200);eq(camp.xp,200)
+    local timing=B.TaskGuide.Timing(s.position,objective,s,B.Navigation,data)
+    eq(B.TaskGuide.ChoiceRate(s,timing,0),200/timing.seconds)
+    objective.stages[1].need=1
+    direct,camp=check({objective,task(101,"turnin")});eq(direct.xp,700);eq(camp.xp,300)
+    local whole={questId=101,stagesComplete=true,stages={objective.stages[1],task(101,"turnin").stages[1]}}
+    timing=B.TaskGuide.Timing(s.position,whole,s,B.Navigation,data)
+    eq(timing.campGain,0);eq(s.restedBonus,0)
+    s.xp=0
+    local queue=B.TaskQueue.Evaluate({objective},s,B.Navigation,data)
+    s.maxSeconds=queue.seconds+59
+    queue=B.TaskQueue.Evaluate({objective},s,B.Navigation,data)
+    assert(queue.campOverBudget);eq(C.Reminder(s,{taskQueue=queue},{kind="objective"},tent),nil)
+    s.level=59;s.maxXP=B.Experience.xpToLevel[59];s.xp=s.maxXP-150
+    eq(C.CampDifference(s,100,200),50);eq(C.CampDifference(s,200,300),0)
+
+end)
+test("进本等队时独立目标累加，共同击杀去重，副本外步骤不纳入",function()
+    local s=state();s.restedBonus=1000;s.tentPercent=20
+    local a=task(1,"objective",{key="1:1",unit=100,seconds=10},10).stages[1]
+    local b=task(2,"objective",{key="1:2",unit=100,seconds=10},10).stages[1]
+    local outside=task(3,"objective",{key="2:3",unit=600,seconds=10},10).stages[1]
+    local plan={taskBatch={journey={inside={{action=a},{action=b}},before={{action=outside}}}}}
+    local function hint() return C.Reminder(s,plan,{kind="dungeonWait"},{name="探险帐篷",percent=20}) end
+    assert(hint():find("1000",1,true))
+    b.combat=a.combat;eq(hint(),nil)
+    table.insert(plan.taskBatch.journey.inside,2,{action={kind="accept",questId=2}})
+    assert(hint():find("1000",1,true));eq(s.restedBonus,1000)
+    local previousData=B.Data
+    B.Data={GetQuest=function(_,id) return {id=id,questLevel=45,taskFacts={level=45,xp={{1,600}}}} end}
+    s.xp=s.maxXP-150;s.restedBonus=0
+    a.combat={key="1:1",unit=100,seconds=40,playerLevel=45,lo=36,hi=36,size=1,rank=0}
+    a.need=3
+    plan.taskBatch.journey.inside={{action={kind="turnin",questId=9}},{action=a}}
+    eq(hint(),nil) -- The in-instance hand-in turns the next pack grey.
+    B.Data=previousData
+end)
 test("国服原文区分击杀、休息、小队奖励和交付，使用真实每波耗时",function()
     local globals={"COMBATLOG_XPGAIN_FIRSTPERSON","COMBATLOG_XPGAIN_EXHAUSTION1_GROUP","GetTime"}
     local saved={};for _,key in ipairs(globals) do saved[key]=_G[key] end

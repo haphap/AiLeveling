@@ -10,8 +10,18 @@ spec.loader.exec_module(module)
 
 
 class PlayableCoverageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # CI stores just the two factual tables from the pinned announcement.
+        cls.inputs = {}
+        for name, digest in module.INPUTS.items():
+            if name.endswith(".html") and not (ROOT / name).exists():
+                name = "tests/fixtures/official-playable-matrix.html"
+                digest = "015ae276c11c2713eadd374c7fbfe6ca12b430cb6dd665771a0928deb71e31c6"
+            cls.inputs[name] = digest
+
     def test_current_build_matches_official_without_marking_content_complete(self):
-        report = module.build()
+        report = module.build(inputs=self.inputs)
         rows = report["combinations"]
         self.assertEqual(len(rows), 56)
         self.assertEqual(sum(r["faction"] == "Alliance" for r in rows), 28)
@@ -53,7 +63,7 @@ class PlayableCoverageTests(unittest.TestCase):
                 module.read_pinned(root, name)
         with self.assertRaises(ValueError):
             module.csv_index("ID,RaceID,ClassID\n1,1,1\n1,1,2\n")
-        texts = [module.read_pinned(ROOT, n) for n in module.INPUTS]
+        texts = [module.read_pinned(ROOT, n, self.inputs) for n in self.inputs]
         base, races, classes = [module.csv_index(t) for t in texts[:3]]
         base.pop(next(iter(base)))
         with self.assertRaises(AssertionError):

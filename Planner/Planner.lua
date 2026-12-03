@@ -123,7 +123,7 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
         if A.TaskGuide then
             if not choice.lowValue and (not automatic or kind=="turnin" or choice.unlock or
                 (q.questLevel or state.level)<=state.level+2) then
-                choice.timing=A.TaskGuide.Timing(state.position,choice,state,A.Navigation)
+                choice.timing=A.TaskGuide.Timing(state.position,choice,state,A.Navigation,data)
                 if not choice.unlock then choice.lowValue=A.TaskGuide.LowValue(q,state,data,choice) end
             end
             if choice.timing then
@@ -261,7 +261,7 @@ function P.TaskOrder(state,choices,data)
                 distances[index]=A.Navigation and A.Navigation.Distance and A.Navigation:Distance(origin,pos,true)
                 local total
                 if A.TaskGuide then
-                    timings[index]=A.TaskGuide.Timing(origin,choice,projected,A.Navigation)
+                    timings[index]=A.TaskGuide.Timing(origin,choice,projected,A.Navigation,data)
                     total=timings[index].geometric
                     local level=handInLevel(projected,timings[index])
                     if level~=(choice.rewardLevel or state.level) then
@@ -457,7 +457,7 @@ function P.TaskRegions(state,plan,data)
             reward=r.queue.xpKnown and r.queue.xp or reward+(r.queue.baseKillXP or 0)+(r.queue.restXP or 0)
         end
         if knownRewards>0 and r.travelSeconds then
-            r.rate=A.TaskGuide.RouteRate(state,r.queue.seconds,reward,r.queue.baseKillXP)
+            r.rate=A.TaskGuide.RouteRate(state,r.queue.seconds,reward,r.queue.baseKillXP,r.queue.campGain)
         end
     end
     table.sort(regions,function(a,b)
@@ -721,7 +721,7 @@ function P.Build(state, data, options)
         result.dungeonChoices=choices
         local outdoor=result.taskQueue
         if suggested and suggested.runRate and outdoor and outdoor.xpKnown and outdoor.seconds>0 and
-            suggested.runRate>A.TaskGuide.RouteRate(state,outdoor.seconds,outdoor.xp,outdoor.baseKillXP) and suggested.priority==1 then
+            suggested.runRate>A.TaskGuide.RouteRate(state,outdoor.seconds,outdoor.xp,outdoor.baseKillXP,outdoor.campGain) and suggested.priority==1 then
             suggested.recommendation="按上次清怪收益，进本比当前野外路线快"
         end
     end

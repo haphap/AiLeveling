@@ -109,6 +109,7 @@ function Q.Evaluate(order,state,navigation,data,cache)
     local inventory={__index=state.bags}
     local bags=setmetatable({},inventory)
     local context=copy(state)
+    context.tentPercent=nil -- The comparison below covers the whole queue once.
     if A.Supplies then
         local log=A.Supplies.QuestLog(state)
         for _,choice in ipairs(order) do
@@ -229,6 +230,22 @@ function Q.Evaluate(order,state,navigation,data,cache)
     local node=paths[1]
     while node.step do result.steps[node.index]=node.step;node=node.previous end
     result.previous,result.index,result.step=nil,nil,nil
+    if state.tentPercent and A.CombatXP then
+        local gain,camp=A.CombatXP.CampScenario(state,result.baseKillXP,result.xp,state.tentPercent)
+        result.campPercent,result.campStartingRest=state.tentPercent,state.restedBonus
+        result.campLevel,result.campStartingXP=state.level,state.xp
+        result.campOverBudget=state.maxSeconds and result.seconds+60>state.maxSeconds
+        if camp and result.xpKnown and not result.campOverBudget then
+            if not cache.camp or cache.camp.origin~=state then
+                cache.camp={origin=state,state=camp,prefixes={}}
+            end
+            local rested=Q.Evaluate(order,cache.camp.state,navigation,data,cache.camp.prefixes)
+            gain=rested and rested.xpKnown and A.CombatXP.CampDifference(state,result.xp,rested.xp) or 0
+        elseif camp then
+            gain=0
+        end
+        result.campGain=gain or 0
+    end
     return result
 end
 
@@ -237,8 +254,8 @@ local function better(candidate,current,state)
     if not current then return true end
     local useXP=candidate.xpKnown and current.xpKnown
     local rate=A.TaskGuide.RouteRate
-    local cr=useXP and rate(state,candidate.seconds,candidate.xp,candidate.baseKillXP)
-    local old=useXP and rate(state,current.seconds,current.xp,current.baseKillXP)
+    local cr=useXP and rate(state,candidate.seconds,candidate.xp,candidate.baseKillXP,candidate.campGain)
+    local old=useXP and rate(state,current.seconds,current.xp,current.baseKillXP,current.campGain)
     local improved
     if useXP and cr~=old then improved=cr>old
     else

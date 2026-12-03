@@ -22,9 +22,9 @@ CLASS_IDS = {"战士": 1, "圣骑士": 2, "猎人": 3, "潜行者": 4, "牧师":
              "萨满祭司": 7, "法师": 8, "术士": 9, "德鲁伊": 11}
 
 
-def read_pinned(root, name):
+def read_pinned(root, name, inputs=INPUTS):
     data = (root / name).read_bytes()
-    if hashlib.sha256(data).hexdigest() != INPUTS[name]:
+    if hashlib.sha256(data).hexdigest() != inputs[name]:
         raise ValueError("Source hash changed: " + name)
     return data.decode("utf-8-sig")
 
@@ -139,16 +139,16 @@ def project(personas, audit):
     return results
 
 
-def build(root=ROOT):
-    sources = {name: read_pinned(root, name) for name in INPUTS}
-    base, races, classes = [csv_index(sources[n]) for n in list(INPUTS)[:3]]
-    personas = census(base, races, classes, sources[list(INPUTS)[3]])
+def build(root=ROOT, inputs=INPUTS):
+    sources = {name: read_pinned(root, name, inputs) for name in inputs}
+    base, races, classes = [csv_index(sources[n]) for n in list(inputs)[:3]]
+    personas = census(base, races, classes, sources[list(inputs)[3]])
     return {"schema": 1, "build": BUILD, "playableCensusConfirmed": True,
             "coverageLocked": False, "clientVerified": False,
             "method": "Official matrix equals CharBaseInfo; static quest mask projection of the 18 audited correction contexts. Band uses quest level, not current character eligibility.",
             "sources": [{"path": n, "sha256": h, "url": OFFICIAL if n.endswith("html") else
                          f"https://wago.tools/db2/{Path(n).name.split('-')[0]}/csv?build={BUILD}&locale={'zhCN' if 'zhCN' in n else 'enUS'}" if n.endswith("csv") else None}
-                        for n, h in INPUTS.items()],
+                        for n, h in inputs.items()],
             "combinations": project(personas, json.loads(sources["docs/EFFECTIVE_DATA_AUDIT.json"]))}
 
 
