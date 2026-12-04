@@ -2227,10 +2227,13 @@ function UI:LayoutTracker()
     self.title:SetWidth(math.max(1,titleWidth));self.title:SetMaxLines(2)
     local top=titleY+math.max(16*scale,self.title:GetStringHeight())+6*scale
     local activeTop=showActive and math.max(0,titleY-6*scale) or math.max(0,titleY-2*scale)
+    local activeHeight=top-activeTop
+    local travelling=guide and T.model.journey~=nil
     T.currentMark:ClearAllPoints();T.currentMark:SetPoint("TOPLEFT",0,-activeTop-spacing.controlRadius)
     T.activeCard:SetShown(showActive)
     if showActive then
-        T.activeCard:ClearAllPoints();T.activeCard:SetPoint("TOPLEFT",0,-activeTop);T.activeCard:SetSize(width,top-activeTop)
+        T.activeCard:ClearAllPoints();T.activeCard:SetPoint("TOPLEFT",0,-activeTop);T.activeCard:SetSize(width,activeHeight)
+        if travelling and (self.body:GetText() or "")~="" then top=top+gap end
     end
     local dungeonSummary=T.model and T.model.dungeonName and T.model.queueLabel~="" and not collapsed
     local labelParent=dungeonSummary and T.card or T.currentChild
@@ -2340,7 +2343,6 @@ function UI:LayoutTracker()
         end
         return bottom
     end
-    local travelling=guide and T.model.journey~=nil
     local bodyIndent=showActive and not travelling and (indent+activeShift) or indent
     local activeBodyW=showActive and not travelling and math.max(1,width-bodyIndent-cardPad) or bodyWidth
     local function placeBody(y)
@@ -2348,10 +2350,9 @@ function UI:LayoutTracker()
         self.body:SetShown((self.body:GetText() or "")~="")
         return self.body:IsShown() and y+self.body:GetStringHeight()+5 or y
     end
-    local preceding,instructionHeight=0,0
+    local preceding=0
     if travelling then
-        instructionHeight=placeBody(0)
-        preceding=layoutItinerary(instructionHeight)
+        preceding=layoutItinerary(placeBody(0))
     end
     T.reward:ClearAllPoints();T.reward:SetPoint("TOPLEFT",bodyIndent,-preceding);T.reward:SetWidth(activeBodyW)
     local rewardInset=T.reward.icon:IsShown() and 14*scale or 0
@@ -2381,7 +2382,7 @@ function UI:LayoutTracker()
     T.footer:SetShown((T.footer:GetText() or "")~="")
     if T.footer:IsShown() then childHeight=childHeight+math.max(18*scale,T.footer:GetStringHeight()+spacing.gap*scale) end
     local cardBodyH=not travelling and showActive and childHeight>0 and (childHeight+6*scale) or 0
-    local markHeight=top-activeTop+instructionHeight-spacing.controlRadius-(cardBodyH>0 and 0 or spacing.controlRadius)
+    local markHeight=activeHeight-spacing.controlRadius-(cardBodyH>0 and 0 or spacing.controlRadius)
     T.currentMark:SetSize(2.5*scale,math.max(1,markHeight))
     T.activeCardBody:SetShown(cardBodyH>0)
     T.activeCardSurface:SetJoined(false,cardBodyH>0)

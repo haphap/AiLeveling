@@ -962,6 +962,26 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     eq(T.journeyRows[1].title.value,T.navTitle.value)
     assert(T.navIcon.texture:find("location.tga",1,true) and T.navNextIcon.texture:find("tram.tga",1,true))
     eq(journey.steps[4].title,"接取 新的任务");eq(T.journey.shown,true)
+    do
+        local originalBody,originalScale,originalHeight=U.body:GetText(),B.settings.fontScale,U.title.measuredHeight
+        local function gapBelowCard()
+            U:LayoutTracker()
+            local cardBottom=T.activeCard.point[3]-T.activeCard:GetHeight()
+            return cardBottom-(T.currentScroll.point[3]+U.body.point[3])
+        end
+        U.body:SetText("完成当前任务后，到守护者雷姆洛斯交付")
+        U.title.measuredHeight=16
+        eq(gapBelowCard(),U.metrics.gap)
+        B.settings.fontScale=1.25
+        U.title.measuredHeight=40 -- two lines at the larger scale
+        eq(gapBelowCard(),U.metrics.gap*1.25)
+        assert(T.currentMark.point[3]-T.currentMark.height>=T.activeCard.point[3]-T.activeCard.height)
+        U.body:SetText("")
+        eq(gapBelowCard(),0)
+        B.settings.fontScale,U.title.measuredHeight=originalScale,originalHeight
+        U.body:SetText(originalBody)
+        U:LayoutTracker()
+    end
     local model,models,layout,layouts=U.TrackerModel,0,U.LayoutTracker,0
     U.TrackerModel=function(...) models=models+1;return model(...) end
     U.LayoutTracker=function(...) layouts=layouts+1;return layout(...) end
