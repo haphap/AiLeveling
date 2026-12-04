@@ -2184,13 +2184,23 @@ function UI:LayoutTracker()
     local chapterPlace=guide and placeLabel(T.chapter:GetText())
     local showPlace=not guide or (T.location:GetText() or "")~=""
     T.location:SetShown(showPlace);T.placeIcon:SetShown(T.hasPlace and showPlace)
-    local locationInset=T.placeIcon:IsShown() and indent or 0
+    local locationInset,titleTop=0,0
     T.placeIconBox:SetShown(T.placeIcon:IsShown())
     if T.placeIcon:IsShown() then
         local boxSize=22*scale
-        T.placeIconBox:ClearAllPoints();T.placeIconBox:SetPoint("TOPLEFT",0,-scale);T.placeIconBox:SetSize(boxSize,boxSize)
+        locationInset=boxSize+gap
+        -- Measure the unwrapped name so a second line stays below the icon.
+        T.location:SetWidth(math.max(1,placeWidth))
+        local firstLine=T.location:GetStringHeight()
+        titleTop=math.max(0,(boxSize-firstLine)/2)
+        T.placeIconBox:ClearAllPoints();T.placeIconBox:SetSize(boxSize,boxSize)
+        T.placeIconBox:SetPoint("LEFT",T.location,"TOPLEFT",-locationInset,-firstLine/2)
         T.placeIcon:ClearAllPoints();T.placeIcon:SetPoint("CENTER",T.placeIconBox,"CENTER");T.placeIcon:SetSize(14*scale,14*scale)
     end
+    local nameRoom=math.max(1,headerRoom-locationInset)
+    T.location:SetWidth(guide and nameRoom or math.max(1,math.min(placeWidth,nameRoom)))
+    T.location:SetPoint("TOPLEFT",locationInset,-titleTop)
+    local titleHeight=math.max(titleTop+T.location:GetStringHeight(),T.placeIconBox:IsShown() and T.placeIconBox:GetHeight() or 0)
     local dungeonSummary=T.model and T.model.dungeonName and T.model.queueLabel and T.model.queueLabel~="" and not collapsed
     T.headerLine:SetShown(not dungeonSummary)
     T.divider:SetShown(not dungeonSummary)
@@ -2199,9 +2209,8 @@ function UI:LayoutTracker()
         T.menu:SetPoint("TOPRIGHT",-(spacing.hit+spacing.tight)*scale,2)
         T.collapse:SetPoint("TOPRIGHT",0,2)
         T.toolbarY=0
-        T.location:SetPoint("TOPLEFT",locationInset,0);T.location:SetWidth(math.max(1,headerRoom-locationInset))
         local textGap=spacing.tight*scale
-        local subY=math.max(T.location:GetStringHeight(),T.menu:GetHeight()-2)+textGap
+        local subY=math.max(titleHeight,T.menu:GetHeight()-2)+textGap
         local showArea=(T.area:GetText() or "")~="" and T.area:GetText()~=chapterPlace
         T.chapter:SetPoint("TOPLEFT",locationInset,-subY);T.chapter:SetWidth(math.max(1,width-locationInset-84*scale-textGap))
         T.experience:SetPoint("TOPRIGHT",0,-subY);T.experience:SetWidth(84*scale);T.experience:SetJustifyH("RIGHT");T.experience:Show()
@@ -2219,21 +2228,20 @@ function UI:LayoutTracker()
         T.menu:SetPoint("TOPRIGHT",-(spacing.hit+spacing.tight)*scale,2)
         T.collapse:SetPoint("TOPRIGHT",0,2)
         T.content:ClearAllPoints();T.content:SetPoint("TOPLEFT",pad,-pad)
-        T.location:SetPoint("TOPLEFT",locationInset,0);placeWidth=placeWidth+locationInset
+        placeWidth=placeWidth+locationInset
         local showArea=(T.area:GetText() or "")~="" and placeWidth+gap+areaWidth<=headerRoom
         local used=math.min(headerRoom,placeWidth)+(showArea and gap+areaWidth or 0)
-        T.location:SetWidth(math.max(1,math.min(headerRoom,placeWidth)-locationInset))
         T.area:SetPoint("TOPLEFT",placeWidth+gap,-3*scale);T.area:SetWidth(math.max(1,areaWidth));T.area:SetShown(showArea)
         T.experience:SetPoint("TOPRIGHT",headerRoom-width,-3*scale);T.experience:SetJustifyH("RIGHT")
         local countWidth=math.ceil(T.experience:GetStringWidth())
         T.experience:SetWidth(math.max(1,countWidth));T.experience:SetShown(not dungeonSummary and used+gap+countWidth<=headerRoom)
-        local headerHeight=math.max(T.location:GetStringHeight(),T.menu:GetHeight()-2,
+        local headerHeight=math.max(titleHeight,T.menu:GetHeight()-2,
             showArea and 3*scale+T.area:GetStringHeight() or 0,
             T.experience:IsShown() and 3*scale+T.experience:GetStringHeight() or 0)
         T.divider:SetPoint("TOPLEFT",0,-headerHeight-gap)
         T.headerLine:SetSize(T.model and T.model.dungeonName and width or 48*scale,2)
         if dungeonSummary then
-            cardTop=math.max(36*scale,T.location:GetStringHeight()+spacing.padding*scale)
+            cardTop=math.max(36*scale,titleHeight+spacing.padding*scale)
         else
             cardTop=headerHeight+gap+T.headerLine:GetHeight()+gap
         end

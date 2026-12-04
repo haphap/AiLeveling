@@ -208,7 +208,9 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.queueScroll.width,T.queuePanel.width);eq(T.currentChild.width,T.content.width)
     eq((B.UI.frame.width-T.currentChild.width)/2,B.UI.metrics.guidePadding);assert(T.card.width<=360)
     local controls=T.menu:GetWidth()+T.collapse:GetWidth()+2*B.UI.metrics.tight
-    eq(T.location.width+B.UI.metrics.guideIndent+controls,T.card.width);eq(T.career.width,T.currentChild.width)
+    eq(T.location.width+T.placeIconBox:GetWidth()+B.UI.metrics.gap+controls,T.card.width)
+    eq(T.placeIconBox.point[2],T.location);eq(T.placeIconBox.point[5],-T.location:GetStringHeight()/2)
+    eq(T.career.width,T.currentChild.width)
     local goal=T.objectives[1]
     eq(goal.count.width,math.ceil(goal.count:GetStringWidth())+6)
     eq(goal.text.width,goal.width-goal.count.width-20)
