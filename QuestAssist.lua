@@ -257,11 +257,11 @@ function Q:LayoutTargetList(mark)
     local visible=list:IsShown()
     if visible and list:GetWidth()==width and list.key==self.targetActiveKey and list.first==first and list.scaleUsed==scale and list.mark==mark then return end
     list.key,list.first,list.scaleUsed,list.mark=self.targetActiveKey,first,scale,mark
-    local gap=A.UI.metrics.gap*scale
+    local padding=A.UI.metrics.cardY*scale
     local y=list.rule:GetHeight()
     local paged=#choices>rowsPerPage
     local inset=A.UI.metrics.guidePadding*scale
-    local labelLeft=inset+A.UI.metrics.guideIndent*scale
+    local labelLeft=inset+(A.UI.metrics.headerIcon+A.UI.metrics.iconGap)*scale
     local pageGap=A.UI.metrics.tight*scale
     if paged then list.page:SetText(string.format("%d–%d / %d · 滚轮翻页",first,first+count-1,#choices)) end
     local pageHeight=paged and list.page:GetStringHeight()+2*pageGap or 0
@@ -276,8 +276,8 @@ function Q:LayoutTargetList(mark)
         if npc then
             row:SetWidth(width)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",list,"TOPLEFT",0,-y)
-            row.fallback:SetSize(22*scale,22*scale)
-            row.fallback:ClearAllPoints();row.fallback:SetPoint("LEFT",row,"LEFT",inset-3*scale,0)
+            row.fallback:SetSize(A.UI.metrics.headerIcon*scale,A.UI.metrics.headerIcon*scale)
+            row.fallback:ClearAllPoints();row.fallback:SetPoint("LEFT",row,"LEFT",inset,0)
             row.label:ClearAllPoints();row.label:SetPoint("LEFT",row,"LEFT",labelLeft,0)
             local macro,marked=rowMacro(npc.name,mark)
             local hostile=npc.reaction=="hostile"
@@ -288,7 +288,7 @@ function Q:LayoutTargetList(mark)
             row.npcName,row.mark=npc.name,marked
             row.label:SetText(npc.name)
             local textHeight=math.max(row.label:GetStringHeight(),marked and row.marker:GetStringHeight() or 0)
-            local height=math.max(32*scale,textHeight+2*gap)
+            local height=math.max(A.UI.metrics.headerIcon*scale,textHeight)+2*padding
             row:SetHeight(height)
             y=y+height
             row:SetAttribute("macrotext1",macro)
@@ -808,7 +808,7 @@ function Q:NavigationItems(action,show)
     local metrics=A.UI.metrics
     local inset=metrics.guidePadding*scale
     local gap=metrics.tight*scale
-    local padding=metrics.gap*scale
+    local padding=metrics.cardY*scale
     local space=self.container:IsShown() and count*30 or 0
     local help=visible and space>0 and not self.itemChangePending or false
     local info=self.info
@@ -831,7 +831,7 @@ function Q:NavigationItems(action,show)
         info:ClearAllPoints()
         info:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset,0)
         info:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
-        local textX=space>0 and space-4+padding or 0
+        local textX=space>0 and space-4+metrics.iconGap*scale or 0
         info.text:ClearAllPoints()
         info.text:SetPoint("LEFT",info,"LEFT",textX,(hintHeight-ruleHeight)/2)
         info.text:SetPoint("RIGHT",info,"RIGHT",paging and -42 or 0,(hintHeight-ruleHeight)/2)

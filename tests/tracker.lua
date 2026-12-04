@@ -207,7 +207,7 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.rows[2].title.color[2],B.UI.colors.quest[2])
     eq(T.queueScroll.width,T.queuePanel.width);eq(T.currentChild.width,T.content.width)
     eq((B.UI.frame.width-T.currentChild.width)/2,B.UI.metrics.guidePadding);assert(T.card.width<=360)
-    local controls=T.menu:GetWidth()+T.collapse:GetWidth()+2*B.UI.metrics.tight
+    local controls=T.menu:GetWidth()+T.collapse:GetWidth()+B.UI.metrics.tight+B.UI.metrics.iconGap
     eq(T.location.width+T.placeIconBox:GetWidth()+B.UI.metrics.gap+controls,T.card.width)
     eq(T.placeIconBox.point[1],"RIGHT");eq(T.placeIconBox.point[2],T.location);eq(T.placeIconBox.point[3],"LEFT")
     eq(T.placeIconBox.point[4],-B.UI.metrics.gap);eq(T.placeIconBox.point[5],0)
@@ -1028,7 +1028,8 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     U:RenderTracker();U:SetNavigation(nil,nil,nil,handin)
     local location="护送起点 · 阿拉希高地 60.2，53.9"
     assert(T.footer.value:find(location,1,true));eq(U.body.value,point.travelHint)
-    assert(T.navDetail.value:find(location,1,true));assert(T.navDetail.value:find(point.travelHint,1,true))
+    local navText=T.navDetail.value:gsub("\n","")
+    assert(navText:find(location,1,true));assert(navText:find(point.travelHint,1,true))
     point.approximate=true;point.sourceKind="patrol"
     U:RenderTracker();U:SetNavigation(nil,nil,nil,handin)
     assert(not T.footer.value:find("60.2",1,true));assert(not T.navDetail.value:find("60.2",1,true))

@@ -512,8 +512,8 @@ function B:Refresh(mode,reuse,opening)
     A.UI:LayoutDetailRule(listWidth,headingHeight)
     if modeChanged or self.layoutScale~=scale or self.layoutHeadingHeight~=headingHeight then
         self.layoutScale,self.layoutHeadingHeight=scale,headingHeight
-        local split=listWidth+20
-        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,A.UI.details:GetHeight()-2*metrics.guidePadding)
+        local split=listWidth+metrics.guidePadding
+        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,A.UI.details:GetHeight()-metrics.guidePadding-metrics.bottom)
         local searchY=headingHeight+2*metrics.gap*scale+A.UI.detailRule:GetHeight()
         local searchHeight=math.max(metrics.button,math.ceil(metrics.hit*scale))
         self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",0,-searchY);self.search:SetSize(listWidth,searchHeight)
@@ -627,16 +627,16 @@ function B:DrawRows(offset)
             row.entry,row.pitch,row.index=entry,pitch,index
             row.questId,row.candidate,row.revision=entry.questId,entry.choice,A.plan and A.plan.revision
             row.deferred=entry.questId and ((A.state.skipped or {})[entry.questId] or (A.state.chainDeferred or {})[entry.questId])
-            local pad=metrics.guidePadding*scale
-            local inset=pad+metrics.guideIndent*scale
+            local pad=metrics.padding*scale
+            local inset=pad+(21+metrics.iconGap)*scale
             local pillW=0
             local tag=questStatuses[entry.statusKind]
             if tag and not entry.dimmed then
                 row.pill:SetText(tag[1])
-                pillW=math.ceil(row.pill:GetStringWidth())+10*scale
+                pillW=math.ceil(row.pill:GetStringWidth())+2*metrics.iconGap*scale
                 row.pillBg:SetBackdropColor(unpack(tag[3]))
                 row.pill:SetTextColor(unpack(tag[2]))
-                row.pillBg:SetSize(pillW,math.max(15*scale,row.pill:GetStringHeight()+2*scale))
+                row.pillBg:SetSize(pillW,math.max(15*scale,row.pill:GetStringHeight()+metrics.tight*scale))
                 row.pill:ClearAllPoints();row.pill:SetPoint("CENTER",row.pillBg,"CENTER")
                 row.pillBg:Show();row.pill:Show()
             else
@@ -669,11 +669,11 @@ function B:DrawRows(offset)
             local textHeight=titleHeight+(subHeight>0 and metrics.tight*scale+subHeight or 0)
             local top=(pitch-row.line:GetHeight()-textHeight)/2
             row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",inset,-top)
-            row.levelBg:SetPoint("TOPLEFT",pad,-top)
+            row.levelBg:ClearAllPoints();row.levelBg:SetPoint("RIGHT",row.text,"LEFT",-metrics.iconGap*scale,0)
             row.icon:ClearAllPoints()
             if row.levelBg:IsShown() then row.icon:SetPoint("CENTER",row.levelBg,"CENTER")
-            else row.icon:SetPoint("TOPLEFT",pad,-top) end
-            row.pillBg:SetPoint("TOPRIGHT",-pad,-top)
+            else row.icon:SetPoint("RIGHT",row.text,"LEFT",-metrics.iconGap*scale,0) end
+            row.pillBg:ClearAllPoints();row.pillBg:SetPoint("TOPRIGHT",-pad,-top+(row.pillBg:GetHeight()-titleHeight)/2)
             row.score:SetPoint("TOPRIGHT",-pad,-top-titleHeight-metrics.tight*scale)
             row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",pad,0);row.line:SetPoint("BOTTOMRIGHT",-pad,0)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*pitch);row:SetSize(width,pitch)
@@ -967,7 +967,7 @@ function B:Detail()
             lines[#lines+1]="完成补给后继续区域规划。"
         else lines[#lines+1]="正在安排本区任务…" end
     end
-    self.detail:SetSpacing(stats and 3*A.UI:FontScale() or 0)
+    A.UI:BodyLeading(self.detail)
     if not e and self.mode==10 and #self.entries==0 then
         lines[1]=A.error
     elseif not e then lines[1]=self.query and self.query~="" and "清空搜索或换一个关键词。" or "角色状态更新后，相关内容会显示在这里。"
@@ -1046,7 +1046,7 @@ function B:Detail()
         }
         local kpiGap=metrics.gap*scale
         local kpiW=math.floor((self.info:GetWidth()-2*kpiGap)/3)
-        local kpiPadX,kpiPadY=10*scale,6*scale
+        local kpiPadX,kpiPadY=metrics.padding*scale,metrics.cardY*scale
         local kpiH=0
         for i,box in ipairs(self.questKPIs) do
             box.label:ClearAllPoints();box.label:SetPoint("TOPLEFT",kpiPadX,-kpiPadY);box.label:SetWidth(kpiW-2*kpiPadX)
@@ -1085,14 +1085,15 @@ function B:Detail()
         end
         if active and active.objectives and #active.objectives>0 then
             self.goalHeading:ClearAllPoints();self.goalHeading:SetPoint("TOPLEFT",0,-detailTop);self.goalHeading:Show()
-            detailTop=detailTop+self.goalHeading:GetStringHeight()+metrics.tight
-            local pad=10*A.UI:FontScale()
+            detailTop=detailTop+self.goalHeading:GetStringHeight()+metrics.iconGap*scale
+            local pad=metrics.padding*scale
+            local padY=metrics.cardY*scale
             local wrapWidth=self.info:GetWidth()
             self.goalsWrap:ClearAllPoints();self.goalsWrap:SetPoint("TOPLEFT",0,-detailTop);self.goalsWrap:SetWidth(wrapWidth)
-            self.goals:ClearAllPoints();self.goals:SetPoint("TOPLEFT",pad,-pad);self.goals:SetWidth(wrapWidth-2*pad)
+            self.goals:ClearAllPoints();self.goals:SetPoint("TOPLEFT",pad,-padY);self.goals:SetWidth(wrapWidth-2*pad)
             local h=A.UI:DetailObjectives(self.goals,e.choice,active.objectives,wrapWidth-2*pad)
             self.goals:SetHeight(h);self.goals:Show()
-            self.goalsWrap:SetHeight(math.max(1,h-4*A.UI:FontScale())+2*pad);self.goalsWrap:Show()
+            self.goalsWrap:SetHeight(math.max(1,h-4*A.UI:FontScale())+2*padY);self.goalsWrap:Show()
             detailTop=detailTop+self.goalsWrap:GetHeight()+metrics.padding
         end
         for _,stage in ipairs(e.choice.stages or {}) do
@@ -1116,7 +1117,7 @@ function B:Detail()
         end
         if #rewards>0 then
             self.rewardHeading:SetPoint("TOPLEFT",0,-detailTop);self.rewardHeading:Show()
-            detailTop=detailTop+self.rewardHeading:GetStringHeight()+metrics.tight*scale
+            detailTop=detailTop+self.rewardHeading:GetStringHeight()+metrics.iconGap*scale
             local w=math.floor((self.info:GetWidth()-kpiGap)/2)
             for i=1,#rewards,2 do
                 local h=0
@@ -1253,19 +1254,20 @@ function B:Detail()
     local textContent=table.concat(lines,"\n\n")
     local height=detailTop
     if quest and #lines>0 then
-        local pad=12*A.UI:FontScale()
+        local pad=metrics.padding*A.UI:FontScale()
+        local padY=metrics.cardY*A.UI:FontScale()
         local wrapWidth=self.info:GetWidth()
         if self.detail:GetParent()~=self.detailWrap then self.detail:SetParent(self.detailWrap) end
         self.detailWrap:ClearAllPoints();self.detailWrap:SetPoint("TOPLEFT",0,-detailTop);self.detailWrap:SetWidth(wrapWidth)
-        self.detail:ClearAllPoints();self.detail:SetPoint("TOPLEFT",pad,-pad);self.detail:SetWidth(wrapWidth-2*pad)
-        self.detail:SetText(textContent)
-        local wrapH=self.detail:GetStringHeight()+2*pad
+        self.detail:ClearAllPoints();self.detail:SetPoint("TOPLEFT",pad,-padY);self.detail:SetWidth(wrapWidth-2*pad)
+        A.UI:FlowText(self.detail,textContent,self.detail:GetWidth())
+        local wrapH=self.detail:GetStringHeight()+2*padY
         self.detailWrap:SetHeight(wrapH);self.detailWrap:Show()
         height=detailTop+wrapH+12
     else
         if self.detail:GetParent()~=self.infoChild then self.detail:SetParent(self.infoChild) end
         self.detail:ClearAllPoints();self.detail:SetPoint("TOPLEFT",0,-detailTop)
-        self.detail:SetWidth(self.info:GetWidth());self.detail:SetText(textContent)
+        self.detail:SetWidth(self.info:GetWidth());A.UI:FlowText(self.detail,textContent,self.detail:GetWidth())
         height=detailTop+(#lines>0 and self.detail:GetStringHeight()+12 or 0)
     end
     if regionLists then height=self:LayoutRegionLists(regionLists,height) end
@@ -1731,7 +1733,7 @@ function B:DungeonQuestList(view,e,width)
         end
         row.baseColor=expanded and colors.selected or colors.panel;row:SetBackdropColor(unpack(row.baseColor))
         local rowTop=row.line:GetHeight()+gap
-        row.text:SetPoint("TOPLEFT",metrics.indent,-rowTop);row.icon:SetPoint("TOPLEFT",0,-rowTop)
+        row.icon:ClearAllPoints();row.icon:SetPoint("RIGHT",row.text,"LEFT",-metrics.iconGap*scale,0)
         local stacked=width<180*scale
         local statusWidth=math.min(width*.34,58*scale)
         row.text:SetWidth(width-36-(stacked and 0 or statusWidth));row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
@@ -1740,8 +1742,7 @@ function B:DungeonQuestList(view,e,width)
         row.icon:SetText(A.UI:Icon(icon,14))
         row.status:ClearAllPoints()
         local titleGap=metrics.tight*scale
-        if stacked then row.status:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-titleGap)
-        else row.status:SetPoint("TOPRIGHT",-8,-rowTop) end
+        if stacked then row.status:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-titleGap) end
         row.status:SetJustifyH(stacked and "LEFT" or "RIGHT")
         row.status:SetWidth(stacked and width-36 or statusWidth);row.status:SetText(i>=insideFirst and i<insideFirst+#inside and "副本内接" or A.UI.DungeonPickupStatus(task,A.state))
         row.status:SetTextColor(unpack(tones[task.group]))
@@ -1758,13 +1759,19 @@ function B:DungeonQuestList(view,e,width)
         row.meta:SetShown(expanded)
         if expanded then row.meta:SetWidth(width-32);row.meta:SetText(table.concat(meta," · ")) end
         local titleHeight,statusHeight=row.text:GetStringHeight(),row.status:GetStringHeight()
-        local h=rowTop+(stacked and titleHeight+titleGap+statusHeight or math.max(titleHeight,statusHeight))+titleGap
+        local bandHeight=math.max(row.icon:GetStringHeight(),titleHeight,stacked and 0 or statusHeight)
+        row.text:ClearAllPoints()
+        row.text:SetPoint("TOPLEFT",(14+metrics.iconGap)*scale,-rowTop-(bandHeight-titleHeight)/2)
+        if not stacked then
+            row.status:SetPoint("TOPRIGHT",-metrics.gap*scale,-rowTop-(bandHeight-statusHeight)/2)
+        end
+        local h=rowTop+bandHeight+(stacked and titleGap+statusHeight or 0)+titleGap
         row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",24,-h)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
         if expanded then
             if not row.facts then row.facts=A.UI:Text(row,"body",colors.white) end
             row.facts:SetWidth(width-40);row.facts:ClearAllPoints();row.facts:SetPoint("TOPLEFT",24,-h)
-            row.facts:SetText(dungeonQuestText(task));row.facts:Show()
+            A.UI:BodyLeading(row.facts);A.UI:FlowText(row.facts,dungeonQuestText(task),row.facts:GetWidth());row.facts:Show()
             h=h+row.facts:GetStringHeight()+metrics.gap
         elseif row.facts then row.facts:Hide() end
         if row.route then row.route:SetShown(direction~=nil) end

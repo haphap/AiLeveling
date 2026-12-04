@@ -607,7 +607,13 @@ local function verticalGap(upper,lower)
     local top,bottom=box(upper),box(lower)
     return bottom.y-(top.y+top.h)
 end
+local function checkCenter(first,second)
+    local a,b=box(first),box(second)
+    assert(math.abs(a.y+a.h/2-b.y-b.h/2)<0.01,"图标或标签与标题中线偏移")
+end
 if arg[1]=="assist" then
+    checkCenter(A.UI.tracker.navIconBox,A.UI.tracker.navTitle)
+    checkCenter(A.UI.nav,A.UI.tracker.navTitle)
     local info=A.QuestAssist.info
     assert(math.abs(verticalGap(info.text,info.hint)-A.UI.metrics.tight*A.UI:FontScale())<0.01)
     local nav=A.UI.tracker
@@ -620,7 +626,9 @@ if arg[1]=="assist" then
     end
 elseif arg[1]=="tracker" and not A.UI.folded then
     local tracker=A.UI.tracker
-    local expected=A.UI.metrics.padding*A.UI:FontScale()
+    checkCenter(tracker.actionIcon,A.UI.title)
+    if tracker.primaryPill:IsShown() then checkCenter(tracker.primaryPill,A.UI.title) end
+    local expected=A.UI.metrics.gap*A.UI:FontScale()
     assert(math.abs(verticalGap(tracker.activeCardBody,tracker.camp)-expected)<0.01)
     assert(math.abs(verticalGap(tracker.camp,tracker.gear)-expected)<0.01)
 end
@@ -663,6 +671,8 @@ if A.previewTab and browser.frame:IsShown() then
     checkRuleGap(A.UI.brandSub,A.UI.brandRule)
     for _,row in ipairs(browser.rows) do
         if row:IsShown() and row.line:IsShown() and row.sub:GetText()~="" then
+            checkCenter(row.levelBg:IsShown() and row.levelBg or row.icon,row.text)
+            if row.pillBg:IsShown() then checkCenter(row.pillBg,row.text) end
             local above=box(row.text).y-box(row).y
             local below=verticalGap(row.sub,row.line)
             assert(math.abs(above-below)<1 and below>=A.UI.metrics.gap*A.UI:FontScale()-1)

@@ -52,7 +52,7 @@ local function inDetails(frame)
 end
 local daylightRoles={caption="small",body="body",task="body",heading="head",brand="title",title="title"}
 UI.metrics={tight=4,gap=8,padding=12,section=16,indent=24,icon=16,smallIcon=12,
-    guidePadding=14,guideIndent=25,navigationWidth=314,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
+    cardY=10,iconGap=6,headerIcon=22,bottom=18,guidePadding=14,guideIndent=25,navigationWidth=314,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
 local metrics=UI.metrics
 local media="Interface\\AddOns\\AiLeveling\\Media\\"
 function UI:ClassColor()
@@ -70,6 +70,91 @@ end
 
 function UI:FontScale()
     return (A.settings.fontScale or 1)*(self.daylight and self.daylight.GetSetting("general","fontScale") or 1)
+end
+
+-- Keep Chinese closing punctuation with the previous character. Measure in the
+-- actual skin font and reflow only when the text, font or available width changes.
+local glyphPattern="[%z\1-\127\194-\244][\128-\191]*"
+local opening,closing={},{}
+for c in ("「《（【“"):gmatch(glyphPattern) do opening[c]=true end
+for c in ("」》，。；：！？、）】”…."):gmatch(glyphPattern) do closing[c]=true end
+local function wrapParagraph(raw,width,measure)
+    -- Let the client render inline color codes, icons and clickable links intact.
+    if raw:find("|",1,true) then return raw end
+    measure:SetText(raw)
+    if measure:GetStringWidth()<=width then return raw end
+    local comma=raw:find("，",1,true)
+    if comma then
+        local split=comma+#"，"-1
+        local left,right=raw:sub(1,split),raw:sub(split+1)
+        measure:SetText(left);local fits=measure:GetStringWidth()<=width
+        measure:SetText(right)
+        if fits and right~="" and measure:GetStringWidth()<=width then return left.."\n"..right end
+    end
+    local words,lines={},{}
+    local prefix,line="",""
+    local ascii=false
+    for c in raw:gmatch(glyphPattern) do
+        if opening[c] then
+            prefix=prefix..c
+        elseif #words>0 and (closing[c] or ascii and c:match("^[%w#]$")) and prefix=="" then
+            words[#words]=words[#words]..c
+        else
+            words[#words+1]=prefix..c;prefix=""
+        end
+        ascii=c:match("^[%w#]$")~=nil
+    end
+    if prefix~="" then words[#words+1]=prefix end
+    for _,word in ipairs(words) do
+        measure:SetText(line..word)
+        if line~="" and word~=" " and measure:GetStringWidth()>width then
+            lines[#lines+1]=line:gsub("%s+$","")
+            line=""
+        end
+        if line~="" or word~=" " then line=line..word end
+    end
+    lines[#lines+1]=line:gsub("%s+$","")
+    return table.concat(lines,"\n")
+end
+
+function UI:FlowText(label,raw,width,compact)
+    local measure=self.textMeasure
+    local face,size,flags=label:GetFont()
+    local cache=label.flowWrap
+    if not cache or cache.raw~=raw or cache.compact~=compact or cache.width~=width or cache.face~=face or cache.size~=size or cache.flags~=flags then
+        measure:SetFont(face,size,flags)
+        local paragraphs={}
+        for line in (raw.."\n"):gmatch("(.-)\n") do
+            paragraphs[#paragraphs+1]=wrapParagraph(line,width,measure)
+        end
+        local result=table.concat(paragraphs,"\n")
+        if compact then
+            label:SetText(result);measure:SetText("国\n国")
+            if label:GetStringHeight()>measure:GetStringHeight()+0.01 then result=compact end
+        end
+        cache={raw=raw,compact=compact,width=width,face=face,size=size,flags=flags,text=result}
+        label.flowWrap=cache
+    end
+    if label:GetText()~=cache.text then label:SetText(cache.text) end
+end
+
+function UI:BodyLeading(label)
+    local measure=self.textMeasure
+    local face,size,flags=label:GetFont()
+    measure:SetFont(face,size,flags)
+    measure:SetText("国")
+    label:SetSpacing(math.max(0,math.floor(size*1.4+0.5)-measure:GetStringHeight()))
+end
+
+function UI:WindowScale()
+    local factor=1
+    if GetPhysicalScreenSize then
+        local _,height=GetPhysicalScreenSize()
+        if height and height>0 then
+            factor=math.max(0.85,math.min(1,0.85+0.15*(height-1080)/360))
+        end
+    end
+    return (A.settings.scale or 1)*factor
 end
 
 function UI:StyleFont(entry)
@@ -611,7 +696,7 @@ function UI:PlaceNavigation(restore)
         end
     end
     self.navDragDeferred=nil
-    anchor:SetScale(A.settings.scale);anchor:SetWidth(metrics.navigationWidth*self:FontScale())
+    anchor:SetScale(self:WindowScale());anchor:SetWidth(metrics.navigationWidth*self:FontScale())
     local list=A.QuestAssist and A.QuestAssist.targetList
     if list then A.QuestAssist:LayoutTargetList(list.mark) end
     self:ClampNavigation()
@@ -674,6 +759,7 @@ function UI:Create()
     self.details:SetFrameStrata("DIALOG")
     self.details:Hide()
     local close=self:ListButton(self.details,"×",26,function() self.details:Hide() end,"guideName")
+    close:SetSize(metrics.hit,metrics.hit)
     self.detailClose=close
     close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
     self.tabs = {}
@@ -781,9 +867,9 @@ end
 function UI:ApplyStyle()
     if not self.frame then return end
     self:ApplyBackgrounds()
-    self.frame:SetScale(A.settings.scale)
+    self.frame:SetScale(self:WindowScale())
     self.frame:SetAlpha(1)
-    self.details:SetScale(A.settings.scale)
+    self.details:SetScale(self:WindowScale())
     self.details:SetAlpha(1)
     for _,entry in ipairs(self.fonts) do
         self:StyleFont(entry)
@@ -815,6 +901,7 @@ end
 function UI:SizeReport()
     local width=1000-metrics.detailInset-40
     self.scrollChild:SetWidth(width);self.detailText:SetWidth(width);self.copyBox:SetWidth(width)
+    self:BodyLeading(self.detailText)
     local height=math.max(380,self.detailText:GetStringHeight()+20)
     self.scrollChild:SetHeight(height);self.copyBox:SetHeight(height)
 end
@@ -885,8 +972,8 @@ function UI:SelectTab(index,reuse)
     self.Chains.frame:SetShown(index==2)
     self.Services.frame:SetShown(index==7)
     for _,panel in ipairs({self.Settings.frame,self.Chains.frame,self.Services.frame}) do
-        local panelGap=(panel==self.Settings.frame and metrics.section or metrics.guidePadding)*self:FontScale()
-        panel:ClearAllPoints();panel:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-panelGap);panel:SetPoint("BOTTOMRIGHT",-18,18)
+        local panelGap=metrics.padding*self:FontScale()
+        panel:ClearAllPoints();panel:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-panelGap);panel:SetPoint("BOTTOMRIGHT",-metrics.guidePadding,metrics.bottom)
     end
     self.Browser.frame:SetShown(browse)
     self.scroll:SetShown(not browse and index~=5 and index~=2)
@@ -900,7 +987,8 @@ function UI:SelectTab(index,reuse)
     local lines={}
     if index==7 then self.Services:Refresh();lines=self.Services:Lines()
     else lines[1]=A:Diagnostics();lines[2]="运行 /ail audit 查看数据库覆盖情况。" end
-    self.detailText:SetText(table.concat(lines, "\n\n"))
+    self:BodyLeading(self.detailText)
+    self:FlowText(self.detailText,table.concat(lines, "\n\n"),self.detailText:GetWidth())
     self.scrollChild:SetHeight(math.max(380, self.detailText:GetStringHeight() + 20))
 end
 

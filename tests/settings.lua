@@ -4,6 +4,24 @@ local function control(B,key)
     error("设置缺少入口："..key)
 end
 
+test("导航、普通任务栏与详情使用同一屏幕比例，战斗结束后恢复导航尺寸",function()
+    local B=setup(true)
+    local U=B.UI
+    B.settings.scale=1.2
+    local height=1080
+    GetPhysicalScreenSize=function() return height*16/9,height end
+    U:ApplyStyle()
+    eq(U.frame.scale,1.2*0.85);eq(U.details.scale,U.frame.scale);eq(U.navAnchor.scale,U.frame.scale)
+    height=1440;B.combat(true)
+    U.frame.scripts.OnEvent()
+    eq(U.frame.scale,1.2);eq(U.details.scale,1.2);eq(U.navAnchor.scale,1.2*0.85)
+    B.combat(false);U:PlaceNavigation()
+    eq(U.navAnchor.scale,1.2)
+    GetPhysicalScreenSize=nil
+    eq(U:WindowScale(),1.2)
+    B.finish()
+end)
+
 test("练级区域在首轮行程前和副本内可浏览，搜索不重算路线",function()
     local B=setup(true)
     local browser,oldMap=B.UI.Browser,C_Map
@@ -620,7 +638,7 @@ test("窗口锁定阻止拖动且主详情分别保存位置并恢复",function(
     T.resize.scripts.OnMouseDown(nil,"LeftButton");eq(U.frame.sizing,"BOTTOMRIGHT");eq(B.settings.trackerDocked,false)
     U.frame:SetSize(420,400);T.resize.scripts.OnUpdate()
     eq(U.frame.width,420);eq(U.frame.height,400)
-    eq(T.content.width,420-2*14);eq(T.currentScroll.width,T.content.width);eq(T.progress.width,T.content.width);eq(U.title.width,T.content.width-25-U.metrics.gap)
+    eq(T.content.width,420-2*14);eq(T.currentScroll.width,T.content.width);eq(T.progress.width,T.content.width);eq(U.title.width,T.content.width-U.metrics.icon-U.metrics.iconGap-U.metrics.gap)
     T.resize.scripts.OnMouseUp();eq(T.resizing,nil);eq(T.resize.scripts.OnUpdate,nil)
     eq(B.settings.trackerWidth,420);eq(B.settings.trackerHeight,400);eq(B.settings.position[3],25)
     U:RenderTracker();eq(U.frame.width,420);eq(U.frame.height,400)
@@ -673,7 +691,7 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     eq(Q.container.parent,anchor);eq(U.navFrame.parent,anchor);eq(Q.info.parent,U.navFrame)
     U:SetNavigation(nil,nil,nil,B.action);eq(Q.container.shown,true)
     local rowHeight=U.tracker.navItemHeight
-    eq(rowHeight,Q.info.rule:GetHeight()+Q.info.text:GetStringHeight()+Q.info.hint:GetStringHeight()+U.metrics.tight+2*U.metrics.gap)
+    eq(rowHeight,Q.info.rule:GetHeight()+Q.info.text:GetStringHeight()+Q.info.hint:GetStringHeight()+U.metrics.tight+2*U.metrics.cardY)
     eq(Q.info.hint.point[2],Q.info.text);eq(Q.info.hint.point[5],-U.metrics.tight)
     eq(Q.container.point[5],(rowHeight-Q.info.rule:GetHeight()-Q.container:GetHeight())/2)
     local expanded=U.navFrame.height
