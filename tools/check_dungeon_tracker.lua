@@ -357,6 +357,33 @@ assert(ui.instruction:find("船长",1,true) and not ui.instruction:find("7/8",1,
 print("PASS Drowned City: eight artifacts awaiting hand-in; continue to the captain")
 
 
+-- The real two-quest exit must retain the captain and change direction with party readiness.
+do
+    local outdoor={}
+    for k,v in pairs(s) do outdoor[k]=v end
+    local map=A.Data.maps[city.entryArea]
+    local native=C_Map.GetMapInfo
+    C_Map.GetMapInfo=function(id)
+        if id==map then return {mapID=map,mapType=3,name="荆棘谷"} end
+        return native(id)
+    end
+    local _,entrance=D.WalkEntrance(city,outdoor,nil,A.Data)
+    outdoor.inInstance,outdoor.instanceId,outdoor.position=false,0,entrance
+    outdoor.instanceName,outdoor.level,outdoor.questCount=nil,40,2
+    A.char.turnIns={}
+    D:TaskBatchSnapshot(outdoor,s)
+    assert(outdoor.taskBatch and outdoor.taskBatch.baselines[95789] and outdoor.taskBatch.baselines[95791],"missing exit candidates")
+    local choices=D.TaskBatchChoices(outdoor,A.Data)
+    local selected,reason=D.TaskBatchStage(choices,outdoor,A.Data)
+    assert(reason and selected[1].questId==95789,reason)
+    dofile(root.."/tests/fixtures.lua").Party(outdoor)
+    selected,reason=D.TaskBatchStage(choices,outdoor,A.Data)
+    if entrance then assert(reason and selected[1].questId==95791,reason)
+    else assert(reason and selected[1].questId==95789,reason) end
+    print("PASS Drowned City exit: hand in artifacts solo; "..(entrance and "group at the entrance returns for the captain" or "unknown entrance keeps the hand-in"))
+    A.char.taskBatch=nil;C_Map.GetMapInfo=native
+end
+
 -- Quest starters change from boss, to corpse, to the player's inventory.
 do
     local starters={{36,373,2874,639,2747},{43,6981,10441,3654,592},{47,6522,17008,4421,2778},

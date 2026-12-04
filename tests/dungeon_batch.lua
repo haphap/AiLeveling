@@ -65,6 +65,60 @@ run("本次副本的野外交付跨过读图逐项接续，普通任务和新接
     B.Selection:Automatic();s.inInstance=false;B.Dungeon:TaskBatchSnapshot(s,previous)
     eq(B.char.taskBatch,nil)
 end)
+run("提前出本比较领奖和再进本，组队、路程和实测清怪收益改变选择",function()
+    for _,explicit in ipairs({false,true}) do
+        local B,s,data,q,d=fixture()
+        d.id="reference:42";B.DungeonCatalog.entries={["reference:42"]=d}
+        d.entrances={{200,20,30}}
+        s.completed[3]=true
+        s.inInstance,s.instanceId,s.position=true,42,{map=2,x=0.2,y=0.3}
+        local far={map=1,x=0.95,y=0.95,entityKind="npc",entityId=99,entityName="交付人"}
+        local target=data.Target
+        data.Target=function(self,quest,state)
+            if (state.quests[quest.id] or {}).ready then return far end
+            return target(self,quest,state)
+        end
+        s.quests[1]={ready=true,rewardXP=900,rewardXPLevel=20}
+        s.quests[2]={rewardXP=1200,rewardXPLevel=20,objectives={{text="船长",numRequired=1,numFulfilled=0}}}
+        s.quests[4]={ready=true}
+        if explicit then assert(B.Dungeon:StartTaskBatch(d.id)) end
+        local previous={};for k,v in pairs(s) do previous[k]=v end
+        s.inInstance,s.instanceId,s.position=false,0,{map=1,x=0.20,y=0.30}
+        B.Dungeon:TaskBatchSnapshot(s,previous)
+        assert(s.taskBatch.entered and s.taskBatch.baselines[2] and not s.taskBatch.baselines[4])
+        local function check(kind,id,reason)
+            local p=plan(s,data,B.settings,B)
+            eq(p.fallback.kind,kind);eq(p.fallback.questId,id)
+            assert(p.taskBatch.exitReason:find(reason,1,true),p.taskBatch.exitReason)
+        end
+        check("turnin",1,"队伍")
+        F.Party(s);check("dungeonEnter",2,"入口")
+        s.position=far;check("turnin",1,"就近")
+        s.position={map=1,x=0.2,y=0.3}
+        assert(loadfile("Planner/CombatXP.lua"))("AiLeveling",B)
+        local key=B.CombatXP.Context(s,d.instanceId)..":visit"
+        s.combatHistory={[key]={xp=120,seconds=1800}}
+        check("turnin",1,"预计经验/小时")
+        s.combatHistory[key]={xp=10000,seconds=300}
+        check("dungeonEnter",2,"预计经验/小时")
+        s.combatHistory[key]={xp=120,seconds=1800}
+        s.group.members="original";previous.group={members="original"}
+        B.Dungeon:TaskBatchSnapshot(s,previous)
+        check("dungeonEnter",2,"原队仍在")
+        s.group.members="replacement";B.State:Refresh()
+        check("turnin",1,"预计经验/小时")
+        s.instanceEntryError="进入次数受限"
+        local p=plan(s,data,B.settings,B);eq(p.fallback.kind,"turnin")
+        s.instanceEntryError=nil
+        if explicit then
+            s.inInstance,s.instanceId,s.position=true,42,{map=2,x=0.2,y=0.3}
+            B.State:Refresh();eq(plan(s,data,B.settings,B).fallback.questId,2)
+        else
+            B.State:TurnedIn(1);s.quests[1]=nil;B.State:Refresh()
+            eq(s.taskBatch,nil);assert(s.quests[2])
+        end
+    end
+end)
 run("副本内点选收集任务后达标，保留整组并导航下一项，最后再交",function()
     local B,s,data,q,d=fixture()
     d.id="reference:42";B.DungeonCatalog.entries[d.id]=d

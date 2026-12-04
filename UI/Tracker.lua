@@ -2003,6 +2003,10 @@ function UI:RenderTracker(along)
         guidance=model.instruction or ""
         if model.feedback then guidance=model.feedback..(guidance~="" and ("\n"..guidance) or "") end
     end
+    local exitReason=plan.taskBatch and plan.taskBatch.exitReason
+    if exitReason and not (A.char.paused or A.error or plan.maintenance or plan.serviceStop or plan.taskBatch.waiting) then
+        guidance=exitReason..(guidance~="" and ("\n"..guidance) or "")
+    end
     local reminder=model.bindingReminder
     local camp=A.CombatXP and A.CombatXP.hint
     T.camp.text:SetText(not A.char.paused and not model.dungeonName and camp or "")

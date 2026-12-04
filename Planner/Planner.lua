@@ -592,15 +592,15 @@ function P.Build(state, data, options)
     end
     result.taskBatch=batch
     if not (region or state.inInstance) then result.regions,result.regionPlan=P.TaskRegions(state,result,data) end
-    local choices=batch and A.Dungeon.TaskBatchStage(result.taskChoices,state,data) or
-        result.regionPlan and result.regionPlan.choices or result.taskChoices
+    local choices=result.regionPlan and result.regionPlan.choices or result.taskChoices
+    if batch then choices,batch.exitReason=A.Dungeon.TaskBatchStage(result.taskChoices,state,data) end
     if state.inInstance and not (batch or state.locked or state.gearTarget) and A.Dungeon.InstanceHandins then
         local d=A.Dungeon.Catalog()["reference:"..tostring(state.instanceId)]
         choices=A.Dungeon.PendingRunChoices and A.Dungeon.PendingRunChoices(choices) or choices
         local ranked=d and A.Dungeon.FirstRunChoices and A.Dungeon.FirstRunChoices(choices,d,state,true)
         choices=ranked or A.Dungeon.InstanceHandins(choices,state,data) or choices
     end
-    result.taskPool=result.regionPlan and choices or nil
+    result.taskPool=(result.regionPlan or batch and batch.exitReason) and choices or nil
     if batch and batch.returning then
         result.unverified=true
         result.fallback={kind="dungeonLeave",title="离开"..batch.title,siteName=batch.title,text="任务已交齐，离开副本后继续练级。"}

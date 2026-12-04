@@ -295,8 +295,13 @@ function State.Group(s)
     local raid=groupValue(IsInRaid)
     local g={tank=0,healer=0,damage=0,unknown=0,online=0,offline=0,connectionUnknown=0,raid=raid}
     local roles={TANK="tank",HEALER="healer",DAMAGER="damage"}
+    local members={}
     for i=1,s.groupSize do
         local unit=raid==true and ("raid"..i) or i==1 and "player" or ("party"..(i-1))
+        if not raid and s.groupSize>1 and s.groupSize<=5 then
+            local guid=groupValue(UnitGUID,unit)
+            if type(guid)=="string" and guid~="" then members[#members+1]=guid end
+        end
         local connected=groupValue(UnitIsConnected,unit)
         local role=groupValue(UnitGroupRolesAssigned,unit)
         if not roles[role] and (unit=="player" or groupValue(UnitIsUnit,unit,"player")==true) then role=s.role end
@@ -307,8 +312,9 @@ function State.Group(s)
             local key=roles[role] or "unknown";g[key]=g[key]+1
         end
     end
+    if #members==s.groupSize then table.sort(members);g.members=table.concat(members,",") end
     s.group=g
-    return table.concat({tostring(raid),g.tank,g.healer,g.damage,g.unknown,g.online,g.offline,g.connectionUnknown},":")
+    return table.concat({g.members or "",tostring(raid),g.tank,g.healer,g.damage,g.unknown,g.online,g.offline,g.connectionUnknown},":")
 end
 
 function State.RouteFocus(s,stop)
