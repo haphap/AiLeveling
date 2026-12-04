@@ -2402,10 +2402,12 @@ function UI:LayoutTracker()
     local function layoutItinerary(childHeight)
         T.journey:ClearAllPoints();T.journey:SetPoint("TOPLEFT",0,-childHeight-spacing.gap*scale);T.journey:SetWidth(width)
         T.journey:SetShown(not collapsed and T.model~=nil and T.model.journey~=nil)
-        T.journeyHeader:ClearAllPoints();T.journeyHeader:SetPoint("TOPLEFT");T.journeyHeader:SetSize(width,30*scale)
+        T.journeyHeader:ClearAllPoints();T.journeyHeader:SetPoint("TOPLEFT",T.journeyRule,"BOTTOMLEFT")
         T.journeySummary:SetWidth(width-36*scale);T.journeySummary:SetMaxLines(1)
         T.journeySummary:SetText((T.journeyTime or "")..(T.journeyClosed and "  +" or "  -"))
-        local journeyHeight=30*scale
+        local headerHeight=math.max(T.journeyLabel:GetStringHeight(),T.journeySummary:GetStringHeight())+2*gap
+        T.journeyHeader:SetSize(width,headerHeight)
+        local journeyHeight=T.journeyRule:GetHeight()+headerHeight
         local destinationText=T.journeyDestination:GetText()
         local showDestination=not T.journeyClosed and destinationText and destinationText~=""
             and destinationText~="前往 "..(T.location:GetText() or "")
@@ -2440,12 +2442,11 @@ function UI:LayoutTracker()
         if T.journey:IsShown() then childHeight=childHeight+gap+journeyHeight end
         local bottom=childHeight+spacing.gap*scale
         T.thenDivider:ClearAllPoints();T.thenDivider:SetPoint("TOPLEFT",0,-bottom);T.thenDivider:SetWidth(width)
-        T.thenText:ClearAllPoints();T.thenText:SetPoint("TOPLEFT",0,-bottom-spacing.gap*scale);T.thenText:SetWidth(width)
         T.thenText:SetShown(not collapsed and (T.thenText:GetText() or "")~="");T.thenButton:SetShown(T.thenText:IsShown())
         T.thenDivider:SetShown(T.thenText:IsShown())
         T.thenCard:SetShown(false)
         if T.thenText:IsShown() then
-            bottom=bottom+gap
+            bottom=bottom+T.thenDivider:GetHeight()+gap
             T.thenText:ClearAllPoints();T.thenText:SetPoint("TOPLEFT",2*scale,-bottom);T.thenText:SetWidth(width-4*scale)
             local cardY=bottom+T.thenText:GetStringHeight()+6*scale
             local cardPadX,cardPadY=10*scale,8*scale
@@ -2532,11 +2533,18 @@ function UI:LayoutTracker()
     if T.gear:IsShown() or T.camp:IsShown() or cardBodyH>0 then childHeight=childHeight+spacing.tight*scale end
     local clipped=math.max(0,childHeight-preceding-({compact=100,normal=200,expanded=280})[density]*scale)
     local bottom=travelling and childHeight+gap or layoutItinerary(childHeight)
-    if not dungeonSummary then
-        T.queueLabel:ClearAllPoints();T.queueLabel:SetPoint("TOPLEFT",0,-bottom);T.queueLabel:SetWidth(width)
+    local function sectionHeading(rule,label,visible)
+        rule:SetShown(visible);label:SetShown(visible)
+        if not visible then return end
+        rule:ClearAllPoints();rule:SetPoint("TOPLEFT",0,-bottom);rule:SetWidth(width)
+        label:ClearAllPoints();label:SetPoint("TOPLEFT",rule,"BOTTOMLEFT",0,-gap);label:SetWidth(width)
+        bottom=bottom+rule:GetHeight()+gap+label:GetStringHeight()+gap
+    end
+    if dungeonSummary then
+        T.queueRule:Hide()
+    else
         T.queueLabel:SetText(T.model and T.model.queueLabel or T.model and T.model.action and "后续行程" or "已接任务")
-        T.queueLabel:SetShown(not collapsed and queueHeight>0)
-        if T.queueLabel:IsShown() then bottom=bottom+24*scale end
+        sectionHeading(T.queueRule,T.queueLabel,not collapsed and queueHeight>0)
     end
     T.queuePanel:ClearAllPoints();T.queuePanel:SetPoint("TOPLEFT",0,-bottom)
     T.queueScroll:SetWidth(width);T.queueChild:SetWidth(width)
@@ -2546,26 +2554,21 @@ function UI:LayoutTracker()
     T.queueScroll:SetHeight(math.max(1,visible));T.queueScroll:SetShown(not collapsed and queueHeight>0)
     T.queuePanel:SetHeight(visible);T.queuePanel:SetShown(not collapsed and queueHeight>0)
     bottom=bottom+(not collapsed and queueHeight>0 and visible+4 or 0)
-    T.alongLabel:ClearAllPoints();T.alongLabel:SetPoint("TOPLEFT",0,-bottom);T.alongLabel:SetWidth(width)
-    T.alongLabel:SetText((pickups==alongCount and "顺路可接" or pickups==0 and "顺路可做" or "顺路机会").." · "..alongCount);T.alongLabel:SetShown(not collapsed and alongCount>0)
-    if T.alongLabel:IsShown() then bottom=bottom+24*scale end
+    T.alongLabel:SetText((pickups==alongCount and "顺路可接" or pickups==0 and "顺路可做" or "顺路机会").." · "..alongCount)
+    sectionHeading(T.alongRule,T.alongLabel,not collapsed and alongCount>0)
     T.alongScroll:ClearAllPoints();T.alongScroll:SetPoint("TOPLEFT",0,-bottom);T.alongScroll:SetWidth(width)
     T.alongChild:SetWidth(width);T.alongChild:SetHeight(math.max(1,alongHeight))
     clipped=clipped+math.max(0,alongHeight-({compact=75,normal=120,expanded=180})[density]*scale)
     local alongVisible=alongHeight
     T.alongScroll:SetHeight(math.max(1,alongVisible));T.alongScroll:SetShown(not collapsed and alongCount>0)
     if T.alongScroll:IsShown() then bottom=bottom+alongVisible+spacing.gap*scale end
-    for rule,label in pairs({[T.queueRule]=T.queueLabel,[T.alongRule]=T.alongLabel}) do
-        rule:ClearAllPoints();rule:SetPoint("BOTTOMLEFT",label,"TOPLEFT",0,2*scale)
-        rule:SetWidth(width);rule:SetShown(label:IsShown() and not (dungeonSummary and rule==T.queueRule))
-    end
     T.region:SetShown(not collapsed and T.region.region~=nil)
     if T.region:IsShown() then
         T.region:ClearAllPoints();T.region:SetPoint("TOPLEFT",0,-bottom);T.region:SetWidth(width)
         T.region.rule:ClearAllPoints();T.region.rule:SetPoint("TOPLEFT");T.region.rule:SetWidth(width)
-        T.region.heading:ClearAllPoints();T.region.heading:SetPoint("TOPLEFT",0,-gap)
-        T.region.more:ClearAllPoints();T.region.more:SetPoint("TOPRIGHT",0,-gap);T.region.more:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
-        local height=gap+T.region.heading:GetStringHeight()+gap
+        T.region.heading:ClearAllPoints();T.region.heading:SetPoint("TOPLEFT",T.region.rule,"BOTTOMLEFT",0,-gap)
+        T.region.more:ClearAllPoints();T.region.more:SetPoint("TOPRIGHT",T.region.rule,"BOTTOMRIGHT",0,-gap);T.region.more:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
+        local height=T.region.rule:GetHeight()+gap+T.region.heading:GetStringHeight()+gap
         local labelWidth=0
         for _,row in ipairs(T.region.rows) do labelWidth=math.max(labelWidth,math.ceil(row.label:GetStringWidth())) end
         for _,row in ipairs(T.region.rows) do

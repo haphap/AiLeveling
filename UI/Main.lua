@@ -674,6 +674,7 @@ function UI:Create()
     self.details:SetFrameStrata("DIALOG")
     self.details:Hide()
     local close=self:ListButton(self.details,"×",26,function() self.details:Hide() end,"guideName")
+    self.detailClose=close
     close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
     self.tabs = {}
     local side=CreateFrame("Frame",nil,self.details);self.sidebar=side;side:SetSize(168,600)
@@ -819,7 +820,8 @@ function UI:SizeReport()
 end
 
 function UI:LayoutDetailRule(width,height)
-    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"TOPLEFT",0,-(height or self.detailHeading:GetStringHeight())-metrics.tight)
+    local headingHeight=height or math.max(self.detailHeading:GetStringHeight(),self.detailClose:GetHeight())
+    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"TOPLEFT",0,-headingHeight-metrics.gap*self:FontScale())
     self.detailRule:SetWidth(width)
 end
 
@@ -880,11 +882,12 @@ function UI:SelectTab(index,reuse)
     self.Chains.frame:SetShown(index==2)
     self.Services.frame:SetShown(index==7)
     for _,panel in ipairs({self.Settings.frame,self.Chains.frame,self.Services.frame}) do
-        panel:ClearAllPoints();panel:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding);panel:SetPoint("BOTTOMRIGHT",-18,18)
+        local panelGap=(panel==self.Settings.frame and metrics.section or metrics.guidePadding)*self:FontScale()
+        panel:ClearAllPoints();panel:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-panelGap);panel:SetPoint("BOTTOMRIGHT",-18,18)
     end
     self.Browser.frame:SetShown(browse)
     self.scroll:SetShown(not browse and index~=5 and index~=2)
-    self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding-(index==7 and 84 or 0))
+    self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding*self:FontScale()-(index==7 and 84 or 0))
     if browse then
         self.Browser:Refresh(index,reuse,not reuse)
         return

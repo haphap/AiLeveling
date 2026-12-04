@@ -673,9 +673,9 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     eq(Q.container.parent,anchor);eq(U.navFrame.parent,anchor);eq(Q.info.parent,U.navFrame)
     U:SetNavigation(nil,nil,nil,B.action);eq(Q.container.shown,true)
     local rowHeight=U.tracker.navItemHeight
-    eq(rowHeight,Q.info.text:GetStringHeight()+Q.info.hint:GetStringHeight()+U.metrics.tight+2*U.metrics.gap)
+    eq(rowHeight,Q.info.rule:GetHeight()+Q.info.text:GetStringHeight()+Q.info.hint:GetStringHeight()+U.metrics.tight+2*U.metrics.gap)
     eq(Q.info.hint.point[2],Q.info.text);eq(Q.info.hint.point[5],-U.metrics.tight)
-    eq(Q.container.point[5],(rowHeight-Q.container:GetHeight())/2)
+    eq(Q.container.point[5],(rowHeight-Q.info.rule:GetHeight()-Q.container:GetHeight())/2)
     local expanded=U.navFrame.height
     B:SetOption("items",false);U:SetNavigation(nil,nil,nil,B.action)
     eq(Q.container.shown,false);eq(Q.info.shown,false);eq(U.navFrame.height,expanded-rowHeight)

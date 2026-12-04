@@ -811,10 +811,11 @@ function Q:NavigationItems(action,show)
     if info.text:GetText()~=summary then info.text:SetText(summary) end
     local hintHeight=help and info.hint:GetStringHeight()+gap or 0
     local iconHeight=self.container:GetHeight()
-    local height=math.ceil(math.max(iconHeight,info.text:GetStringHeight()+hintHeight)+2*padding)
+    local ruleHeight=info.rule:GetHeight()
+    local height=ruleHeight+math.ceil(math.max(iconHeight,info.text:GetStringHeight()+hintHeight)+2*padding)
     -- A combat-held icon stays at its last secure anchor until the button can move.
-    if held and self.itemButtonY then height=math.max(height,self.itemButtonY+iconHeight+padding) end
-    local iconY=(height-iconHeight)/2
+    if held and self.itemButtonY then height=math.max(height,self.itemButtonY+iconHeight+padding+ruleHeight) end
+    local iconY=(height-ruleHeight-iconHeight)/2
     if not combat and (self.itemButtonY~=iconY or self.itemButtonX~=inset) then
         self.container:ClearAllPoints()
         self.container:SetPoint("BOTTOMLEFT",A.UI.navAnchor,"BOTTOMLEFT",inset,iconY)
@@ -827,8 +828,8 @@ function Q:NavigationItems(action,show)
         info:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
         local textX=space>0 and space-4+padding or 0
         info.text:ClearAllPoints()
-        info.text:SetPoint("LEFT",info,"LEFT",textX,hintHeight/2)
-        info.text:SetPoint("RIGHT",info,"RIGHT",paging and -42 or 0,hintHeight/2)
+        info.text:SetPoint("LEFT",info,"LEFT",textX,(hintHeight-ruleHeight)/2)
+        info.text:SetPoint("RIGHT",info,"RIGHT",paging and -42 or 0,(hintHeight-ruleHeight)/2)
         info.hint:ClearAllPoints()
         info.hint:SetPoint("TOPLEFT",info.text,"BOTTOMLEFT",0,-gap)
     end

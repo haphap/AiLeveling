@@ -514,7 +514,7 @@ function B:Refresh(mode,reuse,opening)
         self.layoutScale,self.layoutHeadingHeight=scale,headingHeight
         local split=listWidth+20
         self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,A.UI.details:GetHeight()-2*metrics.guidePadding)
-        local searchY=math.ceil(headingHeight)+metrics.guidePadding
+        local searchY=headingHeight+2*metrics.gap*scale+A.UI.detailRule:GetHeight()
         local searchHeight=math.max(metrics.button,math.ceil(metrics.hit*scale))
         self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",0,-searchY);self.search:SetSize(listWidth,searchHeight)
         self.searchHint:ClearAllPoints();self.searchHint:SetPoint("LEFT",self.search,"LEFT",A.UI.daylight and 26 or 10,0)
@@ -552,7 +552,7 @@ function B:Refresh(mode,reuse,opening)
         if modeChanged then self.list:SetVerticalScroll(0);self.info:SetVerticalScroll(0) end
     end
     self.filtered=rows
-    self.rowPitch=math.ceil((self.mode==1 and 62 or metrics.hit+18+metrics.tight)*scale)
+    self.rowPitch=math.ceil((self.mode==1 and 62 or 56)*scale)+1
     local height=math.max(1,#rows*self.rowPitch)
     self.child:SetHeight(height)
     local offset=math.min(self.list:GetVerticalScroll(),math.max(0,height-self.list:GetHeight()))
@@ -629,7 +629,6 @@ function B:DrawRows(offset)
             row.deferred=entry.questId and ((A.state.skipped or {})[entry.questId] or (A.state.chainDeferred or {})[entry.questId])
             local pad=metrics.guidePadding*scale
             local inset=pad+metrics.guideIndent*scale
-            local top=(self.mode==1 and 9 or metrics.tight)*scale
             local pillW=0
             local tag=questStatuses[entry.statusKind]
             if tag and not entry.dimmed then
@@ -637,22 +636,19 @@ function B:DrawRows(offset)
                 pillW=math.ceil(row.pill:GetStringWidth())+10*scale
                 row.pillBg:SetBackdropColor(unpack(tag[3]))
                 row.pill:SetTextColor(unpack(tag[2]))
-                row.pillBg:ClearAllPoints();row.pillBg:SetPoint("TOPRIGHT",-pad,-top);row.pillBg:SetSize(pillW,math.max(15*scale,row.pill:GetStringHeight()+2*scale))
+                row.pillBg:SetSize(pillW,math.max(15*scale,row.pill:GetStringHeight()+2*scale))
                 row.pill:ClearAllPoints();row.pill:SetPoint("CENTER",row.pillBg,"CENTER")
                 row.pillBg:Show();row.pill:Show()
             else
                 row.pillBg:Hide();row.pill:Hide()
             end
-            row.icon:ClearAllPoints();row.icon:SetPoint("TOPLEFT",pad,-top)
-            row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",inset,-top);row.text:SetWidth(math.max(1,width-inset-pad-(pillW>0 and pillW+6*scale or 0)))
+            row.text:SetWidth(math.max(1,width-inset-pad-(pillW>0 and pillW+6*scale or 0)))
             row.text:SetText(entry.questId and A.UI.QuestName(entry.title,entry.dimmed) or entry.title)
             local choice=entry.choice
             local level=entry.questId and ((A.state.quests[entry.questId] or {}).level or (entry.q or {}).questLevel or choice and choice.level)
             row.levelBg:SetShown(level~=nil and level>0)
-            row.levelBg:SetSize(21*scale,21*scale);row.levelBg:SetPoint("TOPLEFT",pad,-top)
-            if row.levelBg:IsShown() then
-                row.icon:ClearAllPoints();row.icon:SetPoint("CENTER",row.levelBg,"CENTER");row.icon:SetText(tostring(level))
-            else row.icon:SetText(A.UI:Icon(entry.icon,metrics.icon)) end
+            row.levelBg:SetSize(21*scale,21*scale)
+            row.icon:SetText(row.levelBg:IsShown() and tostring(level) or A.UI:Icon(entry.icon,metrics.icon))
             row.sub:SetText(entry.sub or "")
             local timing=choice and (choice.executionTiming or choice.timing)
             local xp=choice and choice.remainingXP
@@ -661,13 +657,24 @@ function B:DrawRows(offset)
             local showMeasure=self.mode==1 and measure~="" and not entry.reason and not choice.unlock and not choice.revisitLevel
             row.score:SetShown(showMeasure)
             if showMeasure then
-                row.score:SetText(measure);row.score:SetPoint("TOPRIGHT",-pad,-top-row.text:GetStringHeight()-metrics.tight*scale)
+                row.score:SetText(measure)
                 local stage=choice.executionAction or (choice.actions or {})[1]
                 local point=stage and (stage.recipient or stage.position)
                 local place=point and (point.zoneName or point.entityName) or ""
                 row.sub:SetText((entry.current and color(gold,"推荐先做") or "")..(entry.current and place~="" and " · " or "")..place)
             end
             row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-metrics.tight*scale);row.sub:SetWidth(math.max(1,width-inset-pad-(showMeasure and row.score:GetStringWidth()+metrics.gap*scale or 0)))
+            local titleHeight=row.text:GetStringHeight()
+            local subHeight=math.max(row.sub:GetStringHeight(),showMeasure and row.score:GetStringHeight() or 0)
+            local textHeight=titleHeight+(subHeight>0 and metrics.tight*scale+subHeight or 0)
+            local top=(pitch-row.line:GetHeight()-textHeight)/2
+            row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",inset,-top)
+            row.levelBg:SetPoint("TOPLEFT",pad,-top)
+            row.icon:ClearAllPoints()
+            if row.levelBg:IsShown() then row.icon:SetPoint("CENTER",row.levelBg,"CENTER")
+            else row.icon:SetPoint("TOPLEFT",pad,-top) end
+            row.pillBg:SetPoint("TOPRIGHT",-pad,-top)
+            row.score:SetPoint("TOPRIGHT",-pad,-top-titleHeight-metrics.tight*scale)
             row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",pad,0);row.line:SetPoint("BOTTOMRIGHT",-pad,0)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*pitch);row:SetSize(width,pitch)
             row.marker:SetColorTexture(unpack(entry.questId and colors.gold or colors.accent))
@@ -803,7 +810,7 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
     end
     chart.note:SetText(note);chart.note:SetWidth(width)
     local noteY=barY+barHeight+(metrics.tight+metrics.hit)*scale+gap
-    chart.note:SetPoint("TOPLEFT",0,-noteY);chart:SetHeight(noteY+chart.note:GetStringHeight()+gap)
+    chart.note:SetPoint("TOPLEFT",0,-noteY);chart:SetHeight(noteY+chart.note:GetStringHeight()+gap+chart.line:GetHeight())
     return top+chart:GetHeight()+gap
 end
 
@@ -903,7 +910,8 @@ function B:Detail()
     self.questFooter:SetShown(quest and true or false)
     self.rewardHeading:Hide()
     for _,tile in ipairs(self.rewardTiles) do tile:Hide() end
-    self.info:ClearAllPoints();self.info:SetPoint("TOPLEFT",self.questHeader,quest and "BOTTOMLEFT" or "TOPLEFT",0,quest and -metrics.gap or 0)
+    local detailGap=metrics.gap*A.UI:FontScale()
+    self.info:ClearAllPoints();self.info:SetPoint("TOPLEFT",self.questHeader,quest and "BOTTOMLEFT" or "TOPLEFT",0,quest and -detailGap or 0)
     self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT")
     self.title:SetWidth(self.info:GetWidth()-28)
     self.title:SetText(e and e.title or "")
@@ -1155,7 +1163,7 @@ function B:Detail()
         local footerHeight=self:PlaceActions(metrics.gap)
         self.questFooter:ClearAllPoints();self.questFooter:SetPoint("BOTTOMRIGHT",self.frame,"BOTTOMRIGHT",-24,0)
         self.questFooter:SetSize(self.info:GetWidth(),footerHeight)
-        self.info:SetHeight(math.max(1,self.frame:GetHeight()-headerTop-footerHeight-2*metrics.gap))
+        self.info:SetHeight(math.max(1,self.frame:GetHeight()-headerTop-footerHeight-detailGap-metrics.gap))
     elseif e.dungeon then
         e.tasks,e.steps=self:DungeonTasks(e)
         local batch=A.char.taskBatch
@@ -1642,7 +1650,9 @@ function B:DungeonQuestList(view,e,width)
         summary=chart.filter and "当前筛选下没有任务" or (#e.tasks==0 and "当前角色暂无收录的关联任务" or "当前没有可显示的任务步骤")
     end
     view.pickups:SetText(summary)
-    y=y+view.pickups:GetStringHeight()+metrics.gap
+    local scale=A.UI:FontScale()
+    local gap=metrics.gap*scale
+    y=y+view.pickups:GetStringHeight()+gap
     view.pages=math.max(1,math.ceil(#tasks/dungeonPageSize))
     if view.expanded then
         local id=view.expanded;view.expanded=false
@@ -1660,12 +1670,12 @@ function B:DungeonQuestList(view,e,width)
             row=A.UI:ListButton(view.questContent,"",width,function() end,"task")
             enableDetailLinks(row)
             row.baseColor=colors.panel;row:SetBackdropColor(0,0,0,0)
-            row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",metrics.indent,-metrics.gap);row.text:SetWordWrap(true)
+            row.text:ClearAllPoints();row.text:SetWordWrap(true)
             row.icon=A.UI:Text(row,"guideNote",colors.muted)
             row.levelBg=A.UI:RoundedRegion(row)
             row.levelBg:SetBackdropColor(1,1,1,0.07)
-            row.score=A.UI:Text(row,"guideNote",colors.gold);row.score:SetJustifyH("RIGHT");row.score:SetMaxLines(1);row.icon:SetPoint("TOPLEFT",0,-metrics.gap)
-            row.status=A.UI:Text(row,"caption");row.status:SetPoint("TOPRIGHT",0,-metrics.gap);row.status:SetJustifyH("RIGHT")
+            row.score=A.UI:Text(row,"guideNote",colors.gold);row.score:SetJustifyH("RIGHT");row.score:SetMaxLines(1)
+            row.status=A.UI:Text(row,"caption");row.status:SetJustifyH("RIGHT")
             row.meta=A.UI:Text(row,"caption",colors.muted)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("TOPLEFT");row.line:SetPoint("TOPRIGHT");row.line:SetHeight(1)
             row.line:SetColorTexture(unpack(colors.line))
@@ -1720,16 +1730,18 @@ function B:DungeonQuestList(view,e,width)
             if q then A.Gear.TaskBenefits(task,q,A.state,A.Data);task.gearRead=true end
         end
         row.baseColor=expanded and colors.selected or colors.panel;row:SetBackdropColor(unpack(row.baseColor))
-        local stacked=width<180*A.UI:FontScale()
-        local statusWidth=math.min(width*.34,58*A.UI:FontScale())
+        local rowTop=row.line:GetHeight()+gap
+        row.text:SetPoint("TOPLEFT",metrics.indent,-rowTop);row.icon:SetPoint("TOPLEFT",0,-rowTop)
+        local stacked=width<180*scale
+        local statusWidth=math.min(width*.34,58*scale)
         row.text:SetWidth(width-36-(stacked and 0 or statusWidth));row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
         local active=(A.state.quests or {})[task.id]
         local icon=task.group==5 and "done" or A.UI.QuestIcon(task.group==1 and "turnin" or task.group==2 and "objective" or "accept",nil,active and active.objectives)
         row.icon:SetText(A.UI:Icon(icon,14))
         row.status:ClearAllPoints()
-        local titleGap=metrics.tight*A.UI:FontScale()
+        local titleGap=metrics.tight*scale
         if stacked then row.status:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-titleGap)
-        else row.status:SetPoint("TOPRIGHT",-8,-metrics.gap) end
+        else row.status:SetPoint("TOPRIGHT",-8,-rowTop) end
         row.status:SetJustifyH(stacked and "LEFT" or "RIGHT")
         row.status:SetWidth(stacked and width-36 or statusWidth);row.status:SetText(i>=insideFirst and i<insideFirst+#inside and "副本内接" or A.UI.DungeonPickupStatus(task,A.state))
         row.status:SetTextColor(unpack(tones[task.group]))
@@ -1746,7 +1758,7 @@ function B:DungeonQuestList(view,e,width)
         row.meta:SetShown(expanded)
         if expanded then row.meta:SetWidth(width-32);row.meta:SetText(table.concat(meta," · ")) end
         local titleHeight,statusHeight=row.text:GetStringHeight(),row.status:GetStringHeight()
-        local h=(stacked and titleHeight+titleGap+statusHeight or math.max(titleHeight,statusHeight))+metrics.gap+metrics.tight
+        local h=rowTop+(stacked and titleHeight+titleGap+statusHeight or math.max(titleHeight,statusHeight))+titleGap
         row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",24,-h)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
         if expanded then

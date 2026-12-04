@@ -621,6 +621,24 @@ elseif arg[1]=="tracker" then
     assert(math.abs(verticalGap(tracker.activeCardBody,tracker.camp)-expected)<0.01)
     assert(math.abs(verticalGap(tracker.camp,tracker.gear)-expected)<0.01)
 end
+local tracker=A.UI.tracker
+if tracker then
+    for rule,label in pairs({[tracker.queueRule]=tracker.queueLabel,[tracker.alongRule]=tracker.alongLabel}) do
+        if rule:IsShown() then
+            assert(math.abs(verticalGap(rule,label)-A.UI.metrics.gap*A.UI:FontScale())<0.01)
+        end
+    end
+end
+local browser=A.UI.Browser
+if A.previewTab and browser.frame:IsShown() then
+    for _,row in ipairs(browser.rows) do
+        if row:IsShown() and row.line:IsShown() and row.sub:GetText()~="" then
+            local above=box(row.text).y-box(row).y
+            local below=verticalGap(row.sub,row.line)
+            assert(math.abs(above-below)<1 and below>=A.UI.metrics.gap*A.UI:FontScale()-1)
+        end
+    end
+end
 local records={}
 local function visit(w,visible,clip)
     visible=visible and w.shown

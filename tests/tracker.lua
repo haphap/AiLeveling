@@ -991,7 +991,7 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     for _=1,10 do U.frame.scripts.OnUpdate(nil,1) end
     eq(models,0);eq(layouts,0);eq(reads,0)
     eq(T.chapter:IsShown(),true);eq(T.experience.value,"步骤 1 / 2")
-    eq(T.journeyDestination.value,"前往 接取人");eq(T.journeyHeader.height,30)
+    eq(T.journeyDestination.value,"前往 接取人");eq(T.journeyHeader.height,math.max(T.journeyLabel:GetStringHeight(),T.journeySummary:GetStringHeight())+2*U.metrics.gap*U:FontScale())
     eq(T.journeyRows[1].title.fontSize,12);eq(T.journeyRows[1].time.width,56)
     assert(T.journeyRows[1].height>=24 and T.journeyRows[2].height>T.journeyRows[1].height)
     eq(T.journeyRows[1].shown,true);eq(T.journeyRows[2].shown,true);eq(T.journeyRows[4].shown,false)
