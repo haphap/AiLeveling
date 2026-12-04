@@ -1151,13 +1151,13 @@ function UI:CreateTracker()
     T.dungeons:SetScript("OnLeave",function() GameTooltip:Hide() end)
     T.card=CreateFrame("Frame",nil,T.content)
     T.activeCard=CreateFrame("Frame",nil,T.card)
-    T.activeCardSurface=self:CardSurface(T.activeCard,palette.cardActive,palette.cardActiveBorder)
-    self:BindBackground(T.activeCardSurface,palette.cardActive,"trackerTransparency",function(card,_,_,_,alpha)
-        local ratio=math.min(1,alpha/0.4)
-        card:SetFill(palette.cardActive[1],palette.cardActive[2],palette.cardActive[3],palette.cardActive[4]*ratio)
-        card:SetBorder(palette.cardActiveBorder[1],palette.cardActiveBorder[2],palette.cardActiveBorder[3],palette.cardActiveBorder[4]*ratio)
-    end)
+    T.activeCardSurface=self:CardSurface(T.activeCard,palette.cardActive,palette.cardActiveBorder,"trackerTransparency")
     T.activeCard:Hide()
+    T.dungeonBar=CreateFrame("Frame",nil,T.card);T.dungeonBar:SetHeight(4);T.dungeonBar:Hide()
+    T.dungeonBar.back=T.dungeonBar:CreateTexture(nil,"BACKGROUND");T.dungeonBar.back:SetAllPoints();T.dungeonBar.back:SetColorTexture(1,1,1,0.09)
+    T.dungeonBar.ready=T.dungeonBar:CreateTexture(nil,"ARTWORK");T.dungeonBar.ready:SetColorTexture(unpack(palette.green))
+    T.dungeonBar.active=T.dungeonBar:CreateTexture(nil,"ARTWORK");T.dungeonBar.active:SetColorTexture(unpack(palette.blue))
+    T.dungeonBar.accept=T.dungeonBar:CreateTexture(nil,"ARTWORK");T.dungeonBar.accept:SetColorTexture(unpack(palette.gold))
     T.focusLabel=text(T.card,"guideAction",palette.gold)
     T.focusLabel:SetText("当前追踪")
     T.actionIcon=T.card:CreateTexture(nil,"ARTWORK")
@@ -1188,6 +1188,14 @@ function UI:CreateTracker()
     T.skip:HookScript("OnLeave",function() GameTooltip:Hide() end)
     T.currentScroll=CreateFrame("ScrollFrame",nil,T.card,"UIPanelScrollFrameTemplate")
     T.currentChild=CreateFrame("Frame",nil,T.currentScroll);T.currentScroll:SetScrollChild(T.currentChild)
+    T.activeCardBody=CreateFrame("Frame",nil,T.currentChild)
+    T.activeCardBodySurface=self:CardSurface(T.activeCardBody,palette.cardActive,palette.cardActiveBorder,"trackerTransparency")
+    T.activeCardBodySurface.rim.edges[1]:Hide()
+    T.currentMarkBody=T.activeCardBody:CreateTexture(nil,"ARTWORK")
+    T.activeCardBody:Hide()
+    T.thenCard=CreateFrame("Frame",nil,T.currentChild)
+    T.thenCardSurface=self:CardSurface(T.thenCard,palette.card,palette.cardBorder,"trackerTransparency")
+    T.thenCard:Hide()
     T.career:SetParent(T.currentChild)
     T.gear=noticeLine(T.currentChild,"guideNote",palette.gearText)
     T.gear.hint="右键换装 · 点击 × 忽略这件"
@@ -1693,6 +1701,7 @@ function UI:RenderTracker(along)
     T.pace:SetText(rate and (("%.0f 经验/小时"):format(rate)..(remaining>0 and ("  ·  约 %d 分钟升级"):format(math.ceil(remaining*60/rate)) or "")) or "")
     T.currentMark:SetColorTexture(unpack(guide and palette.gold or palette.focus))
     T.currentMark:SetShown(model.questId~=nil)
+    T.currentMarkBody:SetColorTexture(unpack(guide and palette.gold or palette.focus))
     local currentIcon=model.dungeonName and not model.questId and "entry" or UI.QuestIcon(model.kind,action,model.objectives)
     self.title:SetText(questTitle(model.questId,model.title))
     local namedQuest=model.questId and not A.error and (model.kind=="accept" or model.kind=="objective" or model.kind=="turnin")
@@ -1857,7 +1866,7 @@ function UI:RenderTracker(along)
         local group=item.group
         local tone=item.kind=="turnin" and "green" or item.kind=="accept" and "gold" or group and "purple" or "white"
         local color=(item.deferred or item.candidate and item.candidate.lowValue) and palette.muted or item.questId and palette.quest or palette[tone]
-        row.title:SetText(group and (item.number..". "..title..(group=="focus" and "  |cff"..self.hex[tone]..item.status.."|r" or "")) or title)
+        row.title:SetText(group and (title..(group=="focus" and "  |cff"..self.hex[tone]..item.status.."|r" or "")) or title)
         if group and color~=palette.muted then row.title:SetTextColor(UI.DungeonQuestColor(item.questLevel))
         else row.title:SetTextColor(unpack(color)) end
         if group and item.number==1 then
@@ -2027,31 +2036,36 @@ function UI:LayoutTracker()
         T.divider:SetPoint("TOPLEFT",0,-cardTop+7)
         T.headerLine:SetSize(T.model and T.model.dungeonName and width or 38*scale,2)
     end
-    local function layoutRow(row,y,lead)
+    local function layoutRow(row,y,lead,padRight)
         row:SetWidth(inner)
         local top=0
         if row.section and row.section:IsShown() then
             row.section:SetWidth(inner)
             top=row.section:GetStringHeight()+spacing.tight*scale
         end
-        local inset=row.focusMark and row.focusMark:IsShown() and gap or 0
+        local focused=row.focusMark and row.focusMark:IsShown()
+        local inset=focused and 10*scale or 0
+        local rightPad=padRight or (focused and 8*scale or 0)
+        local rowTop=top+(focused and 4*scale or 0)
         local textX=lead or indent+inset
+        local avail=math.max(1,inner-textX-rightPad)
         row.icon:SetShown(not lead)
-        row.icon:ClearAllPoints();row.icon:SetPoint("TOPLEFT",inset,-top-2);row.icon:SetSize(16*scale,16*scale)
-        row.title:ClearAllPoints();row.title:SetPoint("TOPLEFT",textX,-top);row.title:SetWidth(inner-textX);row.title:SetMaxLines(2)
-        local height=top+math.max(16*scale,row.title:GetStringHeight())+spacing.tight*scale
-        row.objectiveFrame:ClearAllPoints();row.objectiveFrame:SetPoint("TOPLEFT",textX,-height);row.objectiveFrame:SetWidth(inner-textX)
-        local goals=layoutObjectives(row.objectives,inner-textX,scale)
+        row.icon:ClearAllPoints();row.icon:SetPoint("TOPLEFT",inset,-rowTop-2);row.icon:SetSize(16*scale,16*scale)
+        row.title:ClearAllPoints();row.title:SetPoint("TOPLEFT",textX,-rowTop);row.title:SetWidth(avail);row.title:SetMaxLines(2)
+        local height=rowTop+math.max(16*scale,row.title:GetStringHeight())+spacing.tight*scale
+        row.objectiveFrame:ClearAllPoints();row.objectiveFrame:SetPoint("TOPLEFT",textX,-height);row.objectiveFrame:SetWidth(avail)
+        local goals=layoutObjectives(row.objectives,avail,scale)
         row.objectiveFrame:SetHeight(math.max(1,goals));row.objectiveFrame:SetShown(goals>0)
         height=height+goals
         row.progress:SetShown(not row.atStop and (row.progress:GetText() or "")~="")
-        row.progress:ClearAllPoints();row.progress:SetPoint("TOPLEFT",textX,-height);row.progress:SetWidth(inner-textX);row.progress:SetMaxLines(2)
+        row.progress:ClearAllPoints();row.progress:SetPoint("TOPLEFT",textX,-height);row.progress:SetWidth(avail);row.progress:SetMaxLines(2)
         if row.progress:IsShown() then height=height+row.progress:GetStringHeight()+4 end
-        if row.focusMark and row.focusMark:IsShown() then
-            local cardH=height-top+2*scale
-            row.focusMark:ClearAllPoints();row.focusMark:SetPoint("TOPLEFT",0,-top+2*scale);row.focusMark:SetSize(2.5*scale,cardH)
+        if focused then
+            height=height+4*scale
+            local cardH=height-top
+            row.focusMark:ClearAllPoints();row.focusMark:SetPoint("TOPLEFT",0,-top);row.focusMark:SetSize(2.5*scale,cardH)
             if row.focusBg then
-                row.focusBg:ClearAllPoints();row.focusBg:SetPoint("TOPLEFT",0,-top+2*scale);row.focusBg:SetSize(inner+4*scale,cardH)
+                row.focusBg:ClearAllPoints();row.focusBg:SetPoint("TOPLEFT",0,-top);row.focusBg:SetSize(inner,cardH)
             end
         end
         height=height+(lead and 0 or gap)
@@ -2084,21 +2098,24 @@ function UI:LayoutTracker()
         T.dungeons:ClearAllPoints();T.dungeons:SetPoint("TOPLEFT",0,-cardTop)
         cardTop=cardTop+T.dungeons:GetHeight()+gap
     end
+    local showActive=not collapsed and T.model and T.model.questId~=nil
+    local cardPad=showActive and 8*scale or 0
+    local activeShift=showActive and guide and 10*scale or 0
     T.card:ClearAllPoints();T.card:SetPoint("TOPLEFT",0,-cardTop)
     T.primaryLabel:SetShown(not guide and (T.primaryLabel:GetText() or "")~="")
     T.focusLabel:SetShown(not collapsed and T.model and T.model.questId~=nil)
-    T.focusLabel:ClearAllPoints();T.focusLabel:SetPoint("TOPLEFT",guide and indent or gap,0)
-    local titleY=not guide and T.focusLabel:IsShown() and T.focusLabel:GetStringHeight()+spacing.tight*scale or 0
-    T.actionIcon:ClearAllPoints();T.actionIcon:SetPoint("TOPLEFT",guide and 0 or gap,-titleY-2*scale);T.actionIcon:SetSize(15*scale,15*scale)
-    local titleX=indent+(guide and 0 or gap)+(guide and T.focusLabel:IsShown() and T.focusLabel:GetStringWidth()+gap or 0)
+    local titleY=not guide and T.focusLabel:IsShown() and T.focusLabel:GetStringHeight()+spacing.tight*scale or (showActive and 6*scale or 0)
+    T.focusLabel:ClearAllPoints();T.focusLabel:SetPoint("TOPLEFT",guide and (indent+activeShift) or gap,guide and -titleY or 0)
+    T.actionIcon:ClearAllPoints();T.actionIcon:SetPoint("TOPLEFT",(guide and activeShift or gap),-titleY-2*scale);T.actionIcon:SetSize(15*scale,15*scale)
+    local titleX=indent+(guide and activeShift or gap)+(guide and T.focusLabel:IsShown() and T.focusLabel:GetStringWidth()+gap or 0)
     self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT",titleX,-titleY)
-    local titleWidth=width-titleX
+    local titleWidth=width-titleX-cardPad
     local complete=T.stepComplete
     complete.step=not collapsed and not A.char.paused and completionStep(T.action,T.model and T.model.journey) or nil
     complete:SetShown(complete.step~=nil)
     if complete.step then
         complete:SetSize(spacing.hit*scale,spacing.hit*scale)
-        complete:SetPoint("TOPRIGHT",0,-titleY)
+        complete:SetPoint("TOPRIGHT",-cardPad,-titleY)
         titleWidth=titleWidth-complete:GetWidth()-gap
     end
     local skipParent=guide and T.content or T.card
@@ -2108,7 +2125,7 @@ function UI:LayoutTracker()
         local w=math.ceil(T.skip.text:GetStringWidth())+2*gap
         T.skip:ClearAllPoints()
         if guide then T.skip:SetPoint("TOPRIGHT",T.content,"TOPLEFT",headerRoom,-T.toolbarY)
-        else T.skip:SetPoint("TOPRIGHT",0,0) end
+        else T.skip:SetPoint("TOPRIGHT",-cardPad,0) end
         T.skip:SetSize(w,(guide and spacing.hit or 20)*scale)
         if not guide and not T.focusLabel:IsShown() then titleWidth=titleWidth-w-gap end
     end
@@ -2122,19 +2139,39 @@ function UI:LayoutTracker()
         T.primaryPill:SetSize(pillW,math.max(15*scale,T.primaryLabel:GetStringHeight()+3*scale))
     end
     self.title:SetWidth(math.max(1,titleWidth));self.title:SetMaxLines(2)
-    local top=titleY+math.max(16*scale,self.title:GetStringHeight())+5*scale
-    T.currentMark:ClearAllPoints();T.currentMark:SetPoint("TOPLEFT",guide and -pad or 0,-titleY+2*scale);T.currentMark:SetSize(2.5*scale,top-titleY)
-    T.activeCard:SetShown(not collapsed and not guide and T.model and T.model.questId~=nil)
-    if T.activeCard:IsShown() then
-        T.activeCard:ClearAllPoints();T.activeCard:SetPoint("TOPLEFT",0,-titleY+2*scale);T.activeCard:SetSize(width,top-titleY)
+    local top=titleY+math.max(16*scale,self.title:GetStringHeight())+6*scale
+    local activeTop=showActive and math.max(0,titleY-6*scale) or math.max(0,titleY-2*scale)
+    T.currentMark:ClearAllPoints();T.currentMark:SetPoint("TOPLEFT",0,-activeTop);T.currentMark:SetSize(2.5*scale,top-activeTop)
+    T.activeCard:SetShown(showActive)
+    if showActive then
+        T.activeCard:ClearAllPoints();T.activeCard:SetPoint("TOPLEFT",0,-activeTop);T.activeCard:SetSize(inner,top-activeTop)
     end
     local dungeonSummary=T.model and T.model.dungeonName and T.model.queueLabel~="" and not collapsed
     local labelParent=dungeonSummary and T.card or T.currentChild
     if T.queueLabelParent~=labelParent then T.queueLabel:SetParent(labelParent);T.queueLabelParent=labelParent end
+    T.dungeonBar:SetShown(dungeonSummary)
     if dungeonSummary then
         T.queueLabel:ClearAllPoints();T.queueLabel:SetPoint("TOPLEFT",gap,-top);T.queueLabel:SetWidth(inner-gap)
         T.queueLabel:SetText(T.model.queueLabel);T.queueLabel:Show()
-        top=top+T.queueLabel:GetStringHeight()+gap
+        top=top+T.queueLabel:GetStringHeight()+spacing.tight*scale
+        local readyN,activeN,acceptN=0,0,0
+        for _,item in ipairs(T.displayRows or {}) do
+            if item.group=="turnin" then readyN=readyN+1
+            elseif item.group=="accept" then acceptN=acceptN+1
+            elseif item.group=="focus" or item.group=="objective" then activeN=activeN+1 end
+        end
+        local totalN=readyN+activeN+acceptN
+        T.dungeonBar:ClearAllPoints();T.dungeonBar:SetPoint("TOPLEFT",gap,-top);T.dungeonBar:SetSize(inner-gap,4*scale)
+        local bw,ox=inner-gap,0
+        for _,seg in ipairs({{T.dungeonBar.ready,readyN},{T.dungeonBar.active,activeN},{T.dungeonBar.accept,acceptN}}) do
+            local tex,cnt=seg[1],seg[2]
+            tex:SetShown(totalN>0 and cnt>0)
+            if totalN>0 and cnt>0 then
+                local sw=bw*cnt/totalN
+                tex:ClearAllPoints();tex:SetPoint("TOPLEFT",ox,0);tex:SetSize(sw,4*scale);ox=ox+sw
+            end
+        end
+        top=top+4*scale+gap
     end
     T.currentScroll:SetWidth(inner);T.currentChild:SetWidth(inner)
     local function layoutItinerary(childHeight)
@@ -2181,39 +2218,51 @@ function UI:LayoutTracker()
         T.thenText:ClearAllPoints();T.thenText:SetPoint("TOPLEFT",0,-bottom-spacing.gap*scale);T.thenText:SetWidth(inner)
         T.thenText:SetShown(not collapsed and (T.thenText:GetText() or "")~="");T.thenButton:SetShown(T.thenText:IsShown())
         T.thenDivider:SetShown(T.thenText:IsShown())
+        T.thenCard:SetShown(false)
         if T.thenText:IsShown() then
-            bottom=bottom+gap
+            local cardY=bottom+gap
+            local cardPadX,cardPadY=8*scale,6*scale
+            T.thenText:ClearAllPoints();T.thenText:SetPoint("TOPLEFT",cardPadX,-cardY-cardPadY);T.thenText:SetWidth(inner-2*cardPadX)
+            local innerY=cardY+cardPadY
             local lead=math.ceil(T.thenText:GetStringWidth())+4*scale
-            if guide and inner-lead>=110*scale then
+            local rowH
+            if guide and inner-2*cardPadX-lead>=110*scale then
                 T.thenText:SetWidth(lead)
-                bottom=bottom+layoutRow(T.thenButton,bottom,lead)+gap
+                rowH=layoutRow(T.thenButton,innerY,cardPadX+lead,cardPadX)
+                bottom=innerY+rowH+cardPadY
             else
-                bottom=bottom+math.max(spacing.hit*scale,T.thenText:GetStringHeight()+spacing.tight*scale)
-                bottom=bottom+layoutRow(T.thenButton,bottom)+gap
+                innerY=innerY+math.max(spacing.hit*scale,T.thenText:GetStringHeight()+spacing.tight*scale)
+                rowH=layoutRow(T.thenButton,innerY,cardPadX,cardPadX)
+                bottom=innerY+rowH+cardPadY
             end
+            T.thenCard:ClearAllPoints();T.thenCard:SetPoint("TOPLEFT",0,-cardY);T.thenCard:SetSize(inner,bottom-cardY)
+            T.thenCard:SetShown(true)
+            bottom=bottom+gap
         end
         return bottom
     end
     local travelling=guide and T.model.journey~=nil
+    local bodyIndent=showActive and not travelling and (indent+activeShift) or indent
+    local activeBodyW=showActive and not travelling and math.max(1,inner-bodyIndent-cardPad) or bodyWidth
     local function placeBody(y)
-        self.body:ClearAllPoints();self.body:SetPoint("TOPLEFT",indent,-y);self.body:SetWidth(bodyWidth)
+        self.body:ClearAllPoints();self.body:SetPoint("TOPLEFT",bodyIndent,-y);self.body:SetWidth(activeBodyW)
         self.body:SetShown((self.body:GetText() or "")~="")
         return self.body:IsShown() and y+self.body:GetStringHeight()+5 or y
     end
     local preceding=0
     if travelling then
         local instructionHeight=placeBody(0)
-        T.currentMark:SetHeight(top-titleY+instructionHeight)
+        T.currentMark:SetHeight(top-activeTop+instructionHeight)
         preceding=layoutItinerary(instructionHeight)
     end
-    T.reward:ClearAllPoints();T.reward:SetPoint("TOPLEFT",indent,-preceding);T.reward:SetWidth(bodyWidth)
+    T.reward:ClearAllPoints();T.reward:SetPoint("TOPLEFT",bodyIndent,-preceding);T.reward:SetWidth(activeBodyW)
     local rewardInset=T.reward.icon:IsShown() and 14*scale or 0
     T.reward.icon:ClearAllPoints();T.reward.icon:SetPoint("TOPLEFT",0,-2*scale);T.reward.icon:SetSize(11*scale,11*scale)
-    T.reward.text:ClearAllPoints();T.reward.text:SetPoint("TOPLEFT",rewardInset,0);T.reward.text:SetWidth(bodyWidth-rewardInset)
+    T.reward.text:ClearAllPoints();T.reward.text:SetPoint("TOPLEFT",rewardInset,0);T.reward.text:SetWidth(activeBodyW-rewardInset)
     T.reward:SetHeight(T.reward.text:GetStringHeight()+8*scale);T.reward:SetShown((T.reward.text:GetText() or "")~="")
     local childHeight=preceding+(T.reward:IsShown() and T.reward:GetHeight() or 0)
-    T.objectiveFrame:ClearAllPoints();T.objectiveFrame:SetPoint("TOPLEFT",indent,-childHeight);T.objectiveFrame:SetWidth(bodyWidth)
-    local goals=layoutObjectives(T.objectives,bodyWidth,scale)
+    T.objectiveFrame:ClearAllPoints();T.objectiveFrame:SetPoint("TOPLEFT",bodyIndent,-childHeight);T.objectiveFrame:SetWidth(activeBodyW)
+    local goals=layoutObjectives(T.objectives,activeBodyW,scale)
     T.objectiveFrame:SetHeight(math.max(1,goals));childHeight=childHeight+goals
     local queueHeight,alongHeight,alongCount,pickups,otherHeight=0,0,0,0,0
     for i,item in ipairs(T.displayRows or {}) do
@@ -2221,7 +2270,7 @@ function UI:LayoutTracker()
         local current=item.questId and item.questId==T.model.questId
         row:SetShown(not current)
         if not current then
-            if row.atStop then childHeight=childHeight+layoutRow(row,childHeight+4)+4
+            if row.atStop then childHeight=childHeight+layoutRow(row,childHeight+4,nil,cardPad)+4
             elseif row.along then
                 alongHeight=alongHeight+layoutRow(row,alongHeight);alongCount=alongCount+1
                 if item.kind=="accept" then pickups=pickups+1 end
@@ -2230,9 +2279,17 @@ function UI:LayoutTracker()
         end
     end
     if not travelling then childHeight=placeBody(childHeight) end
-    T.footer:ClearAllPoints();T.footer:SetPoint("TOPLEFT",indent,-childHeight);T.footer:SetWidth(bodyWidth)
+    T.footer:ClearAllPoints();T.footer:SetPoint("TOPLEFT",bodyIndent,-childHeight);T.footer:SetWidth(activeBodyW)
     T.footer:SetShown((T.footer:GetText() or "")~="")
     if T.footer:IsShown() then childHeight=childHeight+math.max(18*scale,T.footer:GetStringHeight()+spacing.gap*scale) end
+    local cardBodyH=not travelling and showActive and childHeight>0 and (childHeight+6*scale) or 0
+    T.activeCardBody:SetShown(cardBodyH>0)
+    T.activeCardSurface.rim.edges[2]:SetShown(cardBodyH==0)
+    if cardBodyH>0 then
+        T.activeCardBody:ClearAllPoints();T.activeCardBody:SetPoint("TOPLEFT",0,0);T.activeCardBody:SetSize(inner,cardBodyH)
+        T.currentMarkBody:ClearAllPoints();T.currentMarkBody:SetPoint("TOPLEFT",0,0);T.currentMarkBody:SetSize(2.5*scale,cardBodyH)
+        childHeight=cardBodyH+spacing.tight*scale
+    end
     T.gear:ClearAllPoints();T.gear:SetPoint("TOPLEFT",indent,-childHeight);T.gear:SetSize(bodyWidth,spacing.hit*scale)
     T.gear.icon:ClearAllPoints();T.gear.icon:SetPoint("LEFT");T.gear.icon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
     T.gear.text:ClearAllPoints();T.gear.text:SetPoint("LEFT",(spacing.smallIcon+spacing.gap)*scale,0)

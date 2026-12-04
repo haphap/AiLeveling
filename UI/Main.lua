@@ -51,7 +51,7 @@ local function inDetails(frame)
 end
 local daylightRoles={caption="small",body="body",task="body",heading="head",brand="title",title="title"}
 UI.metrics={tight=4,gap=8,padding=12,section=16,indent=24,icon=16,smallIcon=12,
-    guidePadding=14,guideIndent=25,detailInset=100,button=28,hit=24,scrollbar=16,radius=6,controlRadius=4}
+    guidePadding=14,guideIndent=25,detailInset=184,button=28,hit=24,scrollbar=16,radius=6,controlRadius=4}
 local metrics=UI.metrics
 local media="Interface\\AddOns\\AiLeveling\\Media\\"
 function UI:ClassColor()
@@ -257,15 +257,24 @@ function UI:Hairline(frame,borderColor)
     return handle
 end
 
-function UI:CardSurface(frame,fillColor,borderColor)
+function UI:CardSurface(frame,fillColor,borderColor,transparencyKey)
+    fillColor=fillColor or colors.card
+    borderColor=borderColor or colors.cardBorder
     local fill=frame:CreateTexture(nil,"BACKGROUND",nil,-6)
     fill:SetAllPoints()
-    fill:SetColorTexture(unpack(fillColor or colors.card))
-    local rim=self:Hairline(frame,borderColor or colors.cardBorder)
+    fill:SetColorTexture(unpack(fillColor))
+    local rim=self:Hairline(frame,borderColor)
     local card={fill=fill,rim=rim}
     function card:SetFill(r,g,b,a) fill:SetColorTexture(r,g,b,a or 1) end
     function card:SetBorder(r,g,b,a) rim:SetColor(r,g,b,a) end
     function card:SetShown(shown) fill:SetShown(shown);rim:SetShown(shown) end
+    if transparencyKey then
+        self:BindBackground(card,fillColor,transparencyKey,function(target,_,_,_,alpha)
+            local ratio=math.min(1,alpha/0.4)
+            target:SetFill(fillColor[1],fillColor[2],fillColor[3],(fillColor[4] or 1)*ratio)
+            target:SetBorder(borderColor[1],borderColor[2],borderColor[3],(borderColor[4] or 1)*ratio)
+        end)
+    end
     return card
 end
 
@@ -608,34 +617,60 @@ function UI:Create()
     local close=self:ListButton(self.details,"×",26,function() self.details:Hide() end,"guideName")
     close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
     self.tabs = {}
-    local side=CreateFrame("Frame",nil,self.details);side:SetSize(84,598)
-    side:SetPoint("TOPLEFT",1,-1)
+    local side=CreateFrame("Frame",nil,self.details);side:SetSize(168,600)
+    side:SetPoint("TOPLEFT",0,0)
     local sideFill=side:CreateTexture(nil,"BACKGROUND",nil,-6)
     sideFill:SetAllPoints();side.fill=sideFill
     self:BindBackground(sideFill,{0,0,0},"detailTransparency",function(texture,_,_,_,alpha)
         texture:SetColorTexture(0,0,0,alpha*0.35)
     end)
     local divider=self.details:CreateTexture(nil,"BACKGROUND")
-    divider:SetPoint("TOPLEFT",86,-1);divider:SetPoint("BOTTOMLEFT",86,1);divider:SetWidth(1)
+    divider:SetPoint("TOPLEFT",169,0);divider:SetPoint("BOTTOMLEFT",169,0);divider:SetWidth(1)
     divider:SetColorTexture(unpack(colors.line))
-    self.detailMark=side:CreateTexture(nil,"ARTWORK")
-    self.detailMark:SetTexture(media.."compass.tga");self.detailMark:SetSize(24,24);self.detailMark:SetPoint("TOP",0,-14)
+    local brandBox=CreateFrame("Frame",nil,side)
+    brandBox:SetSize(28,28);brandBox:SetPoint("TOPLEFT",14,-14)
+    self:CardSurface(brandBox,colors.pillGold,colors.cardActiveBorder,"detailTransparency")
+    self.detailMark=brandBox:CreateTexture(nil,"ARTWORK")
+    self.detailMark:SetTexture(media.."compass.tga");self.detailMark:SetSize(16,16);self.detailMark:SetPoint("CENTER")
+    local brandTitle=self:Text(side,"guideAction",colors.gold)
+    brandTitle:SetPoint("TOPLEFT",50,-13);brandTitle:SetText("AILeveling")
+    local brandSub=self:Text(side,"guideNote",colors.muted)
+    brandSub:SetPoint("TOPLEFT",50,-30);brandSub:SetText("少跑路 · 多经验")
+    local brandRule=side:CreateTexture(nil,"ARTWORK")
+    brandRule:SetPoint("TOPLEFT",12,-54);brandRule:SetPoint("TOPRIGHT",-12,-54);brandRule:SetHeight(1)
+    brandRule:SetColorTexture(unpack(colors.line))
     local pages={
-        {1,"练级任务","compass"}, {9,"职业任务","class"}, {10,"练级区域","location"},
-        {8,"专业任务","profession"}, {11,"坐骑任务","mount"}, {4,"地下城","entry"},
-        {2,"任务链","chain"}, {7,"服务","talk","附近服务"}, {5,"设置","settings"}, {6,"数据","xp","运行数据"},
+        {1,"练级任务","compass"}, {4,"地下城","entry"}, {9,"职业任务","class"}, {10,"练级区域","location"},
+        {8,"专业任务","profession"}, {11,"坐骑任务","mount"},
+        {2,"任务链","chain"}, {7,"附近服务","talk","附近服务"}, {5,"设置","settings"}, {6,"运行数据","xp","运行数据"},
     }
     for n,page in ipairs(pages) do
         local id,label,icon,heading=unpack(page)
-        local b=self:ListButton(side,label,76,function() self:SelectTab(id) end,"caption")
+        local b=self:ListButton(side,label,152,function() self:SelectTab(id) end,"guideBody")
         b.heading=heading or label
-        b:SetPoint("TOPLEFT",4,-50-(n-1)*47);b:SetHeight(44)
-        b.icon=self:Text(b,"body");b.icon:SetPoint("TOP",0,-4)
+        local groupGap=(n>=3 and 6 or 0)+(n>=7 and 6 or 0)
+        b:SetPoint("TOPLEFT",8,-64-(n-1)*38-groupGap);b:SetHeight(34)
+        b.icon=self:Text(b,"body");b.icon:SetPoint("LEFT",12,0)
         b.icon:SetText(self:Icon(icon,14))
-        b.text:ClearAllPoints();b.text:SetPoint("TOP",b.icon,"BOTTOM",0,-2)
+        b.text:ClearAllPoints();b.text:SetPoint("LEFT",34,0);b.text:SetJustifyH("LEFT")
         self.tabs[id]=b
     end
     self.tabMark=side:CreateTexture(nil,"ARTWORK");self.tabMark:SetWidth(2.5)
+    local charFooter=CreateFrame("Frame",nil,side)
+    charFooter:SetPoint("BOTTOMLEFT",0,0);charFooter:SetPoint("BOTTOMRIGHT",0,0);charFooter:SetHeight(52)
+    local charRule=charFooter:CreateTexture(nil,"ARTWORK")
+    charRule:SetPoint("TOPLEFT",12,0);charRule:SetPoint("TOPRIGHT",-12,0);charRule:SetHeight(1)
+    charRule:SetColorTexture(unpack(colors.line))
+    charFooter.label=self:Text(charFooter,"guideNote",colors.white)
+    charFooter.label:SetPoint("TOPLEFT",14,-12);charFooter.label:SetWidth(104);charFooter.label:SetMaxLines(1)
+    charFooter.pct=self:Text(charFooter,"guideNote",colors.gold)
+    charFooter.pct:SetPoint("TOPRIGHT",-14,-12);charFooter.pct:SetJustifyH("RIGHT")
+    charFooter.barBack=charFooter:CreateTexture(nil,"BACKGROUND")
+    charFooter.barBack:SetPoint("TOPLEFT",14,-32);charFooter.barBack:SetSize(140,4)
+    charFooter.barBack:SetColorTexture(1,1,1,0.10)
+    charFooter.barFill=charFooter:CreateTexture(nil,"ARTWORK")
+    charFooter.barFill:SetPoint("TOPLEFT",14,-32);charFooter.barFill:SetSize(1,4)
+    self.charFooter=charFooter
     self.detailHeading=self:Text(self.details,"title",colors.white)
     self.detailHeading:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.detailHeading:SetText("练级任务")
     self.detailRule=self.details:CreateTexture(nil,"ARTWORK")
@@ -736,8 +771,24 @@ function UI:ShowText(text,heading)
     self.copyBox:SetFocus();self.copyBox:HighlightText();self.scroll:SetVerticalScroll(0)
 end
 
+function UI:UpdateDetailSidebar()
+    local footer=self.charFooter
+    if not footer then return end
+    local state=A.state or {}
+    local level=state.level
+    local className=state.className or (UnitClass and UnitClass("player")) or ""
+    footer.label:SetText(level and (level.." 级 "..className) or "角色信息")
+    local maxXP=state.maxXP or 0
+    local ratio=level and level>=60 and 1 or (maxXP>0 and math.max(0,math.min(1,(state.xp or 0)/maxXP)) or 0)
+    footer.pct:SetText(level and level>=60 and "满级" or maxXP>0 and string.format("%.0f%%",ratio*100) or "")
+    footer.barFill:SetColorTexture(self:Accent())
+    footer.barFill:SetSize(math.max(1,140*ratio),4)
+    footer.barFill:SetShown(ratio>0)
+end
+
 function UI:SelectTab(index,reuse)
     if not self.tabs[index] then index=1 end
+    self:UpdateDetailSidebar()
     self.exporting = false
     self.copyBox:ClearFocus(); self.copyBox:Hide(); self.detailText:Show()
     if self.selectedTab~=index then self.Browser:ClearSearch();self.scroll:SetVerticalScroll(0) end
