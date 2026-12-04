@@ -485,7 +485,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         A.Instances:Request()
     elseif event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="PLAYER_UPDATE_RESTING" then
         local batch=A.state.taskBatch
-        if event=="PLAYER_UPDATE_RESTING" or batch and not (batch.entered or A.state.inInstance) then A:RequestRefresh() end
+        if event=="PLAYER_UPDATE_RESTING" or A.state.inInstance and A.state.instanceId==349 or batch and not (batch.entered or A.state.inInstance) then A:RequestRefresh() end
     elseif event=="MINIMAP_UPDATE_TRACKING" then
         A.Navigation:DrawPins()
     elseif event=="LOOT_OPENED" or event=="CHAT_MSG_COMBAT_XP_GAIN" or event=="UPDATE_EXHAUSTION" or event=="CHAT_MSG_ADDON" then

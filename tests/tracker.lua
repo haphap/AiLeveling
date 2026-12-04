@@ -768,6 +768,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
         TaskInstance=function() end,TaskApproach=function(a) return a end,CanContinueTask=function() return true end,
         TaskRewards=function() return {count=2,ready=1,unknownXP=0,xp=100} end,
         GroupStatus=function() end,EncounterProgress=function() end,TaskActivityText=function() end}
+    assert(loadfile("Planner/DungeonRoute.lua"))("AiLeveling",B)
     B.Travel={Walk=function() end}
     local direction,scored=0,0
     ui.Dungeon.TaskDirection=function() direction=direction+1;return "查看宝箱" end
@@ -816,6 +817,8 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     view.tabs.loot:Click();eq(scored,1);assert(view.loot:IsShown() and not view.questScroll:IsShown())
     view.loot.source:Click();B.menu["第二位  ·  1 件"].callback()
     assert(view.loot.items:GetText():find("item:102",1,true))
+    view.tabs.route:Click()
+    assert(view.questScroll:IsShown() and view.pickups:GetText():find("入口") and not view.loot:IsShown())
     view.tabs.quests:Click();assert(not view.loot:IsShown())
     browser.info:SetVerticalScroll(15);atlas.resize:Click();atlas.canvas.pins[1]:Click();eq(view.tab,"loot");eq(atlas.canvas:GetWidth(),split)
     eq(view.boss,1);eq(scored,3);eq(browser.info:GetVerticalScroll(),15)

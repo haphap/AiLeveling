@@ -4,7 +4,7 @@
 ## Notes-zhCN: 根据角色状态衔接任务、导航与任务物品。开发构建。
 ## Notes: Adaptive leveling assistant (development build).
 ## Author: AiLeveling
-## Version: 0.1.304-dev
+## Version: 0.1.305-dev
 ## Dependencies: QuestieDB, HereBeDragons
 ## OptionalDeps: WaypointUI, DaylightUI, ShortestPathForever, DungeonsForever
 ## SavedVariables: AiLevelingDB
@@ -51,6 +51,7 @@ Planner/Gear.lua
 Planner/Progression.lua
 Planner/Supplies.lua
 Planner/Dungeon.lua
+Planner/DungeonRoute.lua
 Planner/DungeonTasks.lua
 Planner/Planner.lua
 Planner/Selection.lua

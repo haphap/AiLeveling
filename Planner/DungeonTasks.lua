@@ -92,6 +92,10 @@ function D.OrderTaskObjectives(stages,state,data)
         target[#target+1]=stage
     end
     if not hasInstance or #nearby==0 then return end
+    if D.SortRunSteps and state.inInstance then
+        local d=D.Catalog()["reference:"..tostring(state.instanceId)]
+        if d then D.SortRunSteps(nearby,d,state) end
+    end
     for _,stage in ipairs(remaining) do nearby[#nearby+1]=stage end
     local changed=false
     for i,stage in ipairs(nearby) do if stages[i]~=stage then changed=true;break end end
@@ -189,9 +193,11 @@ function D.TaskApproach(action,state,data)
             end
         end
     end
-    nearest=fastest or nearest
+    local hint,door
+    if D.RunEntrance then hint,door=D.RunEntrance(instance,state,action) end
+    nearest=door or fastest or nearest
     return {kind="dungeonEnter",questAction=questAction,questId=action.questId,title=action.title,position=nearest,siteName=instance.title,
-        text=instance.entryHint or "前往"..instance.title.."入口，进入副本后继续任务。"}
+        text=hint or instance.entryHint or "前往"..instance.title.."入口，进入副本后继续任务。"}
 end
 
 function D.TaskEntryIssue(choice,state,data,options)
@@ -842,6 +848,7 @@ function D.TaskJourney(d,choices,state,data)
             end
         end
     end
+    if D.SortRunSteps then D.SortRunSteps(journey.inside,d,state) end
     -- Return visits to the same actual recipient stay adjacent even across different quests.
     local function recipientKey(step)
         local p=step.recipient
@@ -945,6 +952,13 @@ function D.TaskBatchStage(choices,state,data)
     -- After finishing the run, collect its rewards before starting another set of pickups.
     if #handins>0 and not unfinished then
         return #insideHandins>0 and insideHandins or handins
+    end
+    if D.FirstRunChoices and state.inInstance and state.taskBatch then
+        local d=D.Catalog()[state.taskBatch.id]
+        if d and d.instanceId==state.instanceId then
+            local ranked=D.FirstRunChoices(#here>0 and here or preferred,d,state)
+            if ranked then return ranked end
+        end
     end
     if #here>0 then return here end
     if #pickups>0 then return pickups end

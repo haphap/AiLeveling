@@ -1928,7 +1928,7 @@ function UI:RenderTracker(along)
     if reminder then guidance=reminder..(guidance~="" and ("\n"..guidance) or "") end
     local grind=A.CombatXP and A.CombatXP.grindHint
     if grind and not A.char.paused and not model.dungeonName then guidance=guidance..(guidance~="" and "\n" or "")..grind end
-    self.body:SetMaxLines((reminder or grind or model.dungeonStep) and 0 or 2)
+    self.body:SetMaxLines((reminder or grind or model.dungeonStep or model.runRoute) and 0 or 2)
     self.body:SetText(guidance)
     self.body:SetTextColor(unpack((model.feedback or model.kind=="turnin") and palette.green or guide and palette.muted or palette.white))
     T.questTitle.detail=model.dungeonName and "点击查看副本任务详情" or (place and (place.."\n") or "")..table.concat(lines,"\n")
@@ -1961,7 +1961,7 @@ function UI:RenderTracker(along)
                 row.section=text(row,"guideNote",palette.muted)
                 row.section:SetPoint("TOPLEFT")
             end
-            row.section:SetText(({focus="当前追踪",objective="本内目标",turnin="本内可交",accept="本内可接",outside="出本后处理",outsideAccept="需在本外接取",beforePortal="入口洞穴待完成",unknown="地点待确认",related="其他关联任务"})[group])
+            row.section:SetText(item.runOrder and "本内任务顺序" or ({focus="当前追踪",objective="本内目标",turnin="本内可交",accept="本内可接",outside="出本后处理",outsideAccept="需在本外接取",beforePortal="入口洞穴待完成",unknown="地点待确认",related="其他关联任务"})[group])
             row.section:SetTextColor(unpack(group=="focus" and palette.gold or palette[tone]));row.section:Show()
         elseif row.section then
             row.section:Hide()
@@ -2653,6 +2653,7 @@ local function dungeonGuideSteps(d,state)
             group[#group+1]=action
         end
     end
+    if A.Dungeon.SortRunSteps then A.Dungeon.SortRunSteps(inside,d,state) end
     return inside,other,UI.DungeonPickupSummary(rows,state,d),dungeonEncounters(inside,state,runHints[d.instanceId])
 end
 
@@ -2741,11 +2742,15 @@ function UI:DungeonTrackerModel(state,action)
         tracker.instanceRoster=roster
         tracker.currentScroll:SetVerticalScroll(0)
     end
-    if not roster.inside or roster.dungeon~=dungeon or roster.revision~=state.revision or roster.indexReady~=A.indexReady then
+    local encounter=A.Dungeon.encounterVisit
+    local kills=encounter and encounter.instanceId==visit and encounter.count or 0
+    if not roster.inside or roster.dungeon~=dungeon or roster.revision~=state.revision or roster.indexReady~=A.indexReady or roster.kills~=kills then
         if dungeon and A.indexReady then
             roster.inside,roster.other,roster.pickups,roster.encounters,roster.afterKill=dungeonGuideSteps(dungeon,state)
         else roster.inside,roster.other,roster.pickups,roster.encounters,roster.afterKill={},{},nil,nil,nil end
-        roster.dungeon,roster.revision,roster.indexReady=dungeon,state.revision,A.indexReady
+        roster.dungeon,roster.revision,roster.indexReady,roster.kills=dungeon,state.revision,A.indexReady,kills
+        roster.byQuest={}
+        for _,step in ipairs(roster.inside) do roster.byQuest[step.questId]=step end
     end
     local model={dungeonName=state.instanceName or dungeon and dungeon.title or "地下城",dungeonId=dungeon and dungeon.id,
         title="副本任务",rows={},objectives={},along={}}
@@ -2768,7 +2773,7 @@ function UI:DungeonTrackerModel(state,action)
             if o.finished or not step.insideObjectives or step.insideObjectives[i] then goals[#goals+1]=o end
         end
         if #goals>0 and not step.stageLabel and not (step.position and step.position.travelHint) then hint=nil end
-        hint=step.runHint or hint
+        hint=step.runHint or step.routeCue and step.routeCue.text or hint
         if kind=="accept" and not step.related and state.questLimit and state.questCount and state.questCount>=state.questLimit then
             hint=(hint and hint.." · " or "").."任务日志已满"
         end
@@ -2777,7 +2782,7 @@ function UI:DungeonTrackerModel(state,action)
         if focus and focus.questId==id and (A.Navigation.manual or inside or not dungeon or not A.indexReady) then group="focus" end
         seen[id]=step.title or ("任务 #"..id)
         model.rows[#model.rows+1]={group=group,questId=id,title=seen[id],questLevel=active and active.level or step.questLevel,kind=kind,status=status,accepted=active~=nil,related=step.related,
-            progress=hint or "",objectives=goals,dungeonAction=(step.position or step.areaId or step.dungeonStep or not step.stageLabel and step.text) and step or nil}
+            progress=hint or "",routeCue=step.routeCue,objectives=goals,dungeonAction=(step.position or step.areaId or step.dungeonStep or not step.stageLabel and step.text) and step or nil}
     end
     if focus and statuses[focus.kind] then
         local focusStep,focusInside
@@ -2815,7 +2820,56 @@ function UI:DungeonTrackerModel(state,action)
             end
         end
     end
+    -- Interleave pickups, kills and hand-ins in walk order, retaining manual focus.
+    if dungeon and A.Dungeon.SortRunSteps and #roster.inside>0 then
+        local remaining,byId={},{}
+        for _,row in ipairs(ordered) do byId[row.questId]=row end
+        for _,step in ipairs(roster.inside) do
+            local row=byId[step.questId]
+            if row and not step.related and not step.blocked then remaining[#remaining+1]=row;byId[step.questId]=nil end
+        end
+        if #remaining>0 then
+            if focus and A.Navigation.manual and byId[focus.questId] then
+                table.insert(remaining,1,byId[focus.questId]);byId[focus.questId]=nil
+            elseif focus and (A.Navigation.manual or state.locked==focus.questId) then
+                for i,row in ipairs(remaining) do
+                    if row.questId==focus.questId then table.remove(remaining,i);table.insert(remaining,1,row);break end
+                end
+            end
+            if not A.char.paused and not state.dead then
+                local first,second=remaining[1],remaining[2]
+                model.runRoute=true
+                model.instruction="先"..({accept="接取",turnin="交付",objective="做"})[first.kind].."《"..first.title.."》"
+                if first.routeCue and first.routeCue.text then model.instruction=model.instruction.." · "..first.routeCue.text
+                elseif first.progress~="" then model.instruction=model.instruction.." · "..first.progress
+                elseif first.objectives[1] then model.instruction=model.instruction.." · "..(first.objectives[1].text or "") end
+                if second then model.instruction=model.instruction.."\n接下来 · "..second.title end
+            end
+            for i,row in ipairs(remaining) do row.number=i;row.runOrder=row.group~="focus" end
+            for _,row in ipairs(ordered) do if byId[row.questId] then remaining[#remaining+1]=row end end
+            ordered=remaining
+        end
+    end
     model.rows=ordered
+    if not model.instruction and not A.char.paused and not state.dead then
+        for _,row in ipairs(ordered) do
+            if row.group=="beforePortal" or row.group=="outside" and row.kind=="turnin" then
+                model.instruction=(row.group=="beforePortal" and "入口洞穴待完成 · " or "出本交付 · ")..row.title.."\n"..row.progress
+                model.runRoute=true
+                break
+            end
+        end
+    end
+    if model.runRoute and dungeon and not A.Navigation.manual and not state.locked then
+        for _,step in ipairs(roster.other) do
+            local detail=step.beforePortal and step.dungeonStep
+            local source=detail and detail.sources and detail.sources[1]
+            if source and (source.object==178907 or source.npc==13718) and not (model.instruction or ""):find(detail.text,1,true) then
+                model.instruction="进门前漏项 · "..detail.text.."\n"..model.instruction
+                break
+            end
+        end
+    end
     if #model.rows==0 and not model.instruction then
         model.instruction=A.indexReady and "当前没有可显示的副本任务。" or "正在读取副本任务。"
     end
@@ -2887,6 +2941,12 @@ local function navigationInstruction(action,journey)
         else
             detail=location..(detail and ("\n"..detail) or "")
         end
+    end
+    local roster=UI.tracker and UI.tracker.instanceRoster
+    local step=roster and roster.visit==A.state.instanceId and roster.byQuest and roster.byQuest[action.questId]
+    if step and step.kind==action.kind and step.routeCue and step.routeCue.text and
+        (not action.objectiveIndex or not step.objectiveIndex or action.objectiveIndex==step.objectiveIndex) then
+        detail=step.routeCue.text
     end
     return title..hint,detail,following,stepIcon(action),following and stepIcon(nextStep),counter
 end

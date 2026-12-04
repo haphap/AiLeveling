@@ -2,18 +2,7 @@ local _,A=...
 local UI=A.UI
 local B=UI.Browser
 
--- These four instance IDs contain several independently illustrated wings.
-local wings={
-    [189]={"sm_graveyard","sm_library","sm_armory","sm_cathedral"},
-    [229]={"lower_blackrock_spire","upper_blackrock_spire"},
-    [329]={"stratholme_main","stratholme_service"},
-    [429]={"dire_maul_east","dire_maul_west","dire_maul_north"},
-}
-local wingLabels={
-    sm_graveyard="墓地",sm_library="图书馆",sm_armory="军械库",sm_cathedral="大教堂",
-    lower_blackrock_spire="下层",upper_blackrock_spire="上层",stratholme_main="正门",stratholme_service="后门",
-    dire_maul_east="东区",dire_maul_west="西区",dire_maul_north="北区",
-}
+local wings,wingLabels=A.Dungeon.atlasWings,A.Dungeon.wingLabels
 local function atlasIDs(instance,ns)
     return wings[instance] or {ns and ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[instance]}
 end

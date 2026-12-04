@@ -1,7 +1,7 @@
 -- Run with the pinned database and the same arguments as tools/quest_runtime.lua.
 local root=assert(arg[1])
 local A,db=dofile(root.."/tools/quest_runtime.lua")
-for _,file in ipairs({"Planner/DungeonTasks.lua","UI/Main.lua","UI/Tracker.lua"}) do
+for _,file in ipairs({"Planner/DungeonTasks.lua","Planner/DungeonRoute.lua","UI/Main.lua","UI/Tracker.lua"}) do
     assert(loadfile(root.."/"..file))("AiLeveling",A)
 end
 local s=dofile(root.."/tests/fixtures.lua").State()
@@ -12,6 +12,13 @@ A.char,A.state,A.settings,A.indexReady={},s,{},true
 local hud=A.UI
 hud.tracker={currentScroll={GetVerticalScroll=function() return 0 end,SetVerticalScroll=function() end}}
 C_Timer={After=function() end}
+-- Optional installed journal. The addon must also work with QuestieDB alone.
+if arg[8] then
+    DF_NS={}
+    for _,name in ipairs({"InstanceMap","DungeonEntry","DungeonQuests","DungeonQuestFlow"}) do
+        assert(loadfile(arg[8].."/Data_"..name..".lua"))("DungeonsForever",DF_NS)
+    end
+end
 local checked=0
 for _,d in pairs(A.Dungeon.Catalog()) do
     s.instanceId,s.instanceName=d.instanceId,d.title
@@ -26,6 +33,9 @@ for _,d in pairs(A.Dungeon.Catalog()) do
             assert(not later,d.title)
         else later=true end
     end
+    local rows=A.Dungeon.Tasks(d,s,A.Data,nil,true)
+    local overview=A.Dungeon.RunOverview(d,s,rows,A.Data)
+    assert(type(overview)=="string" and #overview>0,d.title)
     checked=checked+1
 end
 assert(checked==39)
@@ -133,3 +143,77 @@ s.quests[plantQuest].ready=true
 rows,roster=render()
 assert(rows[plantQuest].group=="outside" and not roster.encounters["object:178908"] and not roster.encounters[13696])
 print(s.faction..": prophet, five gem inventory stages, combination, empty and filled vial, vine credit and outdoor turn-ins.")
+
+
+local d=A.Dungeon.Catalog()["reference:349"]
+local rod={text="塞雷布拉斯魔棒",type="item",targetKind="item",targetId=17702}
+local diamond={text="塞雷布拉斯钻石",type="item",targetKind="item",targetId=17703}
+s.bags={}
+s.quests={[7044]={title="玛拉顿的传说",objectives={diamond,rod}},[plantQuest]={title="维利塔恩的污染",objectives={
+    {type="item",targetId=17696},{type="monster",targetId=13696,numRequired=8,numFulfilled=0}}}}
+s.completed={}
+s.inInstance=false
+local function entry()
+    return A.Dungeon.TaskApproach({kind="dungeonEnter",areaId=2100,title=d.title},s,A.Data)
+end
+assert(entry().kind=="dungeonEnter" and entry().text:find("橙门") and entry().text:find("装水"))
+s.bags[17696]=1;s.inInstance=true
+local function instructions()
+    s.revision=s.revision+1
+    return hud:DungeonTrackerModel(s).instruction
+end
+s.bags[17696]=nil
+assert(instructions():find("进门前漏项") and instructions():find("装水"))
+s.bags[17696]=1
+assert(instructions():find("8 株"))
+local choices={}
+for _,id in ipairs({plantQuest,7044}) do
+    choices[#choices+1]={questId=id,status="objective",currentInstance=true,
+        actions={{kind="objective",questId=id,areaId=2100}}}
+end
+s.taskBatch={id=d.id,baselines={}}
+assert(A.Dungeon.TaskBatchStage(choices,s,A.Data)[1].questId==plantQuest)
+
+s.maraudonWing="purple"
+assert(instructions():find("维利塔恩并拾取塞雷布拉斯钻石"))
+assert(A.Dungeon.TaskBatchStage(choices,s,A.Data)[1].questId==7044)
+s.taskBatch=nil
+local stages={{kind="objective",targetId=17702,questId=7044},{kind="objective",targetId=17703,questId=7044}}
+A.Dungeon.SortRunSteps(stages,d,s)
+assert(stages[1].targetId==17703)
+s.bags[17703]=1;diamond.finished=true
+s.maraudonWing="orange"
+s.quests[plantQuest].ready=true
+assert(instructions():find("诺克赛恩并拾取塞雷布拉斯魔棒"))
+s.bags[17702]=1;rod.finished=true;s.quests[7044].ready=true
+assert(instructions():find("塞雷布拉斯交付"))
+s.quests[7044]=nil;s.completed[7044]=true
+assert(instructions():find("节杖"))
+s.quests={[s.faction=="Alliance" and 7065 or 7064]={title="大地的污染",objectives={{type="monster",targetId=12201}}}}
+s.inInstance=false;s.bags[17191]=1
+assert(entry().text:find("使用塞雷布拉斯节杖"))
+s.bags[17191]=nil;assert(not entry().text:find("使用塞雷布拉斯节杖"))
+s.inInstance=true
+A.Dungeon.encounterVisit={instanceId=349,difficulty=s.instanceDifficultyId,kills={[429]="瑟莱德丝公主"}}
+assert(instructions():find("刚出现的扎尔塔"))
+print("PASS route: orange pool, alternate purple entry, both real drops, Celebras, optional scepter shortcut, post-Princess pickup")
+
+-- A book belongs to the library even though the cathedral guide recaps all four wings.
+if arg[8] then
+    local abbey=A.Dungeon.Catalog()["reference:189"]
+    local id,item=s.faction=="Alliance" and 1050 or 1049,s.faction=="Alliance" and 5536 or 5535
+    s.inInstance=false;s.instanceId=nil;s.quests={[id]={objectives={{type="item",targetId=item}}}}
+    local cue=A.Dungeon.RunCue(abbey,s,{kind="objective",questId=id})
+    assert(cue and cue.door=="图书馆" and cue.text,cue and cue.door)
+    local hint,gate=A.Dungeon.RunEntrance(abbey,s,{kind="dungeonEnter"})
+    assert(hint:find("图书馆",1,true) and gate.map==1420)
+    local rows={{id=id,title="书籍",allowed=true,group=2,areaId=796}}
+    local route=A.Dungeon.RunOverview(abbey,s,rows,A.Data)
+    assert(route:find("驯犬者洛克希") and route:find(s.faction=="Alliance" and "泰坦神话" or "堕落者纲要"))
+    assert(not route:find("|cffffcf76大教堂|r"))
+    s.quests[id].ready=true
+    rows={{id=id,title="书籍",allowed=true,group=1,position={map=1455,x=.5,y=.5,entityName="交付人"}}}
+    route=A.Dungeon.RunOverview(abbey,s,rows,A.Data)
+    assert(route:find("出本交付") and route:find("交付人") and not route:find("入口"))
+    print("PASS route: correct faction library book, library-only instructions, actual door and hand-in-only itinerary")
+end

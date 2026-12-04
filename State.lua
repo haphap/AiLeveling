@@ -351,6 +351,10 @@ function State:Refresh(force, manual)
         if s.inInstance then s.instanceDifficultyId=info[3] end
     end
     if s.instanceId==nil and UnitPosition then s.instanceId=select(4,UnitPosition("player")) end
+    if s.inInstance and s.instanceId==349 and A.Dungeon and A.Dungeon.MaraudonWing and GetSubZoneText then
+        s.maraudonWing=A.Dungeon.MaraudonWing(GetSubZoneText())
+        fingerprint[#fingerprint+1]=s.maraudonWing or ""
+    end
     s.dead = UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") or false
     self:Qualifications(s, A.Data and A.Data.requirements)
     local qualifications=qualificationKey(s)

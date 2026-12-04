@@ -1096,7 +1096,7 @@ local scion={npc=13696,object=178908,area=2100}
 
 function D.DungeonStepItem(id,quests)
     return quests and ((quests[7067] and (id==17757 or id==17758 or id>=17761 and id<=17765))
-        or ((quests[7029] or quests[7041]) and id==17696))
+        or ((quests[7029] or quests[7041]) and id==17696) or (quests[7044] and (id==17702 or id==17703)))
 end
 
 function D:DungeonObjectiveStep(id,state)
@@ -1131,7 +1131,14 @@ function D:DungeonObjectiveStep(id,state)
             return {index=index,inventory=true,text="五颗宝石已齐，在背包中使用宝石，与灵魂坠饰合成联合坠饰。"}
         end
         local sources=#localSources>0 and localSources or others
-        return {index=index,sources=sources,area=sources[1].area,
+        local nextSource=sources[1]
+        if nextSource.gem~=17761 then
+            local preferred=nextSource.area==405 and 17763 or state.maraudonWing=="purple" and 17764 or 17765
+            for _,k in ipairs(sources) do
+                if k.gem==preferred then nextSource=k;break end
+            end
+        end
+        return {index=index,sources=sources,nextSource=nextSource,area=nextSource.area,
             text="对可汗之魂使用灵魂坠饰，击败后拾取宝石。还缺"..table.concat(missing,"、").."。"}
     end
     local plants,plantIndex,water,waterIndex
@@ -1156,7 +1163,7 @@ local function dungeonStepPoints(data,step,state)
         local p=state.position
         best={map=p.map,x=p.x,y=p.y,label="当前任务物品"}
     end
-    for _,source in ipairs(step.sources or {}) do
+    for _,source in ipairs(step.nextSource and {step.nextSource} or step.sources or {}) do
         local kind=source.npc and "npc" or "object"
         local entity=source.npc and data.db.Npc or data.db.Object
         local id=source.npc or source.object
@@ -1340,7 +1347,9 @@ end
 
 function D:ObjectiveTarget(q,state)
     local best,bestDistance
+    local preferred=q.id==7044 and A.Dungeon and A.Dungeon.PreferredScepterItem and A.Dungeon.PreferredScepterItem(state)
     for _,point in ipairs(self:ObjectiveTargets(q,state)) do
+        if preferred and point.targetId==preferred then return point end
         local distance=A.Navigation:Distance(state.position,point)
         if preferObjective(state,point,distance,best,bestDistance) then
             best,bestDistance=point,distance

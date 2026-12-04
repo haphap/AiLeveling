@@ -18,7 +18,7 @@ local function fixture()
         settings={minutes=60,gearPreference="xp",dungeons=true,role="DAMAGER"},
         DungeonCatalog={version="1.60.1",build="70862",entries={ref=d}}}
     for _,file in ipairs({"State.lua","Planner/Eligibility.lua","Planner/Chains.lua","Planner/Travel.lua","Planner/Gear.lua",
-        "Planner/Progression.lua","Planner/Supplies.lua","Planner/Dungeon.lua","Planner/DungeonTasks.lua",
+        "Planner/Progression.lua","Planner/Supplies.lua","Planner/Dungeon.lua","Planner/DungeonRoute.lua","Planner/DungeonTasks.lua",
         "Planner/TaskGuide.lua","Planner/TaskQueue.lua","Planner/Planner.lua","Planner/Selection.lua","UI/Main.lua","UI/Tracker.lua"}) do
         assert(loadfile(file))("AiLeveling",B)
     end

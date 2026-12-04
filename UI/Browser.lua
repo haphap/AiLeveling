@@ -1359,11 +1359,11 @@ function B:DungeonDetail(e)
             if previous then view.prevPage=button else view.nextPage=button end
         end
         view.tabs={}
-        for i,label in ipairs({"任务","装备掉落"}) do
-            local tab=i==1 and "quests" or "loot"
+        for i,label in ipairs({"任务","路线","装备掉落"}) do
+            local tab=({"quests","route","loot"})[i]
             view.tabs[tab]=A.UI:ListButton(view,label,1,function()
                 if view.tab==tab then return end
-                view.tab=tab;self:DungeonDetail(self.selected)
+                view.tab=tab;view.questScroll:SetVerticalScroll(0);self:DungeonDetail(self.selected)
             end,"guideLabel")
         end
         view.chart=newProgressChart(self,view,dungeonStates,{"副本任务完成度","本次可做","任务经验"},function()
@@ -1473,8 +1473,8 @@ function B:DungeonDetail(e)
         x,sideWidth,y=0,width,mapBottom
     end
     local tabHeight=metrics.button*A.UI:FontScale()
-    local tabWidth=sideWidth/2
-    for i,key in ipairs({"quests","loot"}) do
+    local tabWidth=sideWidth/3
+    for i,key in ipairs({"quests","route","loot"}) do
         local button=view.tabs[key]
         button:SetShown(not view.mapWide)
         button:SetPoint("TOPLEFT",x+(i-1)*tabWidth,-y);button:SetSize(tabWidth,tabHeight)
@@ -1483,10 +1483,22 @@ function B:DungeonDetail(e)
     local bodyTop=y+tabHeight+metrics.tight
     local bottom=math.max(mapBottom,y+205*A.UI:FontScale())
     local height=bottom-bodyTop
-    view.questScroll:SetShown(not view.mapWide and view.tab=="quests")
+    view.questScroll:SetShown(not view.mapWide and view.tab~="loot")
     view.pager:Hide()
     if view.mapWide then
         if view.loot then view.loot:Hide() end
+    elseif view.tab=="route" then
+        if view.loot then view.loot:Hide() end
+        for _,row in ipairs(view.rows) do row:Hide() end
+        local span=math.max(1,sideWidth-22)
+        view.pickups:ClearAllPoints();view.pickups:SetPoint("TOPLEFT")
+        if view.routeId~=e.key or view.routeRevision~=A.state.revision or view.routeIndexed~=A.indexReady then
+            view.routeText=A.Dungeon.RunOverview(e.dungeon,A.state,e.steps or e.tasks,A.Data)
+            view.routeId,view.routeRevision,view.routeIndexed=e.key,A.state.revision,A.indexReady
+        end
+        view.pickups:SetWidth(span);view.pickups:SetText(view.routeText)
+        view.questContent:SetSize(span,view.pickups:GetStringHeight()+metrics.gap)
+        view.questScroll:ClearAllPoints();view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(span,height)
     elseif view.tab=="quests" then
         if view.loot then view.loot:Hide() end
         local span=math.max(1,sideWidth-22)
