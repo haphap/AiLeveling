@@ -607,6 +607,14 @@ end
 if arg[1]=="assist" then
     local info=A.QuestAssist.info
     assert(math.abs(verticalGap(info.text,info.hint)-A.UI.metrics.tight*A.UI:FontScale())<0.01)
+    local nav=A.UI.tracker
+    for _,part in ipairs({nav.navNext,nav.navNextIcon,nav.navCount}) do
+        if part:IsShown() then
+            local above=verticalGap(nav.navRule,part)
+            local below=verticalGap(part,info.rule)
+            assert(math.abs(above-below)<0.01,("下一步上下间距 %.2f / %.2f"):format(above,below))
+        end
+    end
 elseif arg[1]=="tracker" then
     local tracker=A.UI.tracker
     local expected=A.UI.metrics.padding*A.UI:FontScale()

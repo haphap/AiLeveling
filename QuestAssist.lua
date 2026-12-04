@@ -224,7 +224,7 @@ function Q:LayoutTargetList(mark)
     local list=self.targetList
     if #choices==0 then
         if list and list:IsShown() then
-            list:Hide();list.rule:Hide();A.UI:ClampNavigation()
+            list:Hide();A.UI:ClampNavigation()
         end
         return
     end
@@ -235,7 +235,10 @@ function Q:LayoutTargetList(mark)
         list.fill=A.UI:PanelBackground(list,A.UI.colors.navigation,"hudTransparency")
         -- Round the outside of the stack, including when either card is visible on its own.
         local nav=A.UI.navFrame
+        list.rule=list:CreateTexture(nil,"ARTWORK")
+        list.rule:SetColorTexture(unpack(A.UI.colors.line));list.rule:SetHeight(1)
         local function joinCards()
+            list.rule:SetShown(nav:IsShown())
             local path=nav:IsShown() and list:IsShown() and "Interface\\Buttons\\WHITE8X8" or A.UI.IconTexture("corner")
             local upper=A.UI.tracker.navBackground
             upper.BOTTOMLEFT:SetTexture(path);upper.BOTTOMRIGHT:SetTexture(path)
@@ -244,8 +247,6 @@ function Q:LayoutTargetList(mark)
         nav:HookScript("OnShow",joinCards);nav:HookScript("OnHide",joinCards)
         list:HookScript("OnShow",joinCards);list:HookScript("OnHide",joinCards)
         joinCards()
-        list.rule=A.UI.navFrame:CreateTexture(nil,"ARTWORK")
-        list.rule:SetColorTexture(unpack(A.UI.colors.line));list.rule:SetHeight(1)
         list.rows={};self.targetList=list
         list.page=A.UI:Text(list,"guideNote",A.UI.colors.muted)
     end
@@ -265,9 +266,9 @@ function Q:LayoutTargetList(mark)
     local pageHeight=paged and list.page:GetStringHeight()+2*pageGap or 0
     list:SetSize(width,height*count+pageHeight);list:Show()
     list.rule:ClearAllPoints()
-    list.rule:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset,0)
-    list.rule:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
-    list.rule:Show();A.UI:ClampNavigation()
+    list.rule:SetPoint("TOPLEFT",list,"TOPLEFT",inset,0)
+    list.rule:SetPoint("TOPRIGHT",list,"TOPRIGHT",-inset,0)
+    A.UI:ClampNavigation()
     list.page:ClearAllPoints();list.page:SetPoint("BOTTOMRIGHT",-inset,pageGap)
     list.page:SetShown(paged)
     for i=1,math.max(count,#list.rows) do

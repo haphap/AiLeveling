@@ -3219,15 +3219,25 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         if following then
             y=y+spacing.gap*scale
             T.navRule:SetColorTexture(unpack(palette.line));T.navRule:SetSize(width-2*inset,1);place(T.navRule,inset,y)
-            y=y+1+spacing.gap*scale
-            setHUDIcon(T.navNextIcon,nextIcon,true);T.navNextIcon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
-            place(T.navNextIcon,inset+2*scale,y+scale)
+            local rowPadding=spacing.padding*scale
+            local rowTop=y+1+rowPadding
+            local iconSize=spacing.smallIcon*scale
+            setHUDIcon(T.navNextIcon,nextIcon,true);T.navNextIcon:SetSize(iconSize,iconSize)
             local nextLeft=inset+spacing.guideIndent*scale
-            T.navCount:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-inset,-y)
             local countWidth=stepCount~="" and T.navCount:GetStringWidth()+spacing.gap*scale or 0
-            T.navNext:SetWidth(math.max(1,width-nextLeft-inset-countWidth));place(T.navNext,nextLeft,y);y=y+math.max(spacing.smallIcon*scale,T.navNext:GetStringHeight())
+            T.navNext:SetWidth(math.max(1,width-nextLeft-inset-countWidth))
+            local textHeight=T.navNext:GetStringHeight()
+            local countHeight=stepCount~="" and T.navCount:GetStringHeight() or 0
+            local rowHeight=math.max(iconSize,textHeight,countHeight)
+            local center=rowTop+rowHeight/2
+            place(T.navNextIcon,inset+2*scale,center-iconSize/2)
+            place(T.navNext,nextLeft,center-textHeight/2)
+            T.navCount:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-inset,-(center-countHeight/2))
+            y=rowTop+rowHeight+rowPadding
+        else
+            y=y+inset
         end
-        local height=y+inset+itemHeight
+        local height=y+itemHeight
         if self.navFrame:GetWidth()~=width or self.navFrame:GetHeight()~=height then
             self.navFrame:SetSize(width,height)
             self:ClampNavigation()
