@@ -1,6 +1,9 @@
 local _,A=...
 local UI=A.UI
 local palette=UI.colors
+local dungeonGroupTones={
+    accept="gold", objective="gold", turnin="gold", related="purple",
+}
 local function starterHint(text,item)
     local tone=UI.StarterTone(item)
     return tone and "|cff"..UI.hex[tone]..text.."|r" or text
@@ -2035,6 +2038,7 @@ function UI:RenderTracker(along)
         local title=questTitle(item.questId,item.title,item.candidate)
         row.questHeadline=title
         local group=item.group
+        local groupColor=palette[dungeonGroupTones[group]]
         local tone=item.kind=="turnin" and "green" or item.kind=="accept" and "gold" or group and "purple" or "white"
         local color=(item.deferred or item.candidate and item.candidate.lowValue) and palette.muted or item.questId and palette.quest or palette[tone]
         row.title:SetText(group and (title..(group=="focus" and "  |cff"..self.hex[tone]..item.status.."|r" or "")) or title)
@@ -2047,7 +2051,8 @@ function UI:RenderTracker(along)
             end
             local section=item.runOrder and "本内任务顺序" or ({focus="当前追踪",objective="进行中",turnin="本内可交",accept="本内待接",outside="出本后处理",outsideAccept="需在本外接取",beforePortal="入口洞穴待完成",unknown="地点待确认",related="其他关联任务"})[group]
             row.section:SetText(section..(not item.runOrder and group~="focus" and (" · "..groups[group]) or ""))
-            row.section:SetTextColor(unpack(group=="focus" and palette.gold or palette[tone]));row.section:Show()
+            row.section:SetTextColor(unpack(groupColor or (group=="focus" and palette.gold or palette[tone])))
+            row.section:Show()
         elseif row.section then
             row.section:Hide()
         end
@@ -2071,6 +2076,8 @@ function UI:RenderTracker(along)
                 row.groupCard=CreateFrame("Frame",nil,row)
                 row.groupCard:SetFrameLevel(row:GetFrameLevel())
                 self:CardSurface(row.groupCard,palette.card,palette.cardBorder,"trackerTransparency")
+                row.groupAccent=row.groupCard:CreateTexture(nil,"ARTWORK")
+                row.groupAccent:SetPoint("TOPLEFT",0,-spacing.controlRadius)
                 row.track=CreateFrame("Button",nil,row)
                 row.track:SetScript("OnClick",function()
                     local roster=T.instanceRoster
@@ -2090,6 +2097,10 @@ function UI:RenderTracker(along)
                 row.badgeLabel=text(row.badge,"guideNote",palette.blue);row.badgeLabel:SetPoint("CENTER")
             end
             row.groupCard:SetShown(group~="focus")
+            row.groupAccent:SetShown(groupColor~=nil)
+            if groupColor then
+                row.groupAccent:SetColorTexture(groupColor[1],groupColor[2],groupColor[3],0.8)
+            end
             local switchable=group=="objective" and T.instanceRoster and T.instanceRoster.dungeon and A.Dungeon.ContinueTask~=nil
             row.track:SetShown(switchable==true)
             row.trackHint:SetShown(switchable==true and item.number==1)
@@ -2301,9 +2312,10 @@ function UI:LayoutTracker()
             row.badge:SetShown(useBadge)
             if useBadge then
                 row.badgeLabel:SetText("可重复")
-                row.badgeLabel:SetTextColor(unpack(palette.gold))
-                row.badge:SetBackdropColor(unpack(palette.pillGold))
-                row.badgeRim:SetColor(palette.gold[1],palette.gold[2],palette.gold[3],0.30)
+                local tint=palette[dungeonGroupTones.related]
+                row.badgeLabel:SetTextColor(unpack(tint))
+                row.badge:SetBackdropColor(tint[1],tint[2],tint[3],palette.pillGold[4])
+                row.badgeRim:SetColor(tint[1],tint[2],tint[3],0.30)
                 subText="使用"..repeatItem.name.."接取"
             end
         end
@@ -2354,6 +2366,7 @@ function UI:LayoutTracker()
         end
         if grouped then
             row.groupCard:SetPoint("TOPLEFT",0,-top);row.groupCard:SetSize(width,height-top)
+            row.groupAccent:SetSize(2*scale,height-top-2*spacing.controlRadius)
         end
         if not dungeonRow and not lead then height=height+gap end
         if row.track and row.track:IsShown() then

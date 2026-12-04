@@ -510,6 +510,24 @@ if dungeonHUD then
         assert(T.rows[7]:IsShown() and T.rows[7].parent==T.queueChild)
         assert(not A.UI.title:IsShown() and T.rows[2].track:IsShown() and not T.rows[7].track:IsShown())
         T.rows[2].track:Click();assert(A.previewTracked==T.rows[2].questId)
+        local last=T.rows[7]
+        local function checkGroupColor(expected)
+            assert(last.section:IsShown() and last.groupAccent:IsShown())
+            for channel=1,3 do
+                assert(last.section.color[channel]==expected[channel] and last.groupAccent.color[channel]==expected[channel])
+            end
+        end
+        checkGroupColor(A.UI.colors.gold)
+        rows[7].relation="preparation"
+        A.state.revision=(A.state.revision or 0)+1
+        A.UI:RenderTracker()
+        assert(last.section:GetText():find("其他关联任务",1,true))
+        checkGroupColor(A.UI.colors.purple)
+        rows[7].relation=nil
+        A.state.revision=A.state.revision+1
+        A.UI:RenderTracker()
+        checkGroupColor(A.UI.colors.gold)
+        assert(T.rows[1].focusMark:IsShown() and not T.rows[1].groupAccent:IsShown())
     else
         local log={}
         for id,q in pairs(A.state.quests) do log[id]=q end
