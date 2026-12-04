@@ -245,7 +245,8 @@ local function taskRow(id,relation,state,data,localObjectives,deferGear)
             status=="turnedIn" and not q.repeatable and 5 or allowed and 3 or 4
         local point,unavailable,pickupItem,areaId,objectiveIndex
         if allowed then point,unavailable,pickupItem=data:Target(q,state) end
-        if allowed and not point and not unavailable and data.UnmappedTargetArea then
+        areaId=pickupItem and pickupItem.areaId
+        if allowed and not areaId and not point and not unavailable and data.UnmappedTargetArea then
             local area,index=data:UnmappedTargetArea(q,state)
             if D.TaskInstance(nil,state,data,area) then areaId,objectiveIndex=area,index end
         end
@@ -341,18 +342,25 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
     for id,active in pairs(state.quests) do
         if active.header and active.header==d.title then refs[id]=refs[id] or "category" end
         -- One quest can span several maps; its nearest objective alone cannot establish dungeon membership.
-        if state.inInstance and state.instanceId==d.instanceId and not active.ready and
-            #(active.objectives or {})>1 and data.ObjectiveTargets then
+        local goals=active.objectives or {}
+        if state.inInstance and state.instanceId==d.instanceId and not active.ready and data.ObjectiveTargets and
+            (#goals>1 or goals[1] and (goals[1].type=="item" or goals[1].targetKind=="item")) then
             local q=data:GetQuest(id,state) or {id=id,title=active.title}
             local points={}
             for _,point in ipairs(data:ObjectiveTargets(q,state)) do
                 if point.objectiveIndex then points[point.objectiveIndex]=point end
             end
-            for index,objective in ipairs(active.objectives) do
+            for index,objective in ipairs(goals) do
                 if not objective.finished then
                     local point=points[index]
                     local area=not point and data.UnmappedTargetArea and data:UnmappedTargetArea(q,state,index)
-                    if D.TaskInstance(point,state,data,area)==d then
+                    local localGoal=D.TaskInstance(point,state,data,area)==d
+                    -- A quest filed under an outdoor zone can have an unlocated boss drop.
+                    if not localGoal and (not point or point.approximate or point.areaOnly) and D.WalkCue then
+                        local loot=D.WalkCue(d,state,{kind="objective",questId=id,objectiveIndex=index})
+                        if loot and loot.lootEncounter then point,area,localGoal=nil,d.areas[1],true end
+                    end
+                    if localGoal then
                         local hits=localObjectives[id] or {}
                         hits[index]=true
                         local cue=D.RunCue and D.RunCue(d,state,{kind="objective",questId=id,position=point,objectiveIndex=index})
@@ -388,7 +396,7 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
 end
 
 function D.CanContinueTask(row)
-    return row~=nil and (row.allowed and (row.position~=nil or row.areaId~=nil or row.pickupItem and row.pickupItem.held) or row.preparation~=nil)
+    return row~=nil and (row.allowed and (row.position~=nil or row.areaId~=nil or row.insideObjectives~=nil or row.pickupItem and row.pickupItem.held) or row.preparation~=nil)
 end
 
 local function belongsInTrip(row,state)
@@ -545,6 +553,20 @@ function D:ContinueTask(d,id,currentOnly)
             if not row.allowed and not row.preparation then return false,row.reason end
             if not D.CanContinueTask(row) then return false,"请先查看任务说明确认目的地" end
             local paused=A.char.paused;A.char.paused=false
+            if currentOnly and A.state.inInstance and A.state.instanceId==d.instanceId and row.group==2 and
+                (row.insideObjectives or D.TaskInstance(row.position,A.state,A.Data,row.areaId)==d) then
+                local step={kind="objective",questId=id,title=row.title,position=row.position,areaId=row.areaId,
+                    objectiveIndex=row.objectiveIndex,text="按副本任务目标继续。"}
+                local localGoal=row.insideObjectives
+                if localGoal then
+                    step.position,step.areaId,step.objectiveIndex=localGoal.point,localGoal.area,localGoal.first
+                end
+                local cue=D.RunCue and D.RunCue(d,A.state,step)
+                if cue and cue.text then step.text=cue.text end
+                if A.Navigation:Navigate(step) then return true end
+                A.char.paused=paused
+                return false,"当前目标已变化，请查看最新任务步骤"
+            end
             local ok,why=A.Selection:LockQuest(id)
             if not ok then A.char.paused=paused end
             return ok,why
@@ -559,6 +581,7 @@ function D.ValidTaskBatch(batch)
         type(batch.baselines)~="table" or (batch.waiting~=nil and type(batch.waiting)~="boolean") or
         (batch.returning~=nil and type(batch.returning)~="boolean") or
         (batch.handinsOnly~=nil and type(batch.handinsOnly)~="boolean") or
+        (batch.exitOnly~=nil and type(batch.exitOnly)~="boolean") or
         (batch.entered~=nil and type(batch.entered)~="boolean") then return false end
     if type(batch.id)=="string" and (#batch.id==0 or #batch.id>128) or
         type(batch.id)=="number" and (batch.id<=0 or batch.id>=math.huge or batch.id%1~=0) then return false end
@@ -657,7 +680,23 @@ local function exitHandins(d,state)
     for id in pairs(state.quests) do
         if visitHandin(d,id,state,A.Data) then baselines[id]=(A.char.turnIns or {})[id] or 0 end
     end
-    if next(baselines) then return {id=d.id,baselines=baselines,handinsOnly=true} end
+    if not next(baselines) then return end
+    local mixed=false
+    if A.settings.dungeons~=false then
+        for id,live in pairs(state.quests) do
+            local q=not live.ready and A.Data:GetQuest(id,state)
+            if q and A.Eligibility.Check(q,state,A.Data) then
+                local point=A.Data:Target(q,state)
+                local area=not point and A.Data.UnmappedTargetArea and A.Data:UnmappedTargetArea(q,state)
+                if D.TaskInstance(point,state,A.Data,area)==d then
+                    baselines[id]=(A.char.turnIns or {})[id] or 0
+                    mixed=true
+                end
+            end
+        end
+    end
+    if mixed then return {id=d.id,baselines=baselines,exitOnly=true,entered=true} end
+    return {id=d.id,baselines=baselines,handinsOnly=true,entered=true}
 end
 
 function D:TaskBatchSnapshot(state,previous)
@@ -671,18 +710,25 @@ function D:TaskBatchSnapshot(state,previous)
             batch=exitHandins(d,next(state.quests) and state or previous)
             A.char.taskBatch=batch
         end
+        local sameDungeon=d and batch and batch.id==d.id
+        self.exitParty=sameDungeon and previous.group and previous.group.members or nil
+        self.exitDifficulty=sameDungeon and previous.instanceDifficultyId or nil
         self.dismissedHandins=nil
     end
+    if not batch or state.inInstance then self.exitParty,self.exitDifficulty=nil,nil end
+    if self.exitParty and self.exitParty~=(state.group and state.group.members) then self.exitParty=nil end
     if not batch then return "" end
-    if not D.ValidTaskBatch(batch) or A.char.locked or batch.handinsOnly and state.inInstance then A.char.taskBatch=nil;return "" end
-    if batch.handinsOnly and state.questCount==0 and (not A.indexReady or previous and previous.inInstance) then return "" end
+    if not D.ValidTaskBatch(batch) or A.char.locked or (batch.handinsOnly or batch.exitOnly) and state.inInstance then A.char.taskBatch=nil;return "" end
+    if (batch.handinsOnly or batch.exitOnly) and state.questCount==0 and (not A.indexReady or previous and previous.inInstance) then return "" end
     local ids,baselines={},{}
+    local hasHandin=false
     for id,n in pairs(batch.baselines) do
         local q=A.Data:GetQuest(id)
         local done=(A.char.turnIns[id] or 0)>n or
             (not state.quests[id] and state.completed[id] and q and not q.repeatable)
         local excluded=(state.skipped or {})[id] or (state.chainDeferred or {})[id] or q and A.Eligibility.Closed(q,state)
-        if batch.handinsOnly and not (state.quests[id] and state.quests[id].ready) then excluded=true end
+        local live=state.quests[id]
+        if (batch.handinsOnly and not (live and live.ready)) or (batch.exitOnly and not live) then excluded=true end
         if not done and not excluded and q then
             local low=A.TaskGuide.LowValue(q,state,A.Data)
             excluded=low and not levelingPenalty(low)
@@ -694,11 +740,14 @@ function D:TaskBatchSnapshot(state,previous)
         end
         if excluded and self.taskActivity then self.taskActivity.valid=false end
         if done or excluded then batch.baselines[id]=nil
-        else ids[#ids+1]=id;baselines[id]=n end
+        else
+            ids[#ids+1]=id;baselines[id]=n
+            if live and live.ready then hasHandin=true end
+        end
     end
     -- Reconcile the saved trip with the log and newly available pickups after each turn-in.
     local d=D.Catalog()[batch.id]
-    for _,row in ipairs(not batch.handinsOnly and d and D.Tasks(d,state,A.Data) or {}) do
+    for _,row in ipairs(not (batch.handinsOnly or batch.exitOnly) and d and D.Tasks(d,state,A.Data) or {}) do
         if baselines[row.id]==nil and not (A.State.confirmed and A.State.confirmed[row.id]) and
             belongsInTrip(row,state) and (state.quests[row.id] or
                 not batch.returning and (row.group==3 or row.preparation) and not state.completed[row.id] and (A.char.turnIns[row.id] or 0)==0) then
@@ -707,7 +756,7 @@ function D:TaskBatchSnapshot(state,previous)
             batch.returning=nil
         end
     end
-    if #ids==0 then
+    if #ids==0 or batch.exitOnly and not hasHandin then
         if state.inInstance then batch.returning=true
         else self:FinishTaskActivity();A.char.taskBatch=nil;return "" end
     end
@@ -716,7 +765,7 @@ function D:TaskBatchSnapshot(state,previous)
         batch.waiting=nil
         if d and state.instanceId==d.instanceId then batch.entered=true end
     end
-    state.taskBatch={id=batch.id,baselines=baselines,waiting=batch.waiting,returning=batch.returning,entered=batch.entered}
+    state.taskBatch={id=batch.id,baselines=baselines,waiting=batch.waiting,returning=batch.returning,entered=batch.entered,exitOnly=batch.exitOnly,sameParty=self.exitParty~=nil,visitDifficulty=self.exitDifficulty}
     return "dungeonTasks:"..tostring(batch.id)..":"..tostring(batch.waiting)..":"..tostring(batch.returning)..":"..tostring(batch.entered)..":"..table.concat(ids,",")
 end
 
@@ -833,6 +882,15 @@ function D.TaskBatchChoices(state,data)
     if not hasStep then
         for _,choice in ipairs(detours) do choice.lowValue=nil end
     end
+    if batch.entered and not state.inInstance then
+        local required={}
+        for _,row in ipairs(rows) do
+            if row.group==4 and not row.allowed then
+                for _,id in ipairs(row.preparation or {}) do required[id]=true end
+            end
+        end
+        for _,choice in ipairs(choices) do choice.unlocksRunTask=required[choice.questId] end
+    end
     info.rewards=D.TaskRewards(rows,batch.baselines,choices)
     info.journey=d and D.TaskJourney(d,choices,state,data) or nil
     return choices,info
@@ -925,7 +983,124 @@ function D.TaskBatchFrontier(plan,choices)
     return steps
 end
 
+-- Compare the next collection of earned rewards with another visit and its subsequent deliveries.
+local function afterExit(choices,state,data)
+    local batch=state.taskBatch
+    if not batch or not batch.entered or state.inInstance or batch.waiting or state.dead or state.onTaxi then return end
+    local d=D.Catalog()[batch.id]
+    if not d then return end
+    local handins,runs,priority={},{},{}
+    for _,c in ipairs(choices) do
+        local step=c.actions[1]
+        local where=D.TaskInstance(step.position,state,data,step.areaId)
+        if not (c.lowValue or c.acceptBlocked or c.requireCheck or c.revisitLevel or c.itemShortage) then
+            if c.status=="turnin" and not where and step.position and not step.position.areaOnly and
+                outdoorPoint(step.position,C_Map.GetMapInfo(step.position.map)) then
+                handins[#handins+1]=c
+                local distance=A.Navigation:Distance(state.position,step.position,true)
+                if c.preparingQuest or c.dungeonPreparation or c.unlocksRunTask or distance and distance<=40 then
+                    priority[#priority+1]=c
+                end
+            elseif c.status=="objective" and where==d and not c.entryBlocked and
+                not A.TaskGuide.ItemGainBlocked(step,state) then
+                runs[#runs+1]=c
+            end
+        end
+    end
+    if #handins==0 or #runs==0 then return end
+    if #priority>0 then return priority,"先交任务 · 就近交付或解锁本趟前置" end
+    if state.instanceEntryError or batch.exitOnly and A.settings.dungeons==false then
+        return handins,"先交任务 · 当前无法安排回本"
+    end
+    local ready=D.GroupStatus(d,state)
+    if not ready then
+        local wait=(A.settings.waitMinutes or 0)*60
+        local duringWait={}
+        for _,c in ipairs(handins) do
+            if c.timing and c.timing.seconds and c.timing.seconds<=wait then duringWait[#duringWait+1]=c end
+        end
+        if #duringWait>0 then return duringWait,"先交任务 · 等队期间可先去交付" end
+        return handins,"先交任务 · 队伍尚未确认就绪"
+    end
+
+    -- Keep prerequisite pickups ahead of a second entry, just as on the initial trip.
+    for _,c in ipairs(choices) do
+        local step=c.actions[1]
+        if c.status=="accept" and not (c.acceptBlocked or c.entryBlocked or c.lowValue or c.requireCheck) and
+            step.position and not D.TaskInstance(step.position,state,data,step.areaId) then return end
+    end
+    local ordered=A.Planner.TaskOrder(state,handins,data)
+    local stops,xp={},0
+    for _,c in ipairs(ordered) do
+        stops[#stops+1]=c.actions[1]
+        xp=xp and c.remainingXP and xp+c.remainingXP or nil
+    end
+    local direct=A.TaskGuide.Timing(state.position,{stages=stops,stagesComplete=true},state,A.Navigation)
+    local historyState=setmetatable({plannedDifficulty=batch.visitDifficulty},{__index=state})
+    local sample=A.CombatXP and A.CombatXP.Run(historyState,d.instanceId)
+    local doors={}
+    for _,c in ipairs(runs) do
+        local entry=D.TaskApproach(c.actions[1],state,data)
+        local p=entry.position
+        if p then
+            local key=table.concat({p.map,p.x,p.y},":")
+            local door=doors[key]
+            if not door then
+                door={entry=entry,choices={},deliveries={},xp=0}
+                doors[key]=door
+            end
+            door.choices[#door.choices+1]=c
+            local stages=c.stages or {}
+            local last=stages[#stages]
+            -- Credit only quests this visit can finish; include travel to each new recipient.
+            local finishable=last and last.kind=="turnin"
+            for _,stage in ipairs(stages) do
+                if stage.kind=="objective" and D.TaskInstance(stage.position,state,data,stage.areaId)~=d then finishable=false end
+            end
+            if finishable and c.remainingXP then
+                local recipient=D.TaskInstance(last.position,state,data,last.areaId)
+                if recipient==d or last.position and not last.position.areaOnly and not recipient then
+                    door.xp=door.xp+c.remainingXP
+                    if not recipient then door.deliveries[#door.deliveries+1]=last end
+                end
+            end
+        end
+    end
+    local best,bestRate,nearby,nearest
+    for _,door in pairs(doors) do
+        local p=door.entry.position
+        local distance=A.Navigation:Distance(state.position,p,true)
+        if distance and distance<=100 and (not nearest or distance<nearest or distance==nearest and door.choices[1].questId<nearby.choices[1].questId) then
+            nearby,nearest=door,distance
+        end
+        if sample and xp and direct.seconds then
+            local route={door.entry}
+            for _,step in ipairs(stops) do route[#route+1]=step end
+            for _,step in ipairs(door.deliveries) do route[#route+1]=step end
+            local trip=A.TaskGuide.Timing(state.position,{stages=route,stagesComplete=true},state,A.Navigation)
+            if trip.seconds then
+                local total=xp+door.xp+sample.xp+A.CombatXP.Bonus(sample.xp,state.restedBonus)
+                local rate=total/(trip.seconds+sample.seconds)
+                if not bestRate or rate>bestRate or rate==bestRate and door.choices[1].questId<best.choices[1].questId then best,bestRate=door,rate end
+            end
+        end
+    end
+    -- A group still at the door can resume pending objectives without budgeting a fresh clear.
+    if nearby and batch.sameParty then return nearby.choices,"先回本补目标 · 原队仍在，入口就在附近" end
+    if direct.seconds==0 then return handins,"先交任务 · 已到交付地点" end
+    if bestRate then
+        local rates=string.format(" · 预计经验/小时  回本 %.0f · 交付 %.0f",bestRate*3600,xp/direct.seconds*3600)
+        if bestRate*direct.seconds>xp then return best.choices,"先回本"..rates end
+        return handins,"先交任务"..rates
+    end
+    if nearby then return nearby.choices,"先回本 · 队伍已就绪，入口就在附近，还有本内目标" end
+    return handins,"先交任务 · 回本收益或路程待确认"
+end
+
 function D.TaskBatchStage(choices,state,data)
+    local selected,reason=afterExit(choices,state,data)
+    if selected then return selected,reason end
+    if state.inInstance and D.PendingRunChoices then choices=D.PendingRunChoices(choices) or choices end
     local preferred,here,pickups,preparation={},{},{},{}
     local handins,insideHandins,unfinished={},{},false
     local groups={}

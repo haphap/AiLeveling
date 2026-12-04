@@ -19,6 +19,8 @@ function N.StaleAction(action,state,plan)
         if goal and goal.questId==action.questId then action=goal end
     end
     local active=(state.quests or {})[action.questId]
+    if state.inInstance and (state.instanceType=="party" or state.instanceType=="raid") and
+        active and active.ready and action.kind=="objective" then return true end
     if action.kind=="turnin" and A.State and A.State.confirmed and A.State.confirmed[action.questId] then return true end
     if action.kind=="accept" then
         local loot=action.position and action.position.pickupLoot
@@ -617,7 +619,7 @@ local function showPinTip(pin)
     end
     if pos.travelHint then GameTooltip:AddLine(pos.travelHint,1,1,1,true) end
     local hint=pin.phaseActions and #pin.phaseActions>1 and "左键选择任务" or isAreaTarget(primary) and "左键查看任务范围并导航" or "左键导航"
-    GameTooltip:AddLine(hint..(N.manual and "  ·  右键返回原行程" or ""),0.9,0.77,0.57)
+    GameTooltip:AddLine(hint..(N.manual and " · 右键返回原行程" or ""),0.9,0.77,0.57)
     GameTooltip:Show()
 end
 

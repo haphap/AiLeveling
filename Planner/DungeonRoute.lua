@@ -202,12 +202,15 @@ end
 
 function D.RunCue(d,state,step)
     if not d or not step or not step.questId then return end
+    local item=step.kind=="accept" and step.pickupItem
+    if item and item.held then return {text=item.text} end
+    if item and item.cue and item.cue.instance==d.instanceId then return item.cue end
     local cue=d.instanceId==349 and maraudon(state,step)
     if cue then return cue end
     local guide=guideCue(d,state,step)
     cue=D.WalkCue and D.WalkCue(d,state,step)
     if cue and guide then
-        if not cue.lootPending and guide.text then
+        if not cue.lootPending and not cue.interaction and guide.text then
             cue.text=guide.text
             if cue.count and not cue.text:find(cue.count,1,true) then cue.text=cue.text.." · "..cue.count end
         end
@@ -286,27 +289,49 @@ function D.RunEntrance(d,state,action,data)
 end
 
 -- Use the same ranks for the tracker, the group itinerary and its next action.
--- Unmapped steps retain their existing order, including pickup/turn-in precedence.
+-- While objectives remain, defer live hand-ins. Preserve walk order within each group.
 function D.SortRunSteps(steps,d,state)
-    local order={}
+    local order,handins={},{}
+    local pending=false
     for i,step in ipairs(steps) do
         order[step]=i
         local action=step.action or step
         step.routeCue=D.RunCue(d,state,action)
+        handins[step]=action.kind=="turnin" and (state.quests[action.questId] or {}).ready==true
+        if action.kind=="objective" and not (action.expected or action.related or action.blocked) then pending=true end
     end
     table.sort(steps,function(a,b)
+        if pending and handins[a]~=handins[b] then return handins[b] end
         local x,y=a.routeCue and a.routeCue.rank or math.huge,b.routeCue and b.routeCue.rank or math.huge
         if x~=y then return x<y end
         return order[a]<order[b]
     end)
 end
 
+local function availableRunAction(choice,localOnly)
+    local action=choice.executionAction or choice.actions[1]
+    if (not localOnly or choice.currentInstance) and not (action.expected or choice.itemShortage or choice.lowValue or
+        choice.revisitLevel or choice.entryBlocked or choice.acceptBlocked or choice.requireCheck) then return action end
+end
+
+-- Queue hand-ins until the remaining accepted objectives in this instance are done.
+function D.PendingRunChoices(choices)
+    local work,hasObjective={},false
+    for _,choice in ipairs(choices) do
+        local action=availableRunAction(choice,true)
+        if action and (action.kind=="objective" or action.kind=="accept") then
+            work[#work+1]=choice
+            if action.kind=="objective" then hasObjective=true end
+        end
+    end
+    return hasObjective and work or nil
+end
+
 function D.FirstRunChoices(choices,d,state,localOnly)
     local best,result
     for _,choice in ipairs(choices) do
-        local action=choice.executionAction or choice.actions[1]
-        if (not localOnly or choice.currentInstance) and not (choice.itemShortage or choice.lowValue or choice.revisitLevel or
-            choice.entryBlocked or choice.acceptBlocked or choice.requireCheck or action.expected) then
+        local action=availableRunAction(choice,localOnly)
+        if action then
             local cue=D.RunCue(d,state,action)
             if cue and cue.rank then
                 if not best or cue.rank<best then best,result=cue.rank,{} end
@@ -378,8 +403,8 @@ function D.RunOverview(d,state,rows,data)
         if row.allowed and row.group<=3 and not (state.skipped or {})[id] and not (state.chainDeferred or {})[id] then
             relevant[id]=true
             local kind=({"turnin","objective","accept"})[row.group]
-            local action={kind=kind,questId=id,title=row.title,position=row.position,objectiveIndex=row.objectiveIndex}
-            local here=D.TaskInstance(row.position,state,data,row.areaId)==d or row.insideObjectives~=nil
+            local action={kind=kind,questId=id,title=row.title,position=row.position,objectiveIndex=row.objectiveIndex,pickupItem=row.pickupItem}
+            local here=D.TaskInstance(row.position,state,data,row.areaId)==d or row.insideObjectives~=nil or row.pickupItem and row.pickupItem.held
             local cue=D.RunCue(d,state,action)
             if here or kind~="turnin" then needsVisit=true end
             if here then noteWing(cue,action) end

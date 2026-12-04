@@ -207,7 +207,11 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.rows[2].title.color[2],B.UI.colors.quest[2])
     eq(T.queueScroll.width,T.queuePanel.width);eq(T.currentChild.width,T.content.width)
     eq((B.UI.frame.width-T.currentChild.width)/2,B.UI.metrics.guidePadding);assert(T.card.width<=360)
-    eq(T.location.width+25,T.card.width);eq(T.career.width,T.currentChild.width)
+    local controls=T.menu:GetWidth()+T.collapse:GetWidth()+B.UI.metrics.tight+B.UI.metrics.iconGap
+    eq(T.location.width+T.placeIconBox:GetWidth()+B.UI.metrics.gap+controls,T.card.width)
+    eq(T.placeIconBox.point[1],"RIGHT");eq(T.placeIconBox.point[2],T.location);eq(T.placeIconBox.point[3],"LEFT")
+    eq(T.placeIconBox.point[4],-B.UI.metrics.gap);eq(T.placeIconBox.point[5],0)
+    eq(T.career.width,T.currentChild.width)
     local goal=T.objectives[1]
     eq(goal.count.width,math.ceil(goal.count:GetStringWidth())+6)
     eq(goal.text.width,goal.width-goal.count.width-20)
@@ -497,7 +501,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     B.state.quests[4]={objectives={{type="item",text="一捆木材：3/10",numRequired=10,numFulfilled=3}}}
     B.UI:RenderTracker();eq(T.model.rows[1].along,true);eq(T.rows[1].objectives[1].count.value,"3/10");eq(T.rows[1].progress.shown,false)
     local notice=T.nearby
-    eq(notice.shown,true);eq(notice.body.value,"从 焦焚残骸 收集 一捆木材，还差 7  ·  100 码")
+    eq(notice.shown,true);eq(notice.body.value,"从焦焚残骸收集一捆木材，还差 |cff"..B.UI.hex.gold.."7|r");eq(notice.distance.value,"100 码")
     eq(notice.point[1],"TOP");eq(notice.point[2],UIParent);eq(notice.point[5],-150)
     notice.scripts.OnMouseDown();notice.scripts.OnDragStart();eq(notice.moving,true)
     notice.scripts.OnDragStop();notice.scripts.OnClick(nil,"LeftButton")
@@ -509,7 +513,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(notice.moving,false);eq(B.settings.nearbyPosition[4],-30)
     B.UI:PlaceNearby();B.UI:UpdateNearby();eq(notice.point[4],25);eq(notice.point[5],-30)
     notice.scripts.OnMouseDown()
-    notice.scripts.OnClick(nil,"RightButton");B.UI:UpdateNearby();eq(notice.shown,false);eq(B.state.skipped[4],nil)
+    notice.dismiss:Click();B.UI:UpdateNearby();eq(notice.shown,false);eq(B.state.skipped[4],nil)
     local position,mainPoint=B.state.position,B.action.position
     B.state.position={map=1,x=0.56,y=0.5};starter.position.x=0.58;B.action.position={map=1,x=0.65,y=0.5}
     B.UI:UpdateNearby();eq(notice.shown,true)
@@ -526,7 +530,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(B.char.locked,nil);eq(B.state.locked,1);eq(B.action.questId,1);eq(notice.shown,false)
     B.Navigation:ClearManual(false)
     B.state.position=position;B.action.position=mainPoint;starter.position={map=1,x=0.525,y=0.5}
-    B.UI:UpdateNearby();eq(notice.shown,true);assert(notice.body.value:find("还差 2",1,true))
+    B.UI:UpdateNearby();eq(notice.shown,true);assert(notice.title:find("还差 2",1,true))
     B.char.paused=true;B.UI:UpdateNearby();eq(notice.shown,false);B.char.paused=false
     B.UI:UpdateNearby();notice.scripts.OnClick(nil,"LeftButton");eq(B.Navigation:Current(),starter)
     goal.numFulfilled,goal.text,goal.finished=10,"一捆木材：10/10",true
@@ -546,7 +550,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
         title="领主大厅",rewards={count=5,prepare=1},availableRewards={count=4,xp=13300,unknownXP=1},timing={seconds=150}}
     B.refreshAt=nil;B.plan.revision=B.state.revision;B.plan.suggestedDungeon=suggestion;B.UI:RenderTracker()
     eq(T.rows[1].dungeonId,nil);eq(T.model.questId,1)
-    eq(T.dungeons.shown,true);eq(T.dungeons.heading.value,"副本建议 · 1处  ›")
+    eq(T.dungeons.shown,true);eq(T.dungeons.heading.value,"副本建议 · 1处  >")
     assert(T.dungeons.text.value:find("领主大厅 · 4项任务 · 经验 至少 13300",1,true));eq(T.dungeons.candidate.rewards.prepare,1)
     -- The browser keeps the same current recommendation as navigation, ahead of dungeon options.
     B.UI.Plan.key=nil;B.UI:SelectTab(1)
@@ -573,7 +577,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(B.UI.Plan.Rows(B.plan)[1],suggestion);assert(B.Selection.CanChoose(suggestion,B.plan.revision))
     local second={dungeonId="reference:36",title="死亡矿井",rewards={count=6,prepare=0}}
     B.plan.dungeonChoices[2]=second;B.UI:RenderTracker()
-    eq(T.dungeons.heading.value,"副本建议 · 2处  ›");eq(T.model.questId,1)
+    eq(T.dungeons.heading.value,"副本建议 · 2处  >");eq(T.model.questId,1)
     T.dungeons.scripts.OnClick()
     assert(B.menu["领主大厅 · 4项任务 · 经验 至少 13300"]);B.menu["死亡矿井 · 6项任务"].callback()
     eq(B.UI.Dungeon.selected,second.dungeonId);eq(selectedTab,4);eq(B.char.taskBatch,nil)
@@ -592,7 +596,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     -- A chosen dungeon has a visible exit even after dismissing suggestions or pausing.
     T.dungeons.dismissedLevel=B.state.level
     B.char.taskBatch={id=suggestion.dungeonId};B.char.paused=true
-    B.UI:RenderTracker();eq(T.dungeons.shown,true);eq(T.dungeons.text.value,"返回正常练级  ›")
+    B.UI:RenderTracker();eq(T.dungeons.shown,true);eq(T.dungeons.text.value,"返回正常练级  >")
     local quests,refreshes=B.state.quests,B.refreshes or 0
     B.refreshAt=1;T.dungeons.scripts.OnClick()
     eq(B.char.taskBatch,nil);eq(B.char.paused,false);eq(B.state.quests,quests);eq(B.refreshes,refreshes+1)
@@ -734,14 +738,14 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 需前置 1")
     eq(view.rows[1].questId,7);eq(view.rows[1].status.value,"副本内接")
     s.inInstance,s.instanceId,s.instanceType=true,d.instanceId,"party"
-    local function refresh()
+    local function refresh(summary)
         s.revision=s.revision+1;U:RefreshDetails();U:RenderTracker()
-        eq(U.tracker.model.queueLabel,view.pickups.value)
+        eq(U.tracker.model.queueLabel,summary)
     end
-    refresh();eq(U.tracker.rows[1].questId,7);assert(U.tracker.rows[1].progress.value:find("接取人",1,true))
+    refresh("已接 6/7 · 待接 1 · 已交 0");eq(U.tracker.rows[1].questId,7);assert(U.tracker.rows[1].progress.value:find("接取人",1,true))
     eq(view.rows[1].text.color[2],.5);eq(U.tracker.rows[1].title.color[2],.5)
     rows[7].group=1;s.quests[7]={ready=true,objectives={}}
-    refresh();view.nextPage:Click();eq(view.questPage,2);eq(view.pickups.value,"已接 7/7 · 当前可接已接齐 · 需前置 1 · 可交付 1")
+    refresh("已接 7/7 · 待接 0 · 已交 0");view.nextPage:Click();eq(view.questPage,2);eq(view.pickups.value,"已接 7/7 · 当前可接已接齐 · 需前置 1 · 可交付 1")
     local function checkedRow()
         for _,row in ipairs(view.rows) do if row.questId==7 then return row end end
         error("副本清单缺少任务 7")
@@ -750,9 +754,9 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     GetQuestDifficultyColor=oldDifficulty
     s.quests[7]=nil;s.completed[7]=true;rows[7].group=5
     rows[9].group,rows[9].allowed,rows[9].reason=3,true,nil
-    refresh();view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 已交付 1");eq(view.rows[1].questId,9)
+    refresh("已接 6/7 · 待接 1 · 已交 1");view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 已交付 1");eq(view.rows[1].questId,9)
     view.nextPage:Click();eq(checkedRow().text.color[2],U.colors.muted[2])
-    s.completionKnown=false;refresh();eq(view.pickups.value,"正在核对副本任务…")
+    s.completionKnown=false;refresh("正在核对副本任务…");eq(view.pickups.value,"正在核对副本任务…")
     B.finish()
 end)
 test("副本分层与野外任务分图，点位打开任务或对应首领装备",function()
@@ -816,7 +820,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     assert(not view.tabs.quests:IsShown() and not view.questScroll:IsShown() and not view.pager:IsShown())
     atlas.resize:Click();eq(atlas.canvas:GetWidth(),split);assert(view.tabs.quests:IsShown() and view.pager:IsShown())
     view.tabs.loot:Click();eq(scored,1);assert(view.loot:IsShown() and not view.questScroll:IsShown())
-    view.loot.source:Click();B.menu["第二位  ·  1 件"].callback()
+    view.loot.source:Click();B.menu["第二位 · 1 件"].callback()
     assert(view.loot.items:GetText():find("item:102",1,true))
     view.tabs.route:Click()
     assert(view.questScroll:IsShown() and view.pickups:GetText():find("入口") and not view.loot:IsShown())
@@ -909,7 +913,11 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     assert(T.rows[4].icon.texture:find("collect.tga",1,true));eq(T.rows[4].objectives[1].icon.texture,T.rows[4].icon.texture)
     eq(T.rows[2].status,"未接取");eq(T.rows[3].questId,5);eq(T.rows[2].parent,T.queueChild)
     eq(T.rows[2].progress.value,"向「机器人」接取任务。")
-    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 本内待接 2 · 可交付 1 · 已交付 1")
+    local pickup=T.rows[2]
+    eq(pickup.badgeLabel.value,"本内")
+    eq(pickup.icon.point[1],"RIGHT");eq(pickup.icon.point[2],pickup.title);eq(pickup.icon.point[3],"LEFT");eq(pickup.icon.point[5],0)
+    eq(pickup.badge.point[1],"LEFT");eq(pickup.badge.point[2],pickup.title);eq(pickup.badge.point[3],"RIGHT");eq(pickup.badge.point[5],0)
+    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 待接 2 · 已交 1")
     B.state.quests[1].objectives[1].numFulfilled=4;U:RenderTracker()
     eq(T.rows[4].objectives[1].count.value,"4/6");eq(reads,1)
     local timers,oldTimer={},C_Timer
@@ -923,8 +931,9 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     B.Dungeon.Tasks=function() return {{id=1,title="收集零件",allowed=true,group=1,position={entityName="技师"}}} end
     B.state.quests={[1]={ready=true,title="收集零件"}};B.state.revision=(B.state.revision or 0)+1
     U:RenderTracker();eq(T.model.feedback,"任务完成 · 收集零件（本内可交）")
-    eq(T.rows[1].status,"可交付");assert(T.rows[1].progress.value:find("技师",1,true))
-    eq(T.queueLabel.value,"已接 1/1 · 当前可接已接齐 · 可交付 1")
+    eq(T.rows[1].status,"可交付");eq(T.rows[1].badgeLabel.value,"待交付");assert(T.rows[1].badge:IsShown())
+    assert(T.rows[1].progress.value:find("技师",1,true))
+    eq(T.queueLabel.value,"已接 1/1 · 待接 0 · 已交 0")
     timers[1]();assert(T.model.feedback)
     U:DungeonTurnedIn(1);B.state.quests={};U:RenderTracker();eq(T.model.feedback,"已交付 · 收集零件")
     timers[#timers]();U:RenderTracker();eq(T.model.feedback,nil)
@@ -990,7 +999,7 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     for _=1,10 do U.frame.scripts.OnUpdate(nil,1) end
     eq(models,0);eq(layouts,0);eq(reads,0)
     eq(T.chapter:IsShown(),true);eq(T.experience.value,"步骤 1 / 2")
-    eq(T.journeyDestination.value,"前往 接取人");eq(T.journeyHeader.height,30)
+    eq(T.journeyDestination.value,"前往 接取人");eq(T.journeyHeader.height,math.max(T.journeyLabel:GetStringHeight(),T.journeySummary:GetStringHeight())+2*U.metrics.gap*U:FontScale())
     eq(T.journeyRows[1].title.fontSize,12);eq(T.journeyRows[1].time.width,56)
     assert(T.journeyRows[1].height>=24 and T.journeyRows[2].height>T.journeyRows[1].height)
     eq(T.journeyRows[1].shown,true);eq(T.journeyRows[2].shown,true);eq(T.journeyRows[4].shown,false)
@@ -1020,7 +1029,8 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     U:RenderTracker();U:SetNavigation(nil,nil,nil,handin)
     local location="护送起点 · 阿拉希高地 60.2，53.9"
     assert(T.footer.value:find(location,1,true));eq(U.body.value,point.travelHint)
-    assert(T.navDetail.value:find(location,1,true));assert(T.navDetail.value:find(point.travelHint,1,true))
+    local navText=T.navDetail.value:gsub("\n","")
+    assert(navText:find(location,1,true));assert(navText:find(point.travelHint,1,true))
     point.approximate=true;point.sourceKind="patrol"
     U:RenderTracker();U:SetNavigation(nil,nil,nil,handin)
     assert(not T.footer.value:find("60.2",1,true));assert(not T.navDetail.value:find("60.2",1,true))

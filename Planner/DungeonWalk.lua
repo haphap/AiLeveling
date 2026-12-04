@@ -41,6 +41,7 @@ local interactions={
 -- Item-to-encounter links from the Forever quest objectives. A quest with
 -- multiple items is matched by item ID, not by the quest title.
 local questDrops={
+    [7044]={[17702]=422,[17703]=424},
     [95646]={[270180]=3644}, [94968]={[267086]=3451}, [94982]={[267086]=3451},
     [94972]={[267104]=3449}, [94984]={[267104]=3449},
 }
@@ -150,6 +151,54 @@ local function defeated(d,state,id)
         visit.difficulty==state.instanceDifficultyId and visit.kills[id]
 end
 
+-- A single NPC drop is not exclusive if the item also comes from a chest,
+-- container, quest reward or vendor.
+local alternateSources={"objectDrops","itemDrops","questRewards","vendors"}
+local function soleDropper(db,item)
+    if not (db and db.Item and db.Item.Get) then return end
+    local get=db.Item.Get
+    local drops=get(item,"npcDrops")
+    if not drops or #drops~=1 then return end
+    for _,field in ipairs(alternateSources) do
+        local sources=get(item,field)
+        if sources and next(sources) then return end
+    end
+    return drops[1]
+end
+
+-- Item starters checked against Polestar, Forever QuestieDB and the local encounter atlas.
+-- Index by item so faction variants resolve to their own quest.
+local starterInstances={[2874]=36,[10441]=43,[17008]=47,[10454]=109,[12780]=229,[270866]=2998,[270865]=2998}
+function D.StarterDrop(item,state,db)
+    local instance=starterInstances[item]
+    local d=instance and A.DungeonCatalog and A.DungeonCatalog.entries["reference:"..instance]
+    if not d then return end
+    local npc=soleDropper(db,item)
+    local path=npc and route(d,state)
+    local stop=path and bossFor(path,db,npc)
+    if not stop then return end
+    local name=nameFor(db,"item",item) or ("物品 #"..item)
+    local loot="拾取「"..name.."」，打开背包使用它接取任务。"
+    local dead=defeated(d,state,stop.id)
+    local cue={instance=instance,npc=npc,encounter=stop.id,rank=stop.rank,door=D.wingLabels[stop.wing],atlas=stop.wing,
+        lootEncounter=stop.id,lootText=stop.name.."已被击败，"..loot,lootPending=dead,
+        text=dead and (stop.name.."已被击败，"..loot) or ("击败"..stop.name.."，"..loot)}
+    if item==10441 and not dead then
+        cue.text="清完四名尖牙德鲁伊后，回去与纳拉雷克斯的信徒交谈，护送他唤出穆坦努斯。"..cue.text
+    end
+    if item==2874 then
+        cue.text=dead and "范克里夫已被击败，拾取信件后在背包内右键接取" or "击败艾德温·范克里夫并拾取信件，在背包内右键接取"
+        cue.shortText=(dead and "从范克里夫身上拾信" or "击败范克里夫后拾信").."\n在背包内右键接取"
+        cue.lootText="拾取范克里夫掉落的信件"
+        cue.caution=dead and "出本前记得从范克里夫身上拾取信件" or "范克里夫会掉落「未寄出的信」"
+    end
+    local point
+    if stop.map and stop.x and stop.y and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(stop.map) then
+        point={map=stop.map,x=stop.x,y=stop.y,sourceAreaId=d.areas[1],label=stop.name}
+    end
+    return cue,point,d.areas[1]
+end
+
 function D.WalkCue(d,state,step)
     local path=route(d,state)
     if not path then return end
@@ -187,10 +236,7 @@ function D.WalkCue(d,state,step)
         if kind=="npc" then exact=exact or bossFor(path,db,id) end
         local drop=questDrops[qid] and questDrops[qid][item]
         if drop then exact=exact or path.byId[drop] end
-        if item and not exact and not p.entityId and db and db.Item then
-            local drops=db.Item.Get(item,"npcDrops")
-            if drops and #drops==1 then exact=bossFor(path,db,drops[1]) end
-        end
+        if item and not exact and not p.entityId then exact=bossFor(path,db,soleDropper(db,item)) end
         -- Only the current objective establishes that this encounter is required.
         if exact and kind=="item" and p.sourceKind~="vendor" then
             local loot=nameFor(db,"item",id) or goal and goal.text or "任务物品"
@@ -205,7 +251,8 @@ function D.WalkCue(d,state,step)
             wing="sm_library"
             detail="走图书馆，在书架取"..(nameFor(db,"item",item) or goal and goal.text or "任务书籍").."。"
         end
-        detail=detail or p.travelHint or interactions[qid] or localActions[qid]
+        if interactions[qid] and not lootPending then detail=interactions[qid] end
+        detail=detail or p.travelHint or localActions[qid]
         if not detail and p.entityName then
             if p.entityKind=="object" then detail="与「"..p.entityName.."」互动。"
             elseif p.sourceKind=="vendor" then detail="向「"..p.entityName.."」购买任务物品。"
@@ -236,7 +283,7 @@ function D.WalkCue(d,state,step)
     if not (detail or wing or stop) then return end
     local rank=stop and stop.rank or wing and (wingOrder[wing]-1)*1000+1
     return {rank=rank,text=detail,door=D.wingLabels[wing],atlas=wing,encounter=stop and stop.id,along=along,count=count,
-        lootEncounter=lootEncounter,lootText=lootText,lootPending=lootPending}
+        lootEncounter=lootEncounter,lootText=lootText,lootPending=lootPending,interaction=step.kind=="objective" and interactions[qid]~=nil}
 end
 
 local function journalGate(d,map,confirmedZone)

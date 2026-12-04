@@ -140,7 +140,7 @@ def main():
         canvas = Image.alpha_composite(canvas, overlay)
     d = ImageDraw.Draw(canvas)
     font = ImageFont.truetype(FONT, 12 * SCALE)
-    d.text((100 * SCALE, 38 * SCALE), '布局预览 · 示例数据', font=font, fill=(145, 165, 176), anchor='lt')
+    d.text((28 * SCALE, 12 * SCALE), '布局预览 · 示例数据', font=font, fill=(145, 165, 176), anchor='lt')
     output = ROOT / f'dist/{"daylight-" if os.getenv("AILEVELING_PREVIEW_DAYLIGHT")=="1" else ""}{mode}{"-" + variant if variant else ""}-preview.png'
     canvas.convert('RGB').save(output)
     print(output)

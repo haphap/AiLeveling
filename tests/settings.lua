@@ -4,6 +4,24 @@ local function control(B,key)
     error("设置缺少入口："..key)
 end
 
+test("导航、普通任务栏与详情使用同一屏幕比例，战斗结束后恢复导航尺寸",function()
+    local B=setup(true)
+    local U=B.UI
+    B.settings.scale=1.2
+    local height=1080
+    GetPhysicalScreenSize=function() return height*16/9,height end
+    U:ApplyStyle()
+    eq(U.frame.scale,1.2*0.85);eq(U.details.scale,U.frame.scale);eq(U.navAnchor.scale,U.frame.scale)
+    height=1440;B.combat(true)
+    U.frame.scripts.OnEvent()
+    eq(U.frame.scale,1.2);eq(U.details.scale,1.2);eq(U.navAnchor.scale,1.2*0.85)
+    B.combat(false);U:PlaceNavigation()
+    eq(U.navAnchor.scale,1.2)
+    GetPhysicalScreenSize=nil
+    eq(U:WindowScale(),1.2)
+    B.finish()
+end)
+
 test("练级区域在首轮行程前和副本内可浏览，搜索不重算路线",function()
     local B=setup(true)
     local browser,oldMap=B.UI.Browser,C_Map
@@ -170,7 +188,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(slider.percent:GetText(),"沿用各面板设置")
     eq(B.UI.tracker.background.TOPLEFT.color[4],0);eq(B.UI.detailBackground.TOPLEFT.color[4],0.9)
     slider.scripts.OnMouseUp(slider,"LeftButton")
-    eq(slider.percent:GetText(),"60%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.4)
+    eq(slider.percent:GetText(),"20%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
     local side=B.UI.tabs[1]:GetParent()
     local current=B.UI.tracker.activeCardSurface
     assert(B.UI.Browser.search.inputCard.fill.TOPLEFT.texture:find("corner.tga",1,true))
@@ -266,10 +284,10 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         Switch=function(parent) local b=CreateFrame("Button",nil,parent);b.SetOn=function(on) b.checked=on end;return b end,
         Input=function(parent) return nativeControl("EditBox",parent) end}
     B=setup(true,api);B.UI:Render();local choice=B.action
-    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.4)
+    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
     eq(B.UI.navFrame.daylightOpts,nil)
     eq(B.UI.title.fontFace,face);assert(B.UI.tracker.chapter:IsShown())
-    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.40)
+    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.80)
     B.settings.alpha=0.5;B.UI:ApplyStyle()
     eq(B.UI.details.alpha,1);eq(B.UI.tracker.navBearing.alpha,0.5);eq(B.UI.nav.alpha,0.5);eq(B.UI.navFrame.alpha or 1,1)
     eq(B.UI.tracker.headerLine.color[2],B.UI.colors.gold[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,15)
@@ -280,10 +298,10 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(B.UI.frame.daylightOpts,nil)
     eq(B.UI.title.fontSize,14*1.2);eq(B.UI.title.shadowColor[4],0.6);eq(B.UI.tracker.navDetail.fontSize,12*1.2);eq(B.UI.tracker.navDetail.fontFlags,"")
     B.settings.fontScale=1.1;listeners.Login();eq(B.UI.title.fontSize,14*1.2*1.1)
-    eq(B.UI.details.daylightOpts,nil);eq(B.UI.detailBackground.TOPLEFT.color[4],0.4)
+    eq(B.UI.details.daylightOpts,nil);eq(B.UI.detailBackground.TOPLEFT.color[4],0.8)
     eq(B.UI.detailHeading.fontSize,15*1.2*1.1);eq(B.UI.Browser.detail.fontFlags,"")
     eq(B.UI.Browser.detail.fontSize,13*1.2*1.1);eq(B.UI.Browser.detail.fontFace,face)
-    eq(B.UI.tracker.background.TOPLEFT.color[4],0.4);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.4)
+    eq(B.UI.tracker.background.TOPLEFT.color[4],0.8);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.8)
     local color=control(B,"backgroundStyle").button
     color.scripts.OnClick(color);menuItems["深蓝"]()
     B.UI.Settings.backgroundTransparency:SetValue(30);listeners.StyleChanged();B.UI:LayoutTracker()
@@ -620,7 +638,7 @@ test("窗口锁定阻止拖动且主详情分别保存位置并恢复",function(
     T.resize.scripts.OnMouseDown(nil,"LeftButton");eq(U.frame.sizing,"BOTTOMRIGHT");eq(B.settings.trackerDocked,false)
     U.frame:SetSize(420,400);T.resize.scripts.OnUpdate()
     eq(U.frame.width,420);eq(U.frame.height,400)
-    eq(T.content.width,420-2*14);eq(T.currentScroll.width,T.content.width);eq(T.progress.width,T.content.width);eq(U.title.width,T.content.width-25-U.metrics.gap)
+    eq(T.content.width,420-2*14);eq(T.currentScroll.width,T.content.width);eq(T.progress.width,T.content.width);eq(U.title.width,T.content.width-U.metrics.icon-U.metrics.iconGap-U.metrics.gap)
     T.resize.scripts.OnMouseUp();eq(T.resizing,nil);eq(T.resize.scripts.OnUpdate,nil)
     eq(B.settings.trackerWidth,420);eq(B.settings.trackerHeight,400);eq(B.settings.position[3],25)
     U:RenderTracker();eq(U.frame.width,420);eq(U.frame.height,400)
@@ -671,10 +689,14 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     eq(icon.type1,"item");eq(icon.type,nil);eq(icon.type2,nil)
     local U=B.UI;local anchor=U.navAnchor
     eq(Q.container.parent,anchor);eq(U.navFrame.parent,anchor);eq(Q.info.parent,U.navFrame)
-    U:SetNavigation(nil,nil,nil,B.action);eq(U.tracker.navItemHeight,36);eq(Q.container.shown,true)
+    U:SetNavigation(nil,nil,nil,B.action);eq(Q.container.shown,true)
+    local rowHeight=U.tracker.navItemHeight
+    eq(rowHeight,Q.info.rule:GetHeight()+Q.info.text:GetStringHeight()+Q.info.hint:GetStringHeight()+U.metrics.tight+2*U.metrics.cardY)
+    eq(Q.info.hint.point[2],Q.info.text);eq(Q.info.hint.point[5],-U.metrics.tight)
+    eq(Q.container.point[5],(rowHeight-Q.info.rule:GetHeight()-Q.container:GetHeight())/2)
     local expanded=U.navFrame.height
     B:SetOption("items",false);U:SetNavigation(nil,nil,nil,B.action)
-    eq(Q.container.shown,false);eq(Q.info.shown,false);eq(U.navFrame.height,expanded-36)
+    eq(Q.container.shown,false);eq(Q.info.shown,false);eq(U.navFrame.height,expanded-rowHeight)
     B:SetOption("items",true);U:SetNavigation(nil,nil,nil,B.action)
     icon.scripts.OnDragStart();eq(anchor.moving,true);icon.scripts.OnDragStop()
     eq(B.settings.navigationPosition[3],25);eq(B.settings.navigationPosition[4],-30)
@@ -689,7 +711,7 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     eq(anchor.point[4],25)
     U:SetNavigation(nil);eq(U.navFrame.shown,true);eq(U.tracker.navTitle.value,"任务物品")
     eq(Q.info.text.value,"战斗结束后更新物品")
-    U:SetNavigation(nil,nil,nil,B.action);eq(U.tracker.navItemHeight,36)
+    U:SetNavigation(nil,nil,nil,B.action);eq(U.tracker.navItemHeight,rowHeight)
     B:SetOption("fontScale",1.1);B:SetOption("density","expanded");B:SetOption("quantity",false)
     eq(Q.buttons[1].attributeWrites,writes);eq(Q.buttons[1].count.value,2)
     eq(Q.container.width,width);eq(Q.container.height,height);assert(Q.pending)
@@ -888,11 +910,12 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     end});local Q=B.QuestAssist
     UnitGUID=function() return "Creature-0-1-2-3-10-0000" end
     local entities={[10]="矿工约翰",[20]="森林蜘蛛",[30]="旅店老板"}
-    B.Data.db={Npc={Get=function(id,key) eq(key,"name");return entities[id] end}}
+    B.Data.db={Npc={Get=function(id,key) if key=="name" then return entities[id] end
+        eq(key,"friendlyToFaction");return id==10 and "AH" or nil end}}
     B.action={kind="accept",questId=1,position={entityKind="npc",entityId=10}}
     Q:Update();eq(Q.targetActive.id,10)
     local list=Q.targetList;local row=list.rows[1]
-    eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.face.creature,10)
+    assert(row.marker:GetText():find("星星标记",1,true));eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.face.creature,10)
     B.UI:SetTrackerNavigation(nil,nil,nil,B.action)
     eq(list:GetWidth(),B.UI.navFrame:GetWidth());eq(list.point[5],0)
     eq(row:GetWidth(),list:GetWidth());eq(row.label.fontSize,13)

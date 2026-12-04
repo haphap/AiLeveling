@@ -729,7 +729,7 @@ function D:Target(q, state, pickupMap)
             local held=((state.bags or {})[item] or 0)>0
             if held or not pickupItem and not next(sources[1] or {}) and not next(sources[2] or {}) then
                 local name=contactName(self,self.db.Item,item) or ("物品 #"..item)
-                pickupItem={id=item,held=held,text=(held and "使用「" or "获得并使用「")..name.."」接取任务。"}
+                pickupItem={id=item,name=name,held=held,text=(held and "使用「" or "获得并使用「")..name.."」接取任务。"}
                 if held then
                     local p=state.position
                     return p and {map=p.map,x=p.x,y=p.y,node=p.node,startItemId=item,label=name},nil,pickupItem
@@ -805,7 +805,16 @@ function D:Target(q, state, pickupMap)
     if best then return best end
     if (sourceCount>0 or offeredOnly) and unavailable==sourceCount then return nil,true end
     -- The journal category and a starter item's drop area are not the quest giver's position.
-    if not active then return nil,nil,pickupItem end
+    if not active then
+        if pickupItem and #sources[3]==1 and A.Dungeon and A.Dungeon.StarterDrop then
+            local cue,point,area=A.Dungeon.StarterDrop(pickupItem.id,state,self.db)
+            if cue then
+                pickupItem.cue,pickupItem.text,pickupItem.areaId=cue,cue.text,area
+                return point,nil,pickupItem
+            end
+        end
+        return nil,nil,pickupItem
+    end
     if self:UnmappedTargetArea(q,state) then return end
     local point=self:QuestAreaTarget(q,state)
     if point then
@@ -850,6 +859,14 @@ local function dungeonAreas(q,state)
     local catalog=A.DungeonCatalog
     return catalog and (state.clientVersion or A.clientVersion)==catalog.version and
         catalog.objectiveAreas and catalog.objectiveAreas[q.id]
+end
+
+-- Some scripted quests have a final trigger or server criteria beyond the visible counters.
+function D:HasUnlistedObjectives(id,state,count)
+    local q=self:GetQuest(id,state)
+    local facts=q and q.taskFacts
+    return self.db.Quest.Get(id,"triggerEnd")~=nil or
+        facts and (facts.complex or #(facts.objectives or {})>count)
 end
 
 function D:DeliveryOnly(q,state)

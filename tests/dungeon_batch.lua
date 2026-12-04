@@ -65,6 +65,98 @@ run("本次副本的野外交付跨过读图逐项接续，普通任务和新接
     B.Selection:Automatic();s.inInstance=false;B.Dungeon:TaskBatchSnapshot(s,previous)
     eq(B.char.taskBatch,nil)
 end)
+run("提前出本比较领奖和再进本，组队、路程和实测清怪收益改变选择",function()
+    for _,explicit in ipairs({false,true}) do
+        local B,s,data,q,d=fixture()
+        d.id="reference:42";B.DungeonCatalog.entries={["reference:42"]=d}
+        d.entrances={{200,20,30}}
+        s.completed[3]=true
+        s.inInstance,s.instanceId,s.position=true,42,{map=2,x=0.2,y=0.3}
+        local far={map=1,x=0.95,y=0.95,entityKind="npc",entityId=99,entityName="交付人"}
+        local target=data.Target
+        data.Target=function(self,quest,state)
+            if (state.quests[quest.id] or {}).ready then return far end
+            return target(self,quest,state)
+        end
+        s.quests[1]={ready=true,rewardXP=900,rewardXPLevel=20}
+        s.quests[2]={rewardXP=1200,rewardXPLevel=20,objectives={{text="船长",numRequired=1,numFulfilled=0}}}
+        s.quests[4]={ready=true}
+        if explicit then assert(B.Dungeon:StartTaskBatch(d.id)) end
+        local previous={};for k,v in pairs(s) do previous[k]=v end
+        s.inInstance,s.instanceId,s.position=false,0,{map=1,x=0.20,y=0.30}
+        B.Dungeon:TaskBatchSnapshot(s,previous)
+        assert(s.taskBatch.entered and s.taskBatch.baselines[2] and not s.taskBatch.baselines[4])
+        local function check(kind,id,reason)
+            local p=plan(s,data,B.settings,B)
+            eq(p.fallback.kind,kind);eq(p.fallback.questId,id)
+            assert(p.taskBatch.exitReason:find(reason,1,true),p.taskBatch.exitReason)
+        end
+        check("turnin",1,"队伍")
+        F.Party(s);check("dungeonEnter",2,"入口")
+        s.position=far;check("turnin",1,"就近")
+        s.position={map=1,x=0.2,y=0.3}
+        assert(loadfile("Planner/CombatXP.lua"))("AiLeveling",B)
+        local key=B.CombatXP.Context(s,d.instanceId)..":visit"
+        s.combatHistory={[key]={xp=120,seconds=1800}}
+        check("turnin",1,"预计经验/小时")
+        s.combatHistory[key]={xp=10000,seconds=300}
+        check("dungeonEnter",2,"预计经验/小时")
+        s.combatHistory[key]={xp=120,seconds=1800}
+        s.group.members="original";previous.group={members="original"}
+        B.Dungeon:TaskBatchSnapshot(s,previous)
+        check("dungeonEnter",2,"原队仍在")
+        s.group.members="replacement";B.State:Refresh()
+        check("turnin",1,"预计经验/小时")
+        s.instanceEntryError="进入次数受限"
+        local p=plan(s,data,B.settings,B);eq(p.fallback.kind,"turnin")
+        s.instanceEntryError=nil
+        if explicit then
+            s.inInstance,s.instanceId,s.position=true,42,{map=2,x=0.2,y=0.3}
+            B.State:Refresh();eq(plan(s,data,B.settings,B).fallback.questId,2)
+        else
+            B.State:TurnedIn(1);s.quests[1]=nil;B.State:Refresh()
+            eq(s.taskBatch,nil);assert(s.quests[2])
+        end
+    end
+end)
+run("副本内点选收集任务后达标，保留整组并导航下一项，最后再交",function()
+    local B,s,data,q,d=fixture()
+    d.id="reference:42";B.DungeonCatalog.entries[d.id]=d
+    s.completed[3]=true
+    s.inInstance,s.instanceType,s.instanceId,s.position=true,"party",42,{map=2,x=0.1,y=0.3}
+    s.quests[1]={objectives={{text="材料",type="item",numRequired=8,numFulfilled=7}}}
+    s.quests[2]={objectives={{text="首领",type="monster",numRequired=1,numFulfilled=0}}}
+    local target=data.Target
+    data.Target=function(self,quest,state)
+        local point=target(self,quest,state)
+        if quest.id==1 then point.map=2 end -- Its recipient is right beside the player.
+        return point
+    end
+    assert(B.Dungeon:StartTaskBatch(d.id))
+    assert(loadfile("Navigation.lua"))("AiLeveling",B)
+    local nav=B.Navigation
+    nav.Distance=F.Navigation.Distance
+    nav.RefreshPins=function() end;nav.Update=function() end
+    B.QuestAssist={Update=function() end}
+    assert(B.Dungeon:ContinueTask(d,1,true));assert(nav.manual)
+    eq(nav:Current().questId,1);assert(B.char.taskBatch);eq(B.char.locked,nil)
+    s.quests[1].objectives[1]={text="材料",type="item",numFulfilled=8,numRequired=8,finished=true}
+    s.quests[1].ready=true;s.revision=s.revision+1
+    assert(nav.StaleAction({kind="objective",questId=1,targetId=81,itemGain=2},s,{revision=s.revision,itemStock={[81]=8}}))
+    local p=plan(s,data,B.settings,B);B.plan=p;nav:SetPlan(p)
+    eq(nav:Current().kind,"objective");eq(nav:Current().questId,2)
+    eq(nav.manual,nil);eq(s.completed[1],nil);assert(s.taskBatch.baselines[1])
+    local function questGroup()
+        for _,row in ipairs(B.Dungeon.Tasks(d,s,data)) do if row.id==1 then return row.group end end
+    end
+    eq(questGroup(),1)
+    local batch=s.taskBatch;s.taskBatch=nil
+    p=plan(s,data,B.settings,B);eq(p.fallback.kind,"objective");eq(p.fallback.questId,2)
+    s.taskBatch=batch;s.quests[2].ready=true;s.revision=s.revision+1
+    p=plan(s,data,B.settings,B);eq(p.fallback.kind,"turnin");eq(p.fallback.questId,1)
+    s.quests[1]=nil;s.completed[1]=true;B.State:Refresh()
+    p=plan(s,data,B.settings,B);eq(p.fallback.kind,"dungeonLeave");eq(p.fallback.questId,2)
+end)
 run("接齐本外任务才提醒返程炉石，绑定和入本后收起",function()
     local B,s,data,quests=fixture()
     assert(loadfile("Services.lua"))("AiLeveling",B)

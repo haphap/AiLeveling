@@ -1,22 +1,23 @@
 local _, A = ...
 A.UI = {fonts={},daylightFonts={},shells={}}
 local UI = A.UI
-local backgroundAlpha=0.40 -- 60% transparent
+local backgroundAlpha=0.40 -- 60% transparent controls/hover
+local panelAlpha=0.80 -- 20% transparent obsidian panels
 UI.colors={
-    bg={0.051,0.067,0.102,backgroundAlpha},
+    bg={0.051,0.067,0.102,panelAlpha},
     panel={0,0,0,0}, button={0.12,0.15,0.22,backgroundAlpha}, buttonBorder={1,1,1,0.14},
     primary={0.93,0.76,0.41,1}, primaryHover={0.98,0.84,0.52,1}, primaryBorder={1,0.91,0.68,0.55}, ink={0.085,0.070,0.045},
     hover={0.20,0.24,0.34,backgroundAlpha}, selected={0.16,0.20,0.29,backgroundAlpha},
     rowHover={0.22,0.27,0.38,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
-    hud={0.051,0.067,0.102,backgroundAlpha},
-    navigation={0.051,0.067,0.102,backgroundAlpha},
-    card={1,1,1,0.045}, cardBorder={1,1,1,0.085},
-    cardActive={0.95,0.79,0.42,0.085}, cardActiveBorder={0.95,0.79,0.42,0.26},
+    hud={0.051,0.067,0.102,panelAlpha},
+    navigation={0.051,0.067,0.102,panelAlpha},
+    card={1,1,1,0.05}, cardBorder={1,1,1,0.075},
+    cardActive={0.24,0.52,0.63,0.16}, cardActiveBorder={0.38,0.66,0.79,0.26},
     inputBorder={1,1,1,0.15},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
     white={244/255,246/255,252/255}, muted={152/255,165/255,189/255},
     quest={1,0.84,0.45}, gold={0.95,0.79,0.42}, green={0.43,0.91,0.66}, blue={0.49,0.77,0.98}, purple={0.81,0.65,1},
-    focus={0.40,0.72,0.98}, red={0.95,0.58,0.58},
+    focus={0.27,0.78,0.90}, red={0.95,0.58,0.58},
     line={1,1,1,0.10}, border={1,1,1,0.12},
     gearText={0.765,0.793,0.868},
 }
@@ -34,6 +35,14 @@ function UI.QuestName(text,dimmed)
     return "|cff"..(dimmed and UI.hex.muted or UI.hex.quest)..text.."|r"
 end
 
+function UI.StarterTone(item)
+    if not item then return end
+    if item.held then return "green" end
+    if item.cue and item.cue.lootEncounter then
+        return item.cue.lootPending and "gold" or "blue"
+    end
+end
+
 function UI.DungeonQuestColor(level,dimmed)
     if dimmed then return unpack(colors.muted) end
     local c=type(level)=="number" and level>0 and GetQuestDifficultyColor and GetQuestDifficultyColor(level)
@@ -42,7 +51,7 @@ function UI.DungeonQuestColor(level,dimmed)
 end
 
 UI.fontSizes={caption=12,body=14,task=15,heading=18,brand=18,title=20}
-local guideSizes={guideMetric=21,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
+local guideSizes={questHeading=19,guideMetric=21,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
 local detailRoles={title="guideName",heading="guideName",task="guideAction",body="guideBody",caption="guideLabel"}
 local function inDetails(frame)
     if not UI.details then return false end
@@ -51,7 +60,7 @@ local function inDetails(frame)
 end
 local daylightRoles={caption="small",body="body",task="body",heading="head",brand="title",title="title"}
 UI.metrics={tight=4,gap=8,padding=12,section=16,indent=24,icon=16,smallIcon=12,
-    guidePadding=14,guideIndent=25,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
+    cardY=10,iconGap=6,headerIcon=22,bottom=18,guidePadding=14,guideIndent=25,navigationWidth=314,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
 local metrics=UI.metrics
 local media="Interface\\AddOns\\AiLeveling\\Media\\"
 function UI:ClassColor()
@@ -69,6 +78,94 @@ end
 
 function UI:FontScale()
     return (A.settings.fontScale or 1)*(self.daylight and self.daylight.GetSetting("general","fontScale") or 1)
+end
+
+-- Keep Chinese closing punctuation with the previous character. Measure in the
+-- actual skin font and reflow only when the text, font or available width changes.
+local glyphPattern="[%z\1-\127\194-\244][\128-\191]*"
+local opening,closing={},{}
+for c in ("「《（【“"):gmatch(glyphPattern) do opening[c]=true end
+for c in ("」》，。；：！？、）】”…."):gmatch(glyphPattern) do closing[c]=true end
+local function wrapParagraph(raw,width,measure)
+    -- Let the client render inline color codes, icons and clickable links intact.
+    if raw:find("|",1,true) then return raw end
+    measure:SetText(raw)
+    if measure:GetStringWidth()<=width then return raw end
+    local comma=raw:find("，",1,true)
+    if comma then
+        local split=comma+#"，"-1
+        local left,right=raw:sub(1,split),raw:sub(split+1)
+        measure:SetText(left);local fits=measure:GetStringWidth()<=width
+        measure:SetText(right)
+        if fits and right~="" and measure:GetStringWidth()<=width then return left.."\n"..right end
+    end
+    local words,lines={},{}
+    local prefix,line="",""
+    local ascii=false
+    for c in raw:gmatch(glyphPattern) do
+        if opening[c] then
+            prefix=prefix..c
+        elseif #words>0 and (closing[c] or ascii and c:match("^[%w#]$")) and prefix=="" then
+            words[#words]=words[#words]..c
+        else
+            words[#words+1]=prefix..c;prefix=""
+        end
+        ascii=c:match("^[%w#]$")~=nil
+    end
+    if prefix~="" then words[#words+1]=prefix end
+    for _,word in ipairs(words) do
+        measure:SetText(line..word)
+        if line~="" and word~=" " and measure:GetStringWidth()>width then
+            lines[#lines+1]=line:gsub("%s+$","")
+            line=""
+        end
+        if line~="" or word~=" " then line=line..word end
+    end
+    lines[#lines+1]=line:gsub("%s+$","")
+    return table.concat(lines,"\n")
+end
+
+function UI:FlowText(label,raw,width,compact)
+    local measure=self.textMeasure
+    local face,size,flags=label:GetFont()
+    local cache=label.flowWrap
+    if not cache or cache.raw~=raw or cache.compact~=compact or cache.width~=width or cache.face~=face or cache.size~=size or cache.flags~=flags then
+        measure:SetFont(face,size,flags)
+        local paragraphs={}
+        for line in (raw.."\n"):gmatch("(.-)\n") do
+            -- A single colored paragraph can use the same Chinese line breaks as plain text.
+            local tint,plain=line:match("^(|c%x%x%x%x%x%x%x%x)([^|]*)|r$")
+            local wrapped=wrapParagraph(plain or line,width,measure)
+            paragraphs[#paragraphs+1]=tint and tint..wrapped.."|r" or wrapped
+        end
+        local result=table.concat(paragraphs,"\n")
+        if compact then
+            label:SetText(result);measure:SetText("国\n国")
+            if label:GetStringHeight()>measure:GetStringHeight()+0.01 then result=compact end
+        end
+        cache={raw=raw,compact=compact,width=width,face=face,size=size,flags=flags,text=result}
+        label.flowWrap=cache
+    end
+    if label:GetText()~=cache.text then label:SetText(cache.text) end
+end
+
+function UI:BodyLeading(label)
+    local measure=self.textMeasure
+    local face,size,flags=label:GetFont()
+    measure:SetFont(face,size,flags)
+    measure:SetText("国")
+    label:SetSpacing(math.max(0,math.floor(size*1.4+0.5)-measure:GetStringHeight()))
+end
+
+function UI:WindowScale()
+    local factor=1
+    if GetPhysicalScreenSize then
+        local _,height=GetPhysicalScreenSize()
+        if height and height>0 then
+            factor=math.max(0.85,math.min(1,0.85+0.15*(height-1080)/360))
+        end
+    end
+    return (A.settings.scale or 1)*factor
 end
 
 function UI:StyleFont(entry)
@@ -150,6 +247,19 @@ end
 
 function UI.IconTexture(name)
     return media..name..".tga"
+end
+
+local panelSlots={compass=0,entry=1,class=2,location=3,profession=4,mount=5,
+    chain=6,talk=7,settings=8,xp=9,collect=10,bearing=11}
+function UI.PanelIcon(texture,name,color)
+    local slot=panelSlots[name]
+    if slot then
+        texture:SetTexture(media.."panel-icons.tga")
+        texture:SetTexCoord(slot/16,(slot+1)/16,0,1)
+    else
+        texture:SetTexture(UI.IconTexture(name));texture:SetTexCoord(0,1,0,1)
+    end
+    texture:SetVertexColor(unpack(color))
 end
 
 function UI:Icon(name,size)
@@ -260,8 +370,8 @@ local function background(key)
     return backgroundTints[settings.backgroundStyle],(100-percent)/100
 end
 
-function UI:Hairline(frame,borderColor)
-    local radius=metrics.controlRadius
+function UI:Hairline(frame,borderColor,radius)
+    radius=radius or metrics.controlRadius
     local handle={edges={}}
     local function edge()
         local t=frame:CreateTexture(nil,"BORDER",nil,-3)
@@ -293,39 +403,41 @@ function UI:Hairline(frame,borderColor)
         self[part.."LEFT"]:SetShown(not joined)
         self[part.."RIGHT"]:SetShown(not joined)
         self.edges[atTop and 1 or 2]:SetShown(not joined)
-        sides(atTop and joined and 0 or radius,not atTop and joined and 0 or radius)
+        self[part.."Joined"]=joined
+        sides(self.TOPJoined and 0 or radius,self.BOTTOMJoined and 0 or radius)
     end
     handle:SetColor(unpack(borderColor or colors.border))
     return handle
 end
 
 -- A separately positioned background stays below the parent's artwork and labels.
-function UI:RoundedRegion(parent)
+function UI:RoundedRegion(parent,radius)
     local region=CreateFrame("Frame",nil,parent)
     region:SetFrameLevel(parent:GetFrameLevel())
     region:EnableMouse(false)
-    region.fill=roundedFill(region,metrics.controlRadius)
+    region.fill=roundedFill(region,radius or metrics.controlRadius)
     region.SetBackdropColor=function(self,...) tintFill(self.fill,...) end
     return region
 end
 
-function UI:CardSurface(frame,fillColor,borderColor,transparencyKey)
+function UI:CardSurface(frame,fillColor,borderColor,transparencyKey,radius)
     fillColor=fillColor or colors.card
     borderColor=borderColor or colors.cardBorder
-    local fill=roundedFill(frame,metrics.controlRadius)
+    local fill=roundedFill(frame,radius or metrics.controlRadius)
     tintFill(fill,unpack(fillColor))
-    local card={fill=fill,rim=self:Hairline(frame,borderColor)}
+    local card={fill=fill,rim=self:Hairline(frame,borderColor,radius),fillColor=fillColor,borderColor=borderColor}
     function card:SetFill(...) tintFill(self.fill,...) end
     function card:SetBorder(...) self.rim:SetColor(...) end
     function card:SetShown(shown)
         for _,t in ipairs(self.fill) do t:SetShown(shown) end
         self.rim:SetShown(shown)
-        if shown and self.joined then self.rim:Join(self.joinTop,true) end
+        if shown and self.TOPJoined then self.rim:Join(true,true) end
+        if shown and self.BOTTOMJoined then self.rim:Join(false,true) end
     end
     function card:SetJoined(atTop,joined)
-        if self.joined==joined and self.joinTop==atTop then return end
-        self.joined,self.joinTop=joined,atTop
         local part=atTop and "TOP" or "BOTTOM"
+        if self[part.."Joined"]==joined then return end
+        self[part.."Joined"]=joined
         local path=joined and whiteTexture or media.."corner.tga"
         self.fill[part.."LEFT"]:SetTexture(path)
         self.fill[part.."RIGHT"]:SetTexture(path)
@@ -334,8 +446,9 @@ function UI:CardSurface(frame,fillColor,borderColor,transparencyKey)
     if transparencyKey then
         self:BindBackground(card,fillColor,transparencyKey,function(target,_,_,_,alpha)
             local ratio=math.min(1,alpha/0.4)
-            target:SetFill(fillColor[1],fillColor[2],fillColor[3],(fillColor[4] or 1)*ratio)
-            target:SetBorder(borderColor[1],borderColor[2],borderColor[3],(borderColor[4] or 1)*ratio)
+            local fc,bc=target.fillColor,target.borderColor
+            target:SetFill(fc[1],fc[2],fc[3],(fc[4] or 1)*ratio)
+            target:SetBorder(bc[1],bc[2],bc[3],(bc[4] or 1)*ratio)
         end)
     end
     return card
@@ -594,7 +707,7 @@ function UI:PlaceNavigation(restore)
         end
     end
     self.navDragDeferred=nil
-    anchor:SetScale(A.settings.scale);anchor:SetWidth(268*self:FontScale())
+    anchor:SetScale(self:WindowScale());anchor:SetWidth(metrics.navigationWidth*self:FontScale())
     local list=A.QuestAssist and A.QuestAssist.targetList
     if list then A.QuestAssist:LayoutTargetList(list.mark) end
     self:ClampNavigation()
@@ -657,9 +770,11 @@ function UI:Create()
     self.details:SetFrameStrata("DIALOG")
     self.details:Hide()
     local close=self:ListButton(self.details,"×",26,function() self.details:Hide() end,"guideName")
+    close:SetSize(metrics.hit,metrics.hit)
+    self.detailClose=close
     close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
     self.tabs = {}
-    local side=CreateFrame("Frame",nil,self.details);side:SetSize(168,600)
+    local side=CreateFrame("Frame",nil,self.details);self.sidebar=side;side:SetSize(168,600)
     side:SetPoint("TOPLEFT",0,0)
     local sideFill=roundedFill(side,metrics.radius)
     side.fill=sideFill
@@ -673,13 +788,14 @@ function UI:Create()
     brandBox:SetSize(28,28);brandBox:SetPoint("TOPLEFT",14,-14)
     self:CardSurface(brandBox,colors.pillGold,colors.cardActiveBorder,"detailTransparency")
     self.detailMark=brandBox:CreateTexture(nil,"ARTWORK")
-    self.detailMark:SetTexture(media.."compass.tga");self.detailMark:SetSize(16,16);self.detailMark:SetPoint("CENTER")
+    self.PanelIcon(self.detailMark,"compass",colors.gold);self.detailMark:SetSize(16,16);self.detailMark:SetPoint("CENTER")
     local brandTitle=self:Text(side,"guideAction",colors.gold)
     brandTitle:SetPoint("TOPLEFT",50,-13);brandTitle:SetText("AILeveling")
     local brandSub=self:Text(side,"guideNote",colors.muted)
-    brandSub:SetPoint("TOPLEFT",50,-30);brandSub:SetText("少跑路 · 多经验")
+    brandSub:SetPoint("TOPLEFT",brandTitle,"BOTTOMLEFT",0,-metrics.tight);brandSub:SetText("少跑路 · 多经验")
     local brandRule=side:CreateTexture(nil,"ARTWORK")
-    brandRule:SetPoint("TOPLEFT",12,-54);brandRule:SetPoint("TOPRIGHT",-12,-54);brandRule:SetHeight(1)
+    self.brandSub,self.brandRule=brandSub,brandRule
+    brandRule:SetSize(side:GetWidth()-24,1)
     brandRule:SetColorTexture(unpack(colors.line))
     local pages={
         {1,"练级任务","compass"}, {4,"地下城","entry"}, {9,"职业任务","class"}, {10,"练级区域","location"},
@@ -690,10 +806,13 @@ function UI:Create()
         local id,label,icon,heading=unpack(page)
         local b=self:ListButton(side,label,152,function() self:SelectTab(id) end,"guideBody")
         b.heading=heading or label
-        local groupGap=(n>=3 and 6 or 0)+(n>=7 and 6 or 0)
-        b:SetPoint("TOPLEFT",8,-64-(n-1)*38-groupGap);b:SetHeight(34)
-        b.icon=self:Text(b,"body");b.icon:SetPoint("LEFT",12,0)
-        b.icon:SetText(self:Icon(icon,14))
+        if n>1 then
+            local groupGap=(n==3 or n==7) and 6 or 0
+            b:SetPoint("TOPLEFT",self.tabs[pages[n-1][1]],"BOTTOMLEFT",0,-metrics.tight-groupGap)
+        end
+        b:SetHeight(34)
+        b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetPoint("LEFT",12,0);b.icon:SetSize(16,16)
+        self.PanelIcon(b.icon,icon,colors.muted)
         b.text:ClearAllPoints();b.text:SetPoint("LEFT",34,0);b.text:SetJustifyH("LEFT")
         self.tabs[id]=b
     end
@@ -706,7 +825,7 @@ function UI:Create()
     charFooter.label=self:Text(charFooter,"guideNote",colors.white)
     charFooter.label:SetPoint("TOPLEFT",14,-12);charFooter.label:SetWidth(104);charFooter.label:SetMaxLines(1)
     charFooter.pct=self:Text(charFooter,"guideNote",colors.gold)
-    charFooter.pct:SetPoint("TOPRIGHT",-14,-12);charFooter.pct:SetJustifyH("RIGHT")
+    charFooter.pct:SetPoint("TOPRIGHT",-14,-12);charFooter.pct:SetJustifyH("RIGHT");charFooter.pct:SetWidth(44);charFooter.pct:SetMaxLines(1)
     charFooter.barBack=charFooter:CreateTexture(nil,"BACKGROUND")
     charFooter.barBack:SetPoint("TOPLEFT",14,-32);charFooter.barBack:SetSize(140,4)
     charFooter.barBack:SetColorTexture(1,1,1,0.10)
@@ -716,10 +835,9 @@ function UI:Create()
     self.detailHeading=self:Text(self.details,"title",colors.white)
     self.detailHeading:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.detailHeading:SetText("练级任务")
     self.detailRule=self.details:CreateTexture(nil,"ARTWORK")
-    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"BOTTOMLEFT",0,-metrics.tight)
     self.detailRule:SetHeight(1);self.detailRule:SetColorTexture(unpack(colors.line))
     local underline=self.details:CreateTexture(nil,"ARTWORK",nil,1)
-    underline:SetPoint("LEFT",self.detailRule,"LEFT");underline:SetSize(48,2);underline:SetColorTexture(unpack(colors.gold))
+    underline:SetPoint("TOPLEFT",self.detailRule,"TOPLEFT");underline:SetSize(48,2);underline:SetColorTexture(unpack(colors.gold))
     self.scroll = CreateFrame("ScrollFrame", nil, self.details, "UIPanelScrollFrameTemplate")
     self.scroll:SetPoint("TOPLEFT", 18, -96); self.scroll:SetPoint("BOTTOMRIGHT", -36, 18)
     self.scrollChild = CreateFrame("Frame", nil, self.scroll)
@@ -760,9 +878,9 @@ end
 function UI:ApplyStyle()
     if not self.frame then return end
     self:ApplyBackgrounds()
-    self.frame:SetScale(A.settings.scale)
+    self.frame:SetScale(self:WindowScale())
     self.frame:SetAlpha(1)
-    self.details:SetScale(A.settings.scale)
+    self.details:SetScale(self:WindowScale())
     self.details:SetAlpha(1)
     for _,entry in ipairs(self.fonts) do
         self:StyleFont(entry)
@@ -770,10 +888,11 @@ function UI:ApplyStyle()
         elseif entry.color then entry.text:SetTextColor(unpack(entry.color)) end
     end
     if self.accent then local r,g,b=self:Accent();self.accent:SetColorTexture(r,g,b,1) end
-    if self.detailMark then self.detailMark:SetVertexColor(unpack(colors.accent)) end
+    if self.detailMark then self.detailMark:SetVertexColor(unpack(colors.gold)) end
     if A.settings.lockWindow then self.frame:StopMovingOrSizing();self.details:StopMovingOrSizing() end
     if self.navFrame then
         self.tracker.navScale=nil
+        if A.QuestAssist and A.QuestAssist.targetList then A.QuestAssist.targetList.scaleUsed=nil end
         self:PlaceNavigation()
         self.tracker.navBearing:SetAlpha(A.settings.alpha)
         self.nav:SetAlpha(A.settings.alpha)
@@ -793,16 +912,26 @@ end
 function UI:SizeReport()
     local width=1000-metrics.detailInset-40
     self.scrollChild:SetWidth(width);self.detailText:SetWidth(width);self.copyBox:SetWidth(width)
+    self:BodyLeading(self.detailText)
     local height=math.max(380,self.detailText:GetStringHeight()+20)
     self.scrollChild:SetHeight(height);self.copyBox:SetHeight(height)
 end
 
+function UI:LayoutDetailRule(width,height)
+    local gap=metrics.gap*self:FontScale()
+    self.brandRule:SetPoint("TOPLEFT",self.brandSub,"BOTTOMLEFT",-38,-gap)
+    self.tabs[1]:SetPoint("TOPLEFT",self.brandRule,"BOTTOMLEFT",-4,-gap)
+    local headingHeight=height or math.max(self.detailHeading:GetStringHeight(),self.detailClose:GetHeight())
+    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"TOPLEFT",0,-headingHeight-gap)
+    self.detailRule:SetWidth(width)
+end
+
 function UI:ShowText(text,heading)
     self.details:Show(); self.Settings.frame:Hide(); self.scroll:Show()
-    self.details:SetSize(1000,600)
+    self.details:SetSize(1000,600);self.sidebar:SetHeight(600)
     self.Browser.frame:Hide()
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
-    self.detailHeading:SetText(heading or "报告");self.detailRule:SetWidth(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
+    self.detailHeading:SetText(heading or "报告");self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
     self.Chains.frame:Hide()
     self.Services.frame:Hide()
     self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding)
@@ -823,7 +952,7 @@ function UI:UpdateDetailSidebar()
     local maxXP=state.maxXP or 0
     local ratio=level and level>=60 and 1 or (maxXP>0 and math.max(0,math.min(1,(state.xp or 0)/maxXP)) or 0)
     footer.pct:SetText(level and level>=60 and "满级" or maxXP>0 and string.format("%.0f%%",ratio*100) or "")
-    footer.barFill:SetColorTexture(self:Accent())
+    footer.barFill:SetColorTexture(unpack(colors.focus))
     footer.barFill:SetSize(math.max(1,140*ratio),4)
     footer.barFill:SetShown(ratio>0)
 end
@@ -835,32 +964,33 @@ function UI:SelectTab(index,reuse)
     self.copyBox:ClearFocus(); self.copyBox:Hide(); self.detailText:Show()
     if self.selectedTab~=index then self.Browser:ClearSearch();self.scroll:SetVerticalScroll(0) end
     self.selectedTab = index
-    local r,g,b=unpack(colors.accent)
     for i,tab in pairs(self.tabs) do
         tab.baseColor=i==index and colors.selected or {0,0,0,0}
         tab:SetBackdropColor(unpack(tab.baseColor))
-        if i==index then tab.text:SetTextColor(r,g,b) else tab.text:SetTextColor(unpack(colors.muted)) end
+        local ink=i==index and colors.gold or colors.muted
+        tab.text:SetTextColor(unpack(ink));tab.icon:SetVertexColor(unpack(ink))
     end
     local selected=self.tabs[index]
     self.tabMark:ClearAllPoints();self.tabMark:SetPoint("TOPLEFT",selected,"TOPLEFT",0,-metrics.controlRadius);self.tabMark:SetPoint("BOTTOMLEFT",selected,"BOTTOMLEFT",0,metrics.controlRadius)
     self.tabMark:SetColorTexture(unpack(colors.gold))
     self.detailHeading:SetText(selected.heading)
     local browse=index==1 or index==4 or index>=8
-    self.detailRule:SetWidth(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
-    self.details:SetSize(1000,600)
+    if not browse then self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding) end
+    local height=index==1 and math.max(600,math.min(660,UIParent:GetHeight()-36)) or 600
+    self.details:SetSize(1000,height);self.sidebar:SetHeight(height)
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(1000-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
     self.Settings.frame:SetShown(index==5)
     self.Chains.frame:SetShown(index==2)
     self.Services.frame:SetShown(index==7)
     for _,panel in ipairs({self.Settings.frame,self.Chains.frame,self.Services.frame}) do
-        panel:ClearAllPoints();panel:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding);panel:SetPoint("BOTTOMRIGHT",-18,18)
+        local panelGap=metrics.padding*self:FontScale()
+        panel:ClearAllPoints();panel:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-panelGap);panel:SetPoint("BOTTOMRIGHT",-metrics.guidePadding,metrics.bottom)
     end
     self.Browser.frame:SetShown(browse)
     self.scroll:SetShown(not browse and index~=5 and index~=2)
-    self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding-(index==7 and 84 or 0))
+    self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding*self:FontScale()-(index==7 and 84 or 0))
     if browse then
         self.Browser:Refresh(index,reuse,not reuse)
-        self.detailRule:SetWidth(self.Browser.list:GetWidth())
         return
     end
     if index == 5 then self.Settings:Refresh(); return end
@@ -868,7 +998,8 @@ function UI:SelectTab(index,reuse)
     local lines={}
     if index==7 then self.Services:Refresh();lines=self.Services:Lines()
     else lines[1]=A:Diagnostics();lines[2]="运行 /ail audit 查看数据库覆盖情况。" end
-    self.detailText:SetText(table.concat(lines, "\n\n"))
+    self:BodyLeading(self.detailText)
+    self:FlowText(self.detailText,table.concat(lines, "\n\n"),self.detailText:GetWidth())
     self.scrollChild:SetHeight(math.max(380, self.detailText:GetStringHeight() + 20))
 end
 
@@ -908,7 +1039,7 @@ function UI.DungeonPickupLocation(row,state,dungeon)
     return "unknown"
 end
 
-function UI.DungeonPickupSummary(rows,state,dungeon)
+function UI.DungeonPickupSummary(rows,state,dungeon,compact)
     if not A.indexReady or state.completionKnown==false then return "正在核对副本任务…" end
     local counts={}
     local locations={inside=0,outside=0,unknown=0}
@@ -916,7 +1047,7 @@ function UI.DungeonPickupSummary(rows,state,dungeon)
         if row.relation~="preparation" then
             local status=UI.DungeonPickupStatus(row,state)
             counts[status]=(counts[status] or 0)+1
-            if dungeon and status=="未接取" then
+            if dungeon and not compact and status=="未接取" then
                 local location=UI.DungeonPickupLocation(row,state,dungeon)
                 locations[location]=locations[location]+1
             end
@@ -924,6 +1055,14 @@ function UI.DungeonPickupSummary(rows,state,dungeon)
     end
     local held=(counts["已接取"] or 0)+(counts["可交付"] or 0)
     local missing=counts["未接取"] or 0
+    if compact then
+        if held+missing==0 and not counts["已交付"] then
+            if counts["待确认"] then return "接取资格待核实" end
+            if counts["需前置"] then return "需前置 "..counts["需前置"] end
+            return "当前无待接任务"
+        end
+        return string.format("已接 %d/%d · 待接 %d · 已交 %d",held,held+missing,missing,counts["已交付"] or 0)
+    end
     local parts={}
     if held+missing>0 then
         parts[1]=string.format("已接 %d/%d",held,held+missing)

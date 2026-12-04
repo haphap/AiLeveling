@@ -299,7 +299,7 @@ function B:DungeonMap(view,e,groups,top,width,filter)
     elseif page.atlas then note=UI:Icon("target",13).." 任务地点    "..UI:Icon("gear",13).." 首领    "..UI:Icon("entry",13).." 出入口"
     else note=UI:Icon("accept",13).." 接取    "..UI:Icon("active",13).." 目标    "..UI:Icon("turnin",13).." 交付    "..UI:Icon("entry",13).." 副本入口" end
     if page and page.hint then note=note.."\n"..page.hint end
-    if page and not (atlas.pages[1].atlas or atlas.pages[1].interior) then note=note.."   ·   暂无副本分层图" end
+    if page and not (atlas.pages[1].atlas or atlas.pages[1].interior) then note=note.." · 暂无副本分层图" end
     atlas.note:SetPoint("TOPLEFT",0,-y);atlas.note:SetWidth(width);atlas.note:SetText(note)
     y=y+atlas.note:GetStringHeight()+UI.metrics.gap;atlas:SetHeight(y)
     return top+y

@@ -115,7 +115,42 @@ test("状态重建不修改正在计算的旧快照且走动不递增版本",fun
     first=A.state;A.State:Refresh();eq(A.state.revision,first.revision)
     IsInInstance=function() return false end;A.State:Refresh();eq(A.state.instanceDifficultyId,nil)
     GetInstanceInfo=nil;A.State:Refresh();eq(A.state.instanceId,nil);eq(A.state.instanceDifficultyId,nil)
+    -- The log can trail inventory, and the quest-level flag can trail both objectives.
+    local objectives=C_QuestLog.GetQuestObjectives
+    local slots,itemInfo=C_Container.GetContainerNumSlots,C_Container.GetContainerItemInfo
+    local money,itemAPI=GetMoney,C_Item
+    C_Item={GetItemInfoInstant=function() end,GetItemInfo=function() return "碎片",nil,1,1,1,nil,nil,20 end}
+    local bagCount,kills,cost,failed=7,0,0,false
+    IsInInstance=function() return true,"party" end
+    C_Container.GetContainerNumSlots=function(bag) return bag==0 and 1 or 0 end
+    C_Container.GetContainerItemInfo=function() return {itemID=81,stackCount=bagCount} end
+    GetMoney=function() return 10 end
+    C_QuestLog.GetRequiredMoney=function() return cost end
+    C_QuestLog.IsFailed=function() return failed end
+    C_QuestLog.GetQuestObjectives=function() return {
+        {type="item",targetId=81,text="碎片",numRequired=8,numFulfilled=7},
+        {type="monster",text="首领",numRequired=1,numFulfilled=kills},
+    } end
+    A.State:Refresh();eq(A.state.quests[42].ready,false)
+    bagCount=8;A.State:Refresh();eq(A.state.quests[42].objectives[1].finished,true);eq(A.state.quests[42].ready,false)
+    kills,cost=1,11;A.State:Refresh();eq(A.state.quests[42].ready,false)
+    cost,failed=0,true;A.State:Refresh();eq(A.state.quests[42].ready,false)
+    failed=false;C_QuestLog.GetNumQuestObjectives=function() return 3 end
+    A.State:Refresh();eq(A.state.quests[42].ready,false)
+    C_QuestLog.GetNumQuestObjectives=nil;A.char.locked=42;manual=nil
+    A.State:Refresh();eq(A.state.quests[42].ready,true);eq(manual,true);eq(A.state.completed[42],nil);eq(A.char.locked,nil)
+    local readyRevision=A.state.revision
+    A.State:Refresh();eq(A.state.revision,readyRevision)
+    IsInInstance=function() return false end;A.State:Refresh();eq(A.state.quests[42].ready,true)
+    bagCount=7;A.State:Refresh();eq(A.state.quests[42].ready,false)
+    IsInInstance=function() return true,"party" end
+    C_QuestLog.GetQuestObjectives=function() return {} end
+    A.State:Refresh();eq(A.state.quests[42].ready,false)
+    C_QuestLog.IsComplete=function() return true end;A.State:Refresh();eq(A.state.quests[42].ready,true)
+    C_QuestLog.GetQuestObjectives,C_QuestLog.IsFailed,C_QuestLog.IsComplete,C_QuestLog.GetRequiredMoney=objectives,nil,nil,nil
+    C_Container.GetContainerNumSlots,C_Container.GetContainerItemInfo,GetMoney,C_Item=slots,itemInfo,money,itemAPI
     GetInstanceInfo,IsInInstance=oldInfo,oldInside
+    A.State:Refresh()
     local oldReward,oldAccess=GetQuestLogRewardXP,canaccessvalue
     local reward,accessible=450,true
     GetQuestLogRewardXP=function(id) eq(id,42);return reward,300 end

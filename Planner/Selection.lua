@@ -18,6 +18,12 @@ function S:Snapshot(state)
     local id=A.char.locked
     local q=id and A.Data:GetQuest(id)
     if id and (not q or not q.repeatable) and state.completed[id] and not state.quests[id] then self:Clear();state.locked=nil end
+    local previous=A.state
+    if id and state.inInstance and (state.instanceType=="party" or state.instanceType=="raid") and
+        previous.instanceId==state.instanceId and previous.quests[id] and not previous.quests[id].ready and
+        state.quests[id] and state.quests[id].ready then
+        A.char.locked,state.locked=nil,nil
+    end
     state.regionTarget=not state.inInstance and A.char.regionTarget or nil
     return state.regionTarget and "region:"..state.regionTarget.map or ""
 end

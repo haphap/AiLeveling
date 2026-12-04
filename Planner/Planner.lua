@@ -61,8 +61,8 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
             return
         end
         local position,unavailable,pickupItem=data:Target(q,state)
-        local areaId,objectiveIndex
-        if not position and data.UnmappedTargetArea then areaId,objectiveIndex=data:UnmappedTargetArea(q,state) end
+        local areaId,objectiveIndex=pickupItem and pickupItem.areaId
+        if not position and not areaId and data.UnmappedTargetArea then areaId,objectiveIndex=data:UnmappedTargetArea(q,state) end
         local instance=A.Dungeon and A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(position,state,data,areaId) or
             A.Dungeon and A.Dungeon.TaskPvP and A.Dungeon.TaskPvP(position,state,data,areaId)
         local held=pickupItem and pickupItem.held
@@ -71,6 +71,7 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
             areaId=areaId,objectiveIndex=position and position.objectiveIndex or objectiveIndex,
             text=({accept="前往任务发布者，查看并接取任务。",objective="按任务日志继续完成目标。",turnin="目标已完成，前往任务交付者。"})[kind]}
         if pickupItem then
+            action.pickupItem=pickupItem
             action.text=pickupItem.text
             action.startItemId=held and pickupItem.id or nil
         elseif kind=="accept" and position and position.startItemId then
@@ -591,14 +592,15 @@ function P.Build(state, data, options)
     end
     result.taskBatch=batch
     if not (region or state.inInstance) then result.regions,result.regionPlan=P.TaskRegions(state,result,data) end
-    local choices=batch and A.Dungeon.TaskBatchStage(result.taskChoices,state,data) or
-        result.regionPlan and result.regionPlan.choices or result.taskChoices
+    local choices=result.regionPlan and result.regionPlan.choices or result.taskChoices
+    if batch then choices,batch.exitReason=A.Dungeon.TaskBatchStage(result.taskChoices,state,data) end
     if state.inInstance and not (batch or state.locked or state.gearTarget) and A.Dungeon.InstanceHandins then
         local d=A.Dungeon.Catalog()["reference:"..tostring(state.instanceId)]
+        choices=A.Dungeon.PendingRunChoices and A.Dungeon.PendingRunChoices(choices) or choices
         local ranked=d and A.Dungeon.FirstRunChoices and A.Dungeon.FirstRunChoices(choices,d,state,true)
         choices=ranked or A.Dungeon.InstanceHandins(choices,state,data) or choices
     end
-    result.taskPool=result.regionPlan and choices or nil
+    result.taskPool=(result.regionPlan or batch and batch.exitReason) and choices or nil
     if batch and batch.returning then
         result.unverified=true
         result.fallback={kind="dungeonLeave",title="离开"..batch.title,siteName=batch.title,text="任务已交齐，离开副本后继续练级。"}

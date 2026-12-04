@@ -131,7 +131,7 @@ function W:Initialize()
     local alpha=self.pulse:CreateAnimation("Alpha")
     alpha:SetFromAlpha(0.5);alpha:SetToAlpha(0.9);alpha:SetDuration(0.8);alpha:SetSmoothing("IN_OUT")
     glow.label=glow:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    glow.label:SetPoint("TOP",glow,"BOTTOM",0,2);glow.label:SetWidth(240)
+    glow.label:SetPoint("TOP",glow,"BOTTOM",0,-4);glow.label:SetWidth(240)
     glow.label:SetShadowColor(0,0,0,1);glow.label:SetShadowOffset(1,-1)
     glow:Hide();self.glow=glow
     self.probe=f:CreateTexture();self.probe:Hide();self.cursorIDs={}

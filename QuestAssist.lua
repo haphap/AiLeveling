@@ -78,7 +78,13 @@ function Q.TargetNPCs(action,state,data)
             point and point.entityKind=="npc" and point.entityId==id and point.entityName
         -- Names enter a secure macro: reject command syntax instead of escaping it.
         if type(name)~="string" or name=="" or #name>200 or name:find("[%c%[%];/\\]") or name:match("^%s") or name:match("%s$") then return end
-        seen[id]=true;targets[#targets+1]={id=id,name=name}
+        local side=data.db and data.db.Npc.Get(id,"friendlyToFaction")
+        local friendly=side=="AH" or side=="A" and state.faction=="Alliance" or side=="H" and state.faction=="Horde"
+        local goal=(state.quests or {})[action.questId]
+        goal=goal and (goal.objectives or {})[point and point.objectiveIndex or action.objectiveIndex]
+        local reaction=friendly and "friendly" or ((action.kind=="accept" or action.kind=="turnin" or action.kind=="service") and "friendly")
+            or (goal and goal.type=="monster" or point and point.sourceKind=="npcDrop") and "hostile"
+        seen[id]=true;targets[#targets+1]={id=id,name=name,reaction=reaction}
     end
     local point=action.position
     local id=action.npcId or (point and point.entityKind=="npc" and point.entityId)
@@ -141,7 +147,7 @@ function Q:LayoutTarget()
     if not button or not T then return end
     if not InCombatLockdown() then
         local x,y=T.actionIcon:GetCenter()
-        local visible=self.targetActive~=nil and A.UI.frame:IsShown() and x~=nil and y~=nil
+        local visible=self.targetActive~=nil and A.UI.frame:IsShown() and T.actionIcon:IsShown() and x~=nil and y~=nil
         if visible then
             -- Screen coordinates keep the secure button separate from the resizable tracker.
             local scale=A.UI.frame:GetEffectiveScale()/UIParent:GetEffectiveScale()
@@ -200,6 +206,9 @@ local function createTargetRow(self,index)
     end)
     row.label=A.UI:Text(row,"guideBody")
     row.label:SetMaxLines(1)
+    row.marker=A.UI:Text(row,"guideNote",A.UI.colors.muted)
+    row.marker:SetPoint("RIGHT",-A.UI.metrics.guidePadding,0)
+    row.marker:SetMaxLines(1)
     row:SetScript("OnEnter",function()
         GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:SetText(row.npcName)
         GameTooltip:AddLine(row.mark and "点击选中并标记" or "点击选中",1,1,1)
@@ -215,7 +224,7 @@ function Q:LayoutTargetList(mark)
     local list=self.targetList
     if #choices==0 then
         if list and list:IsShown() then
-            list:Hide();list.rule:Hide();A.UI:ClampNavigation()
+            list:Hide();A.UI:ClampNavigation()
         end
         return
     end
@@ -226,7 +235,10 @@ function Q:LayoutTargetList(mark)
         list.fill=A.UI:PanelBackground(list,A.UI.colors.navigation,"hudTransparency")
         -- Round the outside of the stack, including when either card is visible on its own.
         local nav=A.UI.navFrame
+        list.rule=list:CreateTexture(nil,"ARTWORK")
+        list.rule:SetColorTexture(unpack(A.UI.colors.line));list.rule:SetHeight(1)
         local function joinCards()
+            list.rule:SetShown(nav:IsShown())
             local path=nav:IsShown() and list:IsShown() and "Interface\\Buttons\\WHITE8X8" or A.UI.IconTexture("corner")
             local upper=A.UI.tracker.navBackground
             upper.BOTTOMLEFT:SetTexture(path);upper.BOTTOMRIGHT:SetTexture(path)
@@ -235,8 +247,6 @@ function Q:LayoutTargetList(mark)
         nav:HookScript("OnShow",joinCards);nav:HookScript("OnHide",joinCards)
         list:HookScript("OnShow",joinCards);list:HookScript("OnHide",joinCards)
         joinCards()
-        list.rule=A.UI.navFrame:CreateTexture(nil,"ARTWORK")
-        list.rule:SetColorTexture(unpack(A.UI.colors.line));list.rule:SetHeight(1)
         list.rows={};self.targetList=list
         list.page=A.UI:Text(list,"guideNote",A.UI.colors.muted)
     end
@@ -247,31 +257,40 @@ function Q:LayoutTargetList(mark)
     local visible=list:IsShown()
     if visible and list:GetWidth()==width and list.key==self.targetActiveKey and list.first==first and list.scaleUsed==scale and list.mark==mark then return end
     list.key,list.first,list.scaleUsed,list.mark=self.targetActiveKey,first,scale,mark
-    local height=32*scale
+    local padding=A.UI.metrics.cardY*scale
+    local y=list.rule:GetHeight()
     local paged=#choices>rowsPerPage
     local inset=A.UI.metrics.guidePadding*scale
-    local labelLeft=inset+A.UI.metrics.guideIndent*scale
-    list:SetSize(width,height*count+(paged and 16*scale or 0));list:Show()
-    list.rule:ClearAllPoints()
-    list.rule:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset,0)
-    list.rule:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
-    list.rule:Show();A.UI:ClampNavigation()
-    list.page:ClearAllPoints();list.page:SetPoint("BOTTOMRIGHT",-inset,3*scale)
-    list.page:SetShown(paged)
+    local labelLeft=inset+(A.UI.metrics.headerIcon+A.UI.metrics.iconGap)*scale
+    local pageGap=A.UI.metrics.tight*scale
     if paged then list.page:SetText(string.format("%d–%d / %d · 滚轮翻页",first,first+count-1,#choices)) end
+    local pageHeight=paged and list.page:GetStringHeight()+2*pageGap or 0
+    list.rule:ClearAllPoints()
+    list.rule:SetPoint("TOPLEFT",list,"TOPLEFT",inset,0)
+    list.rule:SetPoint("TOPRIGHT",list,"TOPRIGHT",-inset,0)
+    list.page:ClearAllPoints();list.page:SetPoint("BOTTOMRIGHT",-inset,pageGap)
+    list.page:SetShown(paged)
     for i=1,math.max(count,#list.rows) do
         local npc=i<=count and choices[first+i-1]
         local row=list.rows[i] or createTargetRow(self,i)
         if npc then
-            row:SetSize(width,height)
-            row:ClearAllPoints();row:SetPoint("TOPLEFT",list,"TOPLEFT",0,-(i-1)*height)
-            row.fallback:SetSize(22*scale,22*scale)
-            row.fallback:ClearAllPoints();row.fallback:SetPoint("LEFT",row,"LEFT",inset-3*scale,0)
+            row:SetWidth(width)
+            row:ClearAllPoints();row:SetPoint("TOPLEFT",list,"TOPLEFT",0,-y)
+            row.fallback:SetSize(A.UI.metrics.headerIcon*scale,A.UI.metrics.headerIcon*scale)
+            row.fallback:ClearAllPoints();row.fallback:SetPoint("LEFT",row,"LEFT",inset,0)
             row.label:ClearAllPoints();row.label:SetPoint("LEFT",row,"LEFT",labelLeft,0)
-            row.label:SetPoint("RIGHT",row,"RIGHT",-inset,0)
             local macro,marked=rowMacro(npc.name,mark)
+            local hostile=npc.reaction=="hostile"
+            local marker=npc.reaction and (hostile and "|cffff737d●|r 骷髅标记" or "|cfff2ca6a●|r 星星标记") or "点击标记"
+            row.marker:SetText(marked and marker or "")
+            row.marker:SetShown(marked==true)
+            row.label:SetPoint("RIGHT",row,"RIGHT",-inset-(marked and row.marker:GetStringWidth()+inset or 0),0)
             row.npcName,row.mark=npc.name,marked
             row.label:SetText(npc.name)
+            local textHeight=math.max(row.label:GetStringHeight(),marked and row.marker:GetStringHeight() or 0)
+            local height=math.max(A.UI.metrics.headerIcon*scale,textHeight)+2*padding
+            row:SetHeight(height)
+            y=y+height
             row:SetAttribute("macrotext1",macro)
             row:Show()
             if row.npcId~=npc.id or not visible then
@@ -284,6 +303,8 @@ function Q:LayoutTargetList(mark)
             row.npcId=nil
         end
     end
+    list:SetSize(width,y+pageHeight);list:Show()
+    A.UI:ClampNavigation()
 end
 
 function Q:ApplyTarget()
@@ -519,7 +540,7 @@ function Q:Create()
     if self.container or InCombatLockdown() then return end
     local anchor,nav=A.UI.navAnchor,A.UI.navFrame
     local f = CreateFrame("Frame", "AiLevelingItems", anchor)
-    f:SetSize(118,26);f:SetPoint("BOTTOMLEFT",anchor,"BOTTOMLEFT",10,6);f:Hide()
+    f:SetSize(118,26);f:Hide()
     self.container = f
     if C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlateForUnit then
         self.plateBadges={}
@@ -531,13 +552,14 @@ function Q:Create()
         end)
     end
     self.info = CreateFrame("Frame",nil,nav)
-    self.info:SetPoint("BOTTOMLEFT",nav,"BOTTOMLEFT",10,6)
-    self.info:SetPoint("BOTTOMRIGHT",nav,"BOTTOMRIGHT",-10,6);self.info:SetHeight(26)
     self.info.text = A.UI:Text(self.info,"guideLabel")
+    self.info.hint=A.UI:Text(self.info,"guideNote",A.UI.colors.muted)
+    self.info.hint:SetMaxLines(1)
+    self.info.hint:SetText("点击图标使用")
     self.info.text:SetMaxLines(1);self.info.text:SetJustifyH("LEFT")
     self.info.rule=self.info:CreateTexture(nil,"ARTWORK");self.info.rule:SetHeight(1)
-    self.info.rule:SetPoint("BOTTOMLEFT",self.info,"TOPLEFT",0,3)
-    self.info.rule:SetPoint("BOTTOMRIGHT",self.info,"TOPRIGHT",0,3)
+    self.info.rule:SetPoint("TOPLEFT")
+    self.info.rule:SetPoint("TOPRIGHT")
     self.info.rule:SetColorTexture(unpack(A.UI.colors.line))
     A.UI:Movable(self.info,"navigationPosition",anchor)
     -- Only the item buttons intercept clicks over their icons.
@@ -710,7 +732,7 @@ function Q:Update(quiet)
     self.followWanted=A.settings.targets~=false and not A.char.paused and Q.Leader() or nil
     self.targetChoices=A.settings.targets~=false and not A.char.paused and Q.TargetNPCs(targetAction,A.state,A.Data) or {}
     local targets={tostring(targetAction and targetAction.kind),tostring(targetAction and targetAction.questId),tostring(targetAction and targetAction.objectiveIndex)}
-    for _,npc in ipairs(self.targetChoices) do targets[#targets+1]=npc.id..":"..npc.name end
+    for _,npc in ipairs(self.targetChoices) do targets[#targets+1]=npc.id..":"..npc.name..":"..(npc.reaction or "") end
     local targetKey=table.concat(targets,"\031")
     -- The client draws the NPC's hand-in question mark in the world, independently of nameplates.
     local icon
@@ -782,14 +804,42 @@ function Q:NavigationItems(action,show)
     if held and (not visible or self.itemChangePending) then
         summary="战斗结束后更新物品"
     end
-    if self.info.text:GetText()~=summary then self.info.text:SetText(summary) end
+    local scale=A.UI:FontScale()
+    local metrics=A.UI.metrics
+    local inset=metrics.guidePadding*scale
+    local gap=metrics.tight*scale
+    local padding=metrics.cardY*scale
     local space=self.container:IsShown() and count*30 or 0
-    if self.itemSpace~=space or self.itemPaging~=paging then
-        self.itemSpace,self.itemPaging=space,paging
-        self.info.text:ClearAllPoints();self.info.text:SetPoint("LEFT",self.info,"LEFT",space,0)
-        self.info.text:SetPoint("RIGHT",self.info,"RIGHT",paging and -42 or 0,0)
+    local help=visible and space>0 and not self.itemChangePending or false
+    local info=self.info
+    if info.hint:IsShown()~=help then info.hint:SetShown(help) end
+    if info.text:GetText()~=summary then info.text:SetText(summary) end
+    local hintHeight=help and info.hint:GetStringHeight()+gap or 0
+    local iconHeight=self.container:GetHeight()
+    local ruleHeight=info.rule:GetHeight()
+    local height=ruleHeight+math.ceil(math.max(iconHeight,info.text:GetStringHeight()+hintHeight)+2*padding)
+    -- A combat-held icon stays at its last secure anchor until the button can move.
+    if held and self.itemButtonY then height=math.max(height,self.itemButtonY+iconHeight+padding+ruleHeight) end
+    local iconY=(height-ruleHeight-iconHeight)/2
+    if not combat and (self.itemButtonY~=iconY or self.itemButtonX~=inset) then
+        self.container:ClearAllPoints()
+        self.container:SetPoint("BOTTOMLEFT",A.UI.navAnchor,"BOTTOMLEFT",inset,iconY)
+        self.itemButtonX,self.itemButtonY=inset,iconY
     end
-    return 36
+    if self.itemSpace~=space or self.itemPaging~=paging or self.itemHintHeight~=hintHeight or self.itemScale~=scale then
+        self.itemSpace,self.itemPaging,self.itemHintHeight,self.itemScale=space,paging,hintHeight,scale
+        info:ClearAllPoints()
+        info:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset,0)
+        info:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
+        local textX=space>0 and space-4+metrics.iconGap*scale or 0
+        info.text:ClearAllPoints()
+        info.text:SetPoint("LEFT",info,"LEFT",textX,(hintHeight-ruleHeight)/2)
+        info.text:SetPoint("RIGHT",info,"RIGHT",paging and -42 or 0,(hintHeight-ruleHeight)/2)
+        info.hint:ClearAllPoints()
+        info.hint:SetPoint("TOPLEFT",info.text,"BOTTOMLEFT",0,-gap)
+    end
+    if info:GetHeight()~=height then info:SetHeight(height) end
+    return height
 end
 
 function Q:ApplyPending()

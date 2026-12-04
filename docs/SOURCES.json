@@ -644,6 +644,8 @@
   "data_references": [
     {
       "id": "Forever-dungeon-route-landmarks",
+      "guideCrosscheck": "https://github.com/fitzforge/polestar/releases/tag/v0.4.4.2",
+      "scopeOfCrosscheck": "Compared run reminders and instance, quest, starter item and boss identities against Forever QuestieDB 1.1.5 and the local encounter atlas. Guide text is authored in AiLeveling. Shared or unverified drops do not establish a required boss.",
       "atlas": "https://github.com/Pirson-s-Addons/DungeonQuestAtlas/tree/f3ec8b7e59d9980f0db40b711f46f03760ac7555/Data",
       "license": "Pirson, MIT. See docs/LICENSE.DungeonQuestAtlas.txt.",
       "encounters": "https://wago.tools/db2/DungeonEncounter/csv?build=1.60.1.70862",
