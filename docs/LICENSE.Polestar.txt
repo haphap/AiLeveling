@@ -1,5 +1,5 @@
-The unmodified hud-equip.tga, hud-chevron-right.tga, hud-chevron-up.tga and hud-close.tga assets are from Polestar, commit c0c99712a7b907455dd49cc928484aa0114765d8.
-Source: https://github.com/fitzforge/polestar/tree/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI
+The nearby objective notice uses Chinese wording from Polestar, commit c0c99712a7b907455dd49cc928484aa0114765d8.
+Source: https://github.com/fitzforge/polestar/blob/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar_zhCN/Interface.lua
 
 Polestar
 Copyright (c) 2026 The Polestar authors

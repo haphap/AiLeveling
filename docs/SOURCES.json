@@ -49,6 +49,16 @@
       "archive_sha256": "095609a13af365bd2565fb2ad304482fcee4d92763940e0b24e44b8d772980b9"
     }
   ],
+  "original_artwork": {
+    "generator": "tools/generate_ui_assets.py",
+    "license": "MIT",
+    "hud_icons": [
+      "Media/hud-equip.tga",
+      "Media/hud-close.tga",
+      "Media/hud-chevron-right.tga",
+      "Media/hud-chevron-up.tga"
+    ]
+  },
   "implementation_references": [
     {
       "name": "RestedXP",
@@ -192,30 +202,7 @@
       ],
       "scope": "Match equipment banner presentation and behavior: new bag acquisitions in arrival order, login baseline, worn-item exclusion, current-plan quest-item and junk exclusions, dismiss versus per-item decline, and one-item equip. Task reward picks appear at accept (upgrades) and turn-in (best gain, otherwise highest usable score), using existing AILeveling scores and task data. No automatic reward equip or guide system added.",
       "code_copied": false,
-      "assets_copied": true,
-      "assets": [
-        {
-          "file": "Media/hud-chevron-right.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/chevron-right.tga",
-          "sha256": "9a32382518b818e25ae4cf37d84db25c95fd437bdcef11242f41fff253593d20"
-        },
-        {
-          "file": "Media/hud-chevron-up.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/chevron-up.tga",
-          "sha256": "d2f360f123952fbcf958a69a886380d6192df85e487b3fbd899f4043ffa0e03b"
-        },
-        {
-          "file": "Media/hud-close.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/close.tga",
-          "sha256": "62c218c6498ba99b379649962d8c63beff03bd494deaad17833a1be617fbbdd7"
-        },
-        {
-          "file": "Media/hud-equip.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/icon-use.tga",
-          "sha256": "9ffff0241337001ea74e5e41e180f9b5631d73cecd20c4950647752205d65584"
-        }
-      ],
-      "asset_license": "GPL-3.0; docs/LICENSE.Polestar.txt"
+      "assets_copied": false
     },
     {
       "name": "Polestar While Here wording and toast layout",

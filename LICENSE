@@ -27,8 +27,9 @@ and is separately licensed under CC BY-NC-SA 4.0. The MIT license above does not
 apply to that dataset. Attribution, source and changes are recorded in
 docs/DANGER_DATA_AUDIT.json; the complete license is docs/LICENSE.RestedXP.txt.
 
-The four Polestar HUD textures hud-chevron-right.tga, hud-chevron-up.tga,
-hud-close.tga and hud-equip.tga in Media/ are licensed under GPL-3.0.
-Their upstream sources and hashes are listed in docs/SOURCES.json. The
-license is included in docs/LICENSE.Polestar.txt. Other third-party sources
-and their applicable notices are also identified in docs/SOURCES.json.
+The HUD icons drawn by tools/generate_ui_assets.py are original AiLeveling
+artwork and are covered by the MIT license above.
+
+The Chinese wording adapted from Polestar for the nearby objective notice
+is separately licensed under GPL-3.0. See docs/LICENSE.Polestar.txt.
+Additional sources and applicable notices are listed in docs/SOURCES.json.
