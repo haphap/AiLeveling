@@ -2257,17 +2257,28 @@ function UI:LayoutTracker()
         local rowTop=top+(grouped and gap or focused and 7*scale or 0)
         local textX=lead or indent+inset
         local avail=math.max(1,width-textX-rightPad)
+        local iconSize=16*scale
+        local titleWidth,badgeHeight=avail,0
         row.icon:SetShown(not lead)
-        row.icon:ClearAllPoints();row.icon:SetPoint("TOPLEFT",inset,-rowTop-2);row.icon:SetSize(16*scale,16*scale)
-        row.title:ClearAllPoints();row.title:SetPoint("TOPLEFT",textX,-rowTop);local titleWidth=avail
+        if not lead then
+            row.icon:ClearAllPoints()
+            row.icon:SetSize(iconSize,iconSize)
+            row.icon:SetPoint("RIGHT",row.title,"LEFT",iconSize-indent,0)
+        end
         if row.badge and row.badge:IsShown() then
             local badgeWidth=row.badgeLabel:GetStringWidth()+12*scale
-            row.badge:SetSize(badgeWidth,row.badgeLabel:GetStringHeight()+4*scale)
-            row.badge:SetPoint("TOPRIGHT",-gap,-rowTop)
+            badgeHeight=row.badgeLabel:GetStringHeight()+4*scale
+            row.badge:ClearAllPoints()
+            row.badge:SetSize(badgeWidth,badgeHeight)
+            row.badge:SetPoint("LEFT",row.title,"RIGHT",gap,0)
             titleWidth=math.max(1,avail-badgeWidth-gap)
         end
         row.title:SetWidth(titleWidth);row.title:SetMaxLines(2)
-        local height=rowTop+math.max(16*scale,row.title:GetStringHeight())+spacing.tight*scale
+        local titleHeight=row.title:GetStringHeight()
+        local bandHeight=math.max(titleHeight,lead and 0 or iconSize,badgeHeight)
+        row.title:ClearAllPoints()
+        row.title:SetPoint("TOPLEFT",textX,-rowTop-(bandHeight-titleHeight)/2)
+        local height=rowTop+bandHeight+spacing.tight*scale
         row.objectiveFrame:ClearAllPoints();row.objectiveFrame:SetPoint("TOPLEFT",textX,-height);row.objectiveFrame:SetWidth(avail)
         local goals,lastGoalBottom=layoutObjectives(row.objectives,avail,scale)
         local contentBottom=goals>0 and height+lastGoalBottom or height-spacing.tight*scale
