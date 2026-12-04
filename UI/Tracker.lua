@@ -1109,7 +1109,7 @@ function UI:CreateTracker()
     T.footerRule=trackerDivider(f)
     T.pace=text(f,"guideNote",palette.muted);T.pace:SetMaxLines(1)
     T.location=text(T.content,"guideName",palette.white)
-    T.location:SetPoint("TOPLEFT");T.location:SetMaxLines(2)
+    T.location:SetJustifyV("MIDDLE");T.location:SetMaxLines(2)
     T.placeIconBox=CreateFrame("Frame",nil,T.content)
     T.placeIconBoxSurface=self:CardSurface(T.placeIconBox,palette.pillActive,{0.49,0.77,0.98,0.26},"trackerTransparency",5)
     T.placeIconBox:Hide()
@@ -2184,23 +2184,20 @@ function UI:LayoutTracker()
     local chapterPlace=guide and placeLabel(T.chapter:GetText())
     local showPlace=not guide or (T.location:GetText() or "")~=""
     T.location:SetShown(showPlace);T.placeIcon:SetShown(T.hasPlace and showPlace)
-    local locationInset,titleTop=0,0
-    T.placeIconBox:SetShown(T.placeIcon:IsShown())
-    if T.placeIcon:IsShown() then
-        local boxSize=22*scale
-        locationInset=boxSize+gap
-        -- Measure the unwrapped name so a second line stays below the icon.
-        T.location:SetWidth(math.max(1,placeWidth))
-        local firstLine=T.location:GetStringHeight()
-        titleTop=math.max(0,(boxSize-firstLine)/2)
-        T.placeIconBox:ClearAllPoints();T.placeIconBox:SetSize(boxSize,boxSize)
-        T.placeIconBox:SetPoint("LEFT",T.location,"TOPLEFT",-locationInset,-firstLine/2)
-        T.placeIcon:ClearAllPoints();T.placeIcon:SetPoint("CENTER",T.placeIconBox,"CENTER");T.placeIcon:SetSize(14*scale,14*scale)
-    end
+    local hasIcon=T.placeIcon:IsShown()
+    local boxSize=hasIcon and 22*scale or 0
+    local locationInset=hasIcon and boxSize+gap or 0
     local nameRoom=math.max(1,headerRoom-locationInset)
     T.location:SetWidth(guide and nameRoom or math.max(1,math.min(placeWidth,nameRoom)))
-    T.location:SetPoint("TOPLEFT",locationInset,-titleTop)
-    local titleHeight=math.max(titleTop+T.location:GetStringHeight(),T.placeIconBox:IsShown() and T.placeIconBox:GetHeight() or 0)
+    local nameHeight=T.location:GetStringHeight()
+    local titleHeight=math.max(boxSize,nameHeight)
+    T.location:SetPoint("TOPLEFT",locationInset,-(titleHeight-nameHeight)/2)
+    T.placeIconBox:SetShown(hasIcon)
+    if hasIcon then
+        T.placeIconBox:ClearAllPoints();T.placeIconBox:SetSize(boxSize,boxSize)
+        T.placeIconBox:SetPoint("RIGHT",T.location,"LEFT",-gap,0)
+        T.placeIcon:ClearAllPoints();T.placeIcon:SetPoint("CENTER",T.placeIconBox,"CENTER");T.placeIcon:SetSize(14*scale,14*scale)
+    end
     local dungeonSummary=T.model and T.model.dungeonName and T.model.queueLabel and T.model.queueLabel~="" and not collapsed
     T.headerLine:SetShown(not dungeonSummary)
     T.divider:SetShown(not dungeonSummary)
