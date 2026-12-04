@@ -1,17 +1,18 @@
 local _, A = ...
 A.UI = {fonts={},daylightFonts={},shells={}}
 local UI = A.UI
-local backgroundAlpha=0.40 -- 60% transparent
+local backgroundAlpha=0.40 -- 60% transparent controls/hover
+local panelAlpha=0.80 -- 20% transparent obsidian panels
 UI.colors={
-    bg={0.051,0.067,0.102,backgroundAlpha},
+    bg={0.051,0.067,0.102,panelAlpha},
     panel={0,0,0,0}, button={0.12,0.15,0.22,backgroundAlpha}, buttonBorder={1,1,1,0.14},
     primary={0.93,0.76,0.41,1}, primaryHover={0.98,0.84,0.52,1}, primaryBorder={1,0.91,0.68,0.55}, ink={0.085,0.070,0.045},
     hover={0.20,0.24,0.34,backgroundAlpha}, selected={0.16,0.20,0.29,backgroundAlpha},
     rowHover={0.22,0.27,0.38,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
-    hud={0.051,0.067,0.102,backgroundAlpha},
-    navigation={0.051,0.067,0.102,backgroundAlpha},
-    card={1,1,1,0.045}, cardBorder={1,1,1,0.085},
-    cardActive={0.95,0.79,0.42,0.085}, cardActiveBorder={0.95,0.79,0.42,0.26},
+    hud={0.051,0.067,0.102,panelAlpha},
+    navigation={0.051,0.067,0.102,panelAlpha},
+    card={1,1,1,0.05}, cardBorder={1,1,1,0.075},
+    cardActive={0.95,0.79,0.42,0.095}, cardActiveBorder={0.95,0.79,0.42,0.25},
     inputBorder={1,1,1,0.15},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
     white={244/255,246/255,252/255}, muted={152/255,165/255,189/255},
@@ -157,10 +158,10 @@ function UI:Icon(name,size)
     return "|T"..UI.IconTexture(name)..":"..size..":"..size..":0:0|t"
 end
 
-local function roundedFill(frame,radius)
+local function roundedFill(frame,radius,sublevel)
     local surface={}
     local function texture()
-        local t=frame:CreateTexture(nil,"BACKGROUND",nil,-7)
+        local t=frame:CreateTexture(nil,"BACKGROUND",nil,sublevel or -7)
         t:SetTexture("Interface\\Buttons\\WHITE8X8")
         surface[#surface+1]=t
         return t
@@ -175,6 +176,48 @@ local function roundedFill(frame,radius)
     local left=texture();left:SetPoint("TOPLEFT",0,-radius);left:SetPoint("BOTTOMRIGHT",frame,"BOTTOMLEFT",radius,radius)
     local right=texture();right:SetPoint("TOPLEFT",frame,"TOPRIGHT",-radius,-radius);right:SetPoint("BOTTOMRIGHT",0,radius)
     return surface
+end
+
+local function roundedRim(frame,radius)
+    local edges,corners={},{}
+    local function make(tex)
+        local t=frame:CreateTexture(nil,"BORDER",nil,-3)
+        t:SetTexture(tex or "Interface\\Buttons\\WHITE8X8")
+        return t
+    end
+    local top,bottom,left,right=make(),make(),make(),make()
+    top:SetPoint("TOPLEFT",radius,0);top:SetPoint("TOPRIGHT",-radius,0);top:SetHeight(1)
+    bottom:SetPoint("BOTTOMLEFT",radius,0);bottom:SetPoint("BOTTOMRIGHT",-radius,0);bottom:SetHeight(1)
+    left:SetPoint("TOPLEFT",0,-radius);left:SetPoint("BOTTOMLEFT",0,radius);left:SetWidth(1)
+    right:SetPoint("TOPRIGHT",0,-radius);right:SetPoint("BOTTOMRIGHT",0,radius);right:SetWidth(1)
+    edges={top,bottom,left,right}
+    for _,spec in ipairs({{"TOPLEFT",0,1,0,1},{"TOPRIGHT",1,0,0,1},{"BOTTOMLEFT",0,1,1,0},{"BOTTOMRIGHT",1,0,1,0}}) do
+        local c=make(media.."rim.tga")
+        c:SetSize(radius,radius);c:SetPoint(spec[1]);c:SetTexCoord(unpack(spec,2))
+        corners[spec[1]]=c
+    end
+    local handle={edges=edges,corners=corners,radius=radius}
+    function handle:SetColor(r,g,b,a)
+        for _,t in ipairs(edges) do t:SetVertexColor(r,g,b,a or 1) end
+        for _,t in pairs(corners) do t:SetVertexColor(r,g,b,a or 1) end
+    end
+    function handle:SetShown(shown)
+        for _,t in ipairs(edges) do t:SetShown(shown) end
+        for _,t in pairs(corners) do t:SetShown(shown) end
+    end
+    function handle:SetOpen(side,open)
+        local r=self.radius
+        if side=="top" then
+            edges[1]:SetShown(not open);corners.TOPLEFT:SetShown(not open);corners.TOPRIGHT:SetShown(not open)
+            edges[3]:ClearAllPoints();edges[3]:SetPoint("TOPLEFT",0,open and 0 or -r);edges[3]:SetPoint("BOTTOMLEFT",0,r)
+            edges[4]:ClearAllPoints();edges[4]:SetPoint("TOPRIGHT",0,open and 0 or -r);edges[4]:SetPoint("BOTTOMRIGHT",0,r)
+        elseif side=="bottom" then
+            edges[2]:SetShown(not open);corners.BOTTOMLEFT:SetShown(not open);corners.BOTTOMRIGHT:SetShown(not open)
+            edges[3]:ClearAllPoints();edges[3]:SetPoint("TOPLEFT",0,-r);edges[3]:SetPoint("BOTTOMLEFT",0,open and 0 or r)
+            edges[4]:ClearAllPoints();edges[4]:SetPoint("TOPRIGHT",0,-r);edges[4]:SetPoint("BOTTOMRIGHT",0,open and 0 or r)
+        end
+    end
+    return handle
 end
 
 local function tintFill(surface,...)
@@ -257,22 +300,38 @@ function UI:Hairline(frame,borderColor)
     return handle
 end
 
-function UI:CardSurface(frame,fillColor,borderColor,transparencyKey)
+function UI:CardSurface(frame,fillColor,borderColor,transparencyKey,radius)
     fillColor=fillColor or colors.card
     borderColor=borderColor or colors.cardBorder
-    local fill=frame:CreateTexture(nil,"BACKGROUND",nil,-6)
-    fill:SetAllPoints()
-    fill:SetColorTexture(unpack(fillColor))
-    local rim=self:Hairline(frame,borderColor)
-    local card={fill=fill,rim=rim}
-    function card:SetFill(r,g,b,a) fill:SetColorTexture(r,g,b,a or 1) end
+    radius=radius or metrics.controlRadius
+    local surface=roundedFill(frame,radius,-6)
+    tintFill(surface,unpack(fillColor))
+    local rim=roundedRim(frame,radius)
+    rim:SetColor(unpack(borderColor))
+    local card={surface=surface,fill=surface.TOPLEFT,rim=rim,fillColor=fillColor,borderColor=borderColor}
+    function card:SetFill(r,g,b,a) tintFill(surface,r,g,b,a or 1) end
     function card:SetBorder(r,g,b,a) rim:SetColor(r,g,b,a) end
-    function card:SetShown(shown) fill:SetShown(shown);rim:SetShown(shown) end
+    function card:SetShown(shown)
+        for _,t in ipairs(surface) do t:SetShown(shown) end
+        rim:SetShown(shown)
+    end
+    function card:SetJoin(side,open)
+        local tex=open and "Interface\\Buttons\\WHITE8X8" or (media.."corner.tga")
+        if side=="top" then
+            surface.TOPLEFT:SetTexture(tex);surface.TOPRIGHT:SetTexture(tex)
+            if not open then surface.TOPLEFT:SetTexCoord(0,1,0,1);surface.TOPRIGHT:SetTexCoord(1,0,0,1) else surface.TOPLEFT:SetTexCoord(0,1,0,1);surface.TOPRIGHT:SetTexCoord(0,1,0,1) end
+        elseif side=="bottom" then
+            surface.BOTTOMLEFT:SetTexture(tex);surface.BOTTOMRIGHT:SetTexture(tex)
+            if not open then surface.BOTTOMLEFT:SetTexCoord(0,1,1,0);surface.BOTTOMRIGHT:SetTexCoord(1,0,1,0) else surface.BOTTOMLEFT:SetTexCoord(0,1,0,1);surface.BOTTOMRIGHT:SetTexCoord(0,1,0,1) end
+        end
+        rim:SetOpen(side,open)
+    end
     if transparencyKey then
         self:BindBackground(card,fillColor,transparencyKey,function(target,_,_,_,alpha)
             local ratio=math.min(1,alpha/0.4)
-            target:SetFill(fillColor[1],fillColor[2],fillColor[3],(fillColor[4] or 1)*ratio)
-            target:SetBorder(borderColor[1],borderColor[2],borderColor[3],(borderColor[4] or 1)*ratio)
+            local fc,bc=target.fillColor,target.borderColor
+            target:SetFill(fc[1],fc[2],fc[3],(fc[4] or 1)*ratio)
+            target:SetBorder(bc[1],bc[2],bc[3],(bc[4] or 1)*ratio)
         end)
     end
     return card

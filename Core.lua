@@ -6,7 +6,7 @@ A.defaults = { minutes = 60, dungeons = true, role = "DAMAGER",
     scale = 1, alpha = 0.94, arrow = true, pins = true, items = true, highlight = true, worldHighlight = true, scanRares = true,
     combatFold = true, learn = true, waitMinutes = 10, damageStyle = "auto",
     fontScale=1,density="normal",lockWindow=false,trackerDocked=true,trackerWidth=0,trackerHeight=0,routes=true,minimapPins=true,mapTaskScope="all",waypointUI=true,maxSoulShards=100,
-    backgroundStyle="default",trackerTransparency=60,hudTransparency=60,detailTransparency=60,
+    backgroundStyle="default",trackerTransparency=20,hudTransparency=20,detailTransparency=20,
     partySync=true,autoShareQuests=false,partyAnnouncements=false,dangerMap=true,emergency=true,markTargets=true,
     distanceUnits="yards",transportHints=true,quantity=true,missingChecks=true,rewardAdvice=true,sound=false,gearPreference="nearby",autoAccept=true,autoTurnIn=true,autoGossip=true,autoTaxi=true,autoTrain=true,autoBind=true,autoSellJunk=false,targets=true,levelingStats=true }
 A.jobs, A.dirty, A.requestedItems = {}, false, {}

@@ -477,7 +477,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
         title="领主大厅",rewards={count=5,prepare=1},availableRewards={count=4,xp=13300,unknownXP=1},timing={seconds=150}}
     B.refreshAt=nil;B.plan.revision=B.state.revision;B.plan.suggestedDungeon=suggestion;B.UI:RenderTracker()
     eq(T.rows[1].dungeonId,nil);eq(T.model.questId,1)
-    eq(T.dungeons.shown,true);eq(T.dungeons.heading.value,"副本建议 · 1处  ›")
+    eq(T.dungeons.shown,true);eq(T.dungeons.heading.value,"副本建议 · 1处  >")
     assert(T.dungeons.text.value:find("领主大厅 · 4项任务 · 经验 至少 13300",1,true));eq(T.dungeons.candidate.rewards.prepare,1)
     -- The browser keeps the same current recommendation as navigation, ahead of dungeon options.
     B.UI.Plan.key=nil;B.UI:SelectTab(1)
@@ -504,7 +504,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(B.UI.Plan.Rows(B.plan)[1],suggestion);assert(B.Selection.CanChoose(suggestion,B.plan.revision))
     local second={dungeonId="reference:36",title="死亡矿井",rewards={count=6,prepare=0}}
     B.plan.dungeonChoices[2]=second;B.UI:RenderTracker()
-    eq(T.dungeons.heading.value,"副本建议 · 2处  ›");eq(T.model.questId,1)
+    eq(T.dungeons.heading.value,"副本建议 · 2处  >");eq(T.model.questId,1)
     T.dungeons.scripts.OnClick()
     assert(B.menu["领主大厅 · 4项任务 · 经验 至少 13300"]);B.menu["死亡矿井 · 6项任务"].callback()
     eq(B.UI.Dungeon.selected,second.dungeonId);eq(selectedTab,4);eq(B.char.taskBatch,nil)
@@ -523,7 +523,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     -- A chosen dungeon has a visible exit even after dismissing suggestions or pausing.
     T.dungeons.dismissedLevel=B.state.level
     B.char.taskBatch={id=suggestion.dungeonId};B.char.paused=true
-    B.UI:RenderTracker();eq(T.dungeons.shown,true);eq(T.dungeons.text.value,"返回正常练级  ›")
+    B.UI:RenderTracker();eq(T.dungeons.shown,true);eq(T.dungeons.text.value,"返回正常练级  >")
     local quests,refreshes=B.state.quests,B.refreshes or 0
     B.refreshAt=1;T.dungeons.scripts.OnClick()
     eq(B.char.taskBatch,nil);eq(B.char.paused,false);eq(B.state.quests,quests);eq(B.refreshes,refreshes+1)

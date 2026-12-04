@@ -294,7 +294,7 @@ function S:Refresh()
     slider.percent:SetText(uniform and value.."%" or "沿用各面板设置")
     self.profile:SetEnabled(A.db~=nil)
     self.deleteProfile:SetEnabled(A.db~=nil and A.char.profile~=A.db.defaultProfile)
-    self.profile.text:SetText("配置："..(A.char.profile or "默认").."  ›")
+    self.profile.text:SetText("配置："..(A.char.profile or "默认").."  >")
     self.profileHint:SetText("更改自动保存 · 点击配置名切换\n新角色默认："..(A.db and A.db.defaultProfile or "默认"))
     for _,c in ipairs(self.controls) do
         if c.values then

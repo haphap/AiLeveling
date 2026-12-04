@@ -170,7 +170,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(slider.percent:GetText(),"沿用各面板设置")
     eq(B.UI.tracker.background.TOPLEFT.color[4],0);eq(B.UI.detailBackground.TOPLEFT.color[4],0.9)
     slider.scripts.OnMouseUp(slider,"LeftButton")
-    eq(slider.percent:GetText(),"60%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.4)
+    eq(slider.percent:GetText(),"20%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
     local side=B.UI.tabs[1]:GetParent()
     eq(B.UI.Browser.search.inputCard.fill.color[4],0.40)
     for _,percent in ipairs({0,63,100}) do
@@ -258,10 +258,10 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         Switch=function(parent) local b=CreateFrame("Button",nil,parent);b.SetOn=function(on) b.checked=on end;return b end,
         Input=function(parent) return nativeControl("EditBox",parent) end}
     B=setup(true,api);B.UI:Render();local choice=B.action
-    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.4)
+    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
     eq(B.UI.navFrame.daylightOpts,nil)
     eq(B.UI.title.fontFace,face);assert(B.UI.tracker.chapter:IsShown())
-    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.40)
+    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.80)
     B.settings.alpha=0.5;B.UI:ApplyStyle()
     eq(B.UI.details.alpha,1);eq(B.UI.tracker.navBearing.alpha,0.5);eq(B.UI.nav.alpha,0.5);eq(B.UI.navFrame.alpha or 1,1)
     eq(B.UI.tracker.headerLine.color[2],B.UI.colors.gold[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,15)
@@ -272,10 +272,10 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(B.UI.frame.daylightOpts,nil)
     eq(B.UI.title.fontSize,14*1.2);eq(B.UI.title.shadowColor[4],0.6);eq(B.UI.tracker.navDetail.fontSize,12*1.2);eq(B.UI.tracker.navDetail.fontFlags,"")
     B.settings.fontScale=1.1;listeners.Login();eq(B.UI.title.fontSize,14*1.2*1.1)
-    eq(B.UI.details.daylightOpts,nil);eq(B.UI.detailBackground.TOPLEFT.color[4],0.4)
+    eq(B.UI.details.daylightOpts,nil);eq(B.UI.detailBackground.TOPLEFT.color[4],0.8)
     eq(B.UI.detailHeading.fontSize,15*1.2*1.1);eq(B.UI.Browser.detail.fontFlags,"")
     eq(B.UI.Browser.detail.fontSize,13*1.2*1.1);eq(B.UI.Browser.detail.fontFace,face)
-    eq(B.UI.tracker.background.TOPLEFT.color[4],0.4);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.4)
+    eq(B.UI.tracker.background.TOPLEFT.color[4],0.8);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.8)
     local color=control(B,"backgroundStyle").button
     color.scripts.OnClick(color);menuItems["深蓝"]()
     B.UI.Settings.backgroundTransparency:SetValue(30);listeners.StyleChanged();B.UI:LayoutTracker()

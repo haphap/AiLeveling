@@ -501,7 +501,7 @@ function B:Refresh(mode,reuse,opening)
         rows=filtered
     end
     if mode==4 then
-        self.levelFilter.text:SetText(self.levelOnly and "适级副本  ·  查看全部 ›" or "全部副本  ·  只看适级 ›")
+        self.levelFilter.text:SetText(self.levelOnly and "适级副本  ·  查看全部 >" or "全部副本  ·  只看适级 >")
         if self.levelOnly then
             local matched={}
             for _,entry in ipairs(rows) do if entry.levelGap==0 then matched[#matched+1]=entry end end
@@ -1332,8 +1332,8 @@ local function dungeonQuestText(task)
         end
     end
     for _,reward in ipairs(rewardLines(q)) do lines[#lines+1]=reward end
-    lines[#lines+1]=color(blue,"|Hquest:"..id..":0|h任务原文与详情 ›|h")..
-        (hasChain and "    "..color(blue,"|Hailchain:"..id.."|h完整任务链 ›|h") or "")
+    lines[#lines+1]=color(blue,"|Hquest:"..id..":0|h任务原文与详情 >|h")..
+        (hasChain and "    "..color(blue,"|Hailchain:"..id.."|h完整任务链 >|h") or "")
     return table.concat(lines,"\n")
 end
 
@@ -1648,7 +1648,7 @@ function B:DungeonQuestList(view,e,width)
             row.route:SetWidth(width-36);row.route.text:SetWidth(width-36)
             row.route:SetEnabled(canGuide)
             row.route.text:SetTextColor(unpack(canGuide and colors.blue or colors.muted))
-            row.route.text:SetText(A.UI:Icon("location",12).." "..direction..(canGuide and "  ›" or ""))
+            row.route.text:SetText(A.UI:Icon("location",12).." "..direction..(canGuide and "  >" or ""))
             row.route:ClearAllPoints();row.route:SetPoint("TOPLEFT",24,-h)
             row.route:SetHeight(row.route.text:GetStringHeight()+4);h=h+row.route:GetHeight()
         end
