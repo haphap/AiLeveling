@@ -360,15 +360,18 @@ do
         assert(not issue and pickup and pickup.cue and pickup.cue.npc==npc and pickup.cue.encounter==encounter,id)
         local d=D.Catalog()["reference:"..map]
         assert(D.TaskInstance(point,s,A.Data,pickup.areaId)==d)
+        assert(hud.StarterTone(pickup)=="blue",id)
         if A.Eligibility.Check(q,s,A.Data) then
             local rows,roster=render()
             assert(rows[id] and rows[id].group=="accept" and roster.encounters[npc] and roster.afterKill[encounter],id)
             D.encounterVisit={instanceId=map,difficulty=1,count=1,kills={[encounter]=true}}
             rows,roster=render()
             assert(rows[id].progress:find("已被击败",1,true) and roster.afterKill[encounter],id)
+            assert(hud.StarterTone(rows[id].dungeonAction.pickupItem)=="gold",id)
             s.bags[item]=1
             rows,roster=render()
             assert(rows[id].progress:find("使用",1,true) and not rows[id].progress:find("击败",1,true))
+            assert(hud.StarterTone(rows[id].dungeonAction.pickupItem)=="green",id)
             local function stillNotified()
                 for _,warning in ipairs(roster.afterKill[encounter] or {}) do
                     if warning.step.questId==id then return true end

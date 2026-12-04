@@ -1,6 +1,10 @@
 local _,A=...
 local UI=A.UI
 local palette=UI.colors
+local function starterHint(text,item)
+    local tone=UI.StarterTone(item)
+    return tone and "|cff"..UI.hex[tone]..text.."|r" or text
+end
 local spacing=UI.metrics
 local media="Interface\\AddOns\\AiLeveling\\Media\\"
 
@@ -1596,7 +1600,9 @@ local function dungeonNotice(notice,roster)
     notice.dungeonRoster=roster
     table.sort(matches,function(a,b) return a.order<b.order end)
     local lines={}
-    for i,entry in ipairs(matches) do lines[i]=entry.text end
+    for i,entry in ipairs(matches) do
+        lines[i]=starterHint(entry.text,entry.step.kind=="accept" and entry.step.pickupItem)
+    end
     local title=table.concat(lines,"\n")
     local unchanged=notice.dungeonSteps and notice.title==title and notice.dungeonSteps[1]==matches[1]
     notice.dungeonSteps,notice.title=matches,title
@@ -2118,7 +2124,8 @@ function UI:RenderTracker(along)
         row.progressBase=progress
         if item.alongDistance then progress=progress.." · "..nearbyDistance(item.alongDistance) end
         row.progress:SetText(progress)
-        row.progress:SetTextColor(unpack(item.kind=="turnin" and palette.green or palette.muted))
+        local starter=item.kind=="accept" and item.dungeonAction and item.dungeonAction.pickupItem
+        row.progress:SetTextColor(unpack(palette[UI.StarterTone(starter)] or (item.kind=="turnin" and palette.green or palette.muted)))
         row.metrics=item.metrics
         row.candidate,row.revision,row.questId=item.candidate,plan.revision,item.questId
         row.deferred,row.dungeonId,row.serviceStop=item.deferred,item.dungeonId,item.serviceStop
@@ -3149,10 +3156,14 @@ function UI:DungeonTrackerModel(state,action)
                 local first,second=remaining[1],remaining[2]
                 model.runRoute=true
                 local pickup=first.kind=="accept" and first.dungeonAction and first.dungeonAction.pickupItem
-                if pickup and pickup.held then
-                    model.instruction=pickup.id==2874 and "信件已在背包，可带出矿井后接取" or "任务物品已在背包，接取后再继续行程"
-                elseif pickup and pickup.cue then
-                    model.instruction=pickup.cue.caution or "离开副本前，确认已拾取首领掉落的任务物品"
+                if pickup and (pickup.held or pickup.cue) then
+                    local hint
+                    if pickup.held then
+                        hint=pickup.id==2874 and "信件已在背包，可右键接取任务" or "任务物品已在背包，接取后再继续行程"
+                    else
+                        hint=pickup.cue.caution or (pickup.cue.lootPending and "出本前记得拾取首领掉落的任务物品" or "击败首领可获得任务物品")
+                    end
+                    model.instruction=starterHint(hint,pickup)
                 else
                     model.instruction="先"..({accept="接取",turnin="交付",objective="做"})[first.kind].."《"..first.title.."》"
                     if first.routeCue and first.routeCue.text then model.instruction=model.instruction.." · "..first.routeCue.text
@@ -3283,7 +3294,7 @@ local function navigationInstruction(action,journey)
     local step=roster and roster.visit==A.state.instanceId and roster.byQuest and roster.byQuest[action.questId]
     if step and step.kind==action.kind and step.routeCue and step.routeCue.text and
         (not action.objectiveIndex or not step.objectiveIndex or action.objectiveIndex==step.objectiveIndex) then
-        detail=step.routeCue.text
+        detail=starterHint(step.routeCue.text,step.kind=="accept" and step.pickupItem)
     end
     return title..hint,detail,following,stepIcon(action),following and stepIcon(nextStep),counter
 end

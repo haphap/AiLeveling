@@ -35,6 +35,14 @@ function UI.QuestName(text,dimmed)
     return "|cff"..(dimmed and UI.hex.muted or UI.hex.quest)..text.."|r"
 end
 
+function UI.StarterTone(item)
+    if not item then return end
+    if item.held then return "green" end
+    if item.cue and item.cue.lootEncounter then
+        return item.cue.lootPending and "gold" or "blue"
+    end
+end
+
 function UI.DungeonQuestColor(level,dimmed)
     if dimmed then return unpack(colors.muted) end
     local c=type(level)=="number" and level>0 and GetQuestDifficultyColor and GetQuestDifficultyColor(level)
@@ -125,7 +133,10 @@ function UI:FlowText(label,raw,width,compact)
         measure:SetFont(face,size,flags)
         local paragraphs={}
         for line in (raw.."\n"):gmatch("(.-)\n") do
-            paragraphs[#paragraphs+1]=wrapParagraph(line,width,measure)
+            -- A single colored paragraph can use the same Chinese line breaks as plain text.
+            local tint,plain=line:match("^(|c%x%x%x%x%x%x%x%x)([^|]*)|r$")
+            local wrapped=wrapParagraph(plain or line,width,measure)
+            paragraphs[#paragraphs+1]=tint and tint..wrapped.."|r" or wrapped
         end
         local result=table.concat(paragraphs,"\n")
         if compact then
