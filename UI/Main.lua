@@ -899,13 +899,27 @@ function UI.DungeonPickupStatus(row,state)
     return "不可接"
 end
 
-function UI.DungeonPickupSummary(rows,state)
+function UI.DungeonPickupLocation(row,state,dungeon)
+    local point=row.position
+    local instance=A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(point,state,A.Data,row.areaId)
+    if instance and instance.instanceId==dungeon.instanceId or row.pickupItem and row.pickupItem.held then return "inside" end
+    local map=point and point.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(point.map)
+    if instance or map and (map.mapType==2 or map.mapType==3) and (not point.areaOnly or point.sourceAreaId) then return "outside" end
+    return "unknown"
+end
+
+function UI.DungeonPickupSummary(rows,state,dungeon)
     if not A.indexReady or state.completionKnown==false then return "正在核对副本任务…" end
     local counts={}
+    local locations={inside=0,outside=0,unknown=0}
     for _,row in ipairs(rows) do
         if row.relation~="preparation" then
             local status=UI.DungeonPickupStatus(row,state)
             counts[status]=(counts[status] or 0)+1
+            if dungeon and status=="未接取" then
+                local location=UI.DungeonPickupLocation(row,state,dungeon)
+                locations[location]=locations[location]+1
+            end
         end
     end
     local held=(counts["已接取"] or 0)+(counts["可交付"] or 0)
@@ -913,7 +927,11 @@ function UI.DungeonPickupSummary(rows,state)
     local parts={}
     if held+missing>0 then
         parts[1]=string.format("已接 %d/%d",held,held+missing)
-        if missing>0 then parts[2]="还差 "..missing.." 项"
+        if missing>0 and dungeon then
+            if locations.inside>0 then parts[#parts+1]="本内待接 "..locations.inside end
+            if locations.outside>0 then parts[#parts+1]="本外待接 "..locations.outside end
+            if locations.unknown>0 then parts[#parts+1]="接取地待确认 "..locations.unknown end
+        elseif missing>0 then parts[2]="还差 "..missing.." 项"
         elseif not counts["待确认"] then parts[2]="当前可接已接齐" end
     else
         parts[1]=counts["待确认"] and "接取资格待核实" or "当前无待接任务"

@@ -18,6 +18,45 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("副本任务按本内阶段排列并在遇到目标和击杀公主后提醒",function()
+    local B=ready()
+    assert(loadfile("Merchant.lua"))("AiLeveling",B)
+    local U,T,s=B.UI,B.UI.tracker,B.state
+    local d={id="reference:349",instanceId=349,title="玛拉顿"}
+    s.inInstance,s.instanceId,s.instanceType,s.instanceDifficultyId=true,349,"party",1
+    s.quests={[7044]={ready=true},[7]={objectives={{text="目标物品",type="item"}}}}
+    B.DungeonCatalog={entries={[d.id]=d}}
+    local rows={
+        {id=10,title="本外接取",group=3,allowed=true,position={map=1,entityName="旅店老板"}},
+        {id=7,title="收集物品",group=2,allowed=true,areaId=2100},
+        {id=7066,title="生命之种",group=3,allowed=true,areaId=2100},
+        {id=7044,title="玛拉顿的传说",group=1,allowed=true,areaId=2100}}
+    B.Dungeon={Tasks=function() return rows end,TaskApproach=function(step) return step end,
+        TaskInstance=function(_,_,_,area) if area==2100 then return d end end}
+    B.Data.db={Item={Get=function() return {99} end}}
+    B.Data.ObjectiveIdentities=function() return {{kind="item",id=70}} end
+    B.Navigation.planInstance=349;B.action={kind="accept",questId=10}
+    local unit,oldGuid,oldPlates,oldMap=nil,UnitGUID,C_NamePlate,C_Map
+    C_Map={GetMapInfo=function() return {mapType=3,name="凄凉之地"} end}
+    C_NamePlate=nil
+    UnitGUID=function(token) if token=="target" and unit then return "Creature-0-1-1-1-"..unit.."-A" end end
+    U:RenderTracker()
+    eq(T.model.rows[1].group,"turnin");eq(T.model.rows[2].group,"accept")
+    eq(T.model.rows[3].group,"objective");eq(T.model.rows[4].group,"outsideAccept")
+    assert(T.rows[2].progress.value:find("扎尔塔的灵魂",1,true))
+    unit=99;U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),true)
+    assert(T.nearby.title:find("目标物品",1,true))
+    unit=12201;U:UpdateTrackerDynamic();assert(T.nearby.title:find("生命之种",1,true))
+    unit=nil;U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),false)
+    B.Dungeon.encounterVisit={instanceId=349,difficulty=1,kills={[429]="瑟莱德丝公主"}}
+    U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),true)
+    s.position=nil;T.nearby.scripts.OnClick(T.nearby,"RightButton");eq(T.nearby:IsShown(),false)
+    unit=99;U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),true)
+    s.quests[7].objectives[1].finished=true;s.revision=s.revision+1
+    U:RenderTracker();eq(T.nearby:IsShown(),false)
+    UnitGUID,C_NamePlate,C_Map=oldGuid,oldPlates,oldMap
+end)
+
 test("中央导航和任务栏的炉石完成勾选框只推进所显示的绑定步骤",function()
     local B=ready();local U,T=B.UI,B.UI.tracker
     assert(loadfile("Services.lua"))("AiLeveling",B)
@@ -663,7 +702,7 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
         GroupStatus=function() end,EncounterProgress=function() end,TaskActivityText=function() end}
     U.details:Show();U:SelectTab(4)
     local view=U.Browser.dungeonDetail
-    eq(view.pickups.value,"已接 6/7 · 还差 1 项 · 需前置 1")
+    eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 需前置 1")
     eq(view.rows[1].questId,7);eq(view.rows[1].status.value,"副本内接")
     s.inInstance,s.instanceId,s.instanceType=true,d.instanceId,"party"
     local function refresh()
@@ -682,7 +721,7 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     GetQuestDifficultyColor=oldDifficulty
     s.quests[7]=nil;s.completed[7]=true;rows[7].group=5
     rows[9].group,rows[9].allowed,rows[9].reason=3,true,nil
-    refresh();view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 还差 1 项 · 已交付 1");eq(view.rows[1].questId,9)
+    refresh();view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 已交付 1");eq(view.rows[1].questId,9)
     view.nextPage:Click();eq(checkedRow().text.color[2],U.colors.muted[2])
     s.completionKnown=false;refresh();eq(view.pickups.value,"正在核对副本任务…")
     B.finish()
@@ -837,7 +876,7 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     assert(T.rows[4].icon.texture:find("collect.tga",1,true));eq(T.rows[4].objectives[1].icon.texture,T.rows[4].icon.texture)
     eq(T.rows[2].status,"未接取");eq(T.rows[3].questId,5);eq(T.rows[2].parent,T.queueChild)
     eq(T.rows[2].progress.value,"向「机器人」接取任务。")
-    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 还差 2 项 · 可交付 1 · 已交付 1")
+    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 本内待接 2 · 可交付 1 · 已交付 1")
     B.state.quests[1].objectives[1].numFulfilled=4;U:RenderTracker()
     eq(T.rows[4].objectives[1].count.value,"4/6");eq(reads,1)
     local timers,oldTimer={},C_Timer

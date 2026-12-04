@@ -1519,8 +1519,7 @@ function B:DungeonQuestList(view,e,width)
         local group=other
         if task.relation=="preparation" then group=preparation
         elseif A.UI.DungeonPickupStatus(task,A.state)=="未接取" then
-            local instance=A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(task.position,A.state,A.Data,task.areaId)
-            group=instance and instance.instanceId==e.dungeon.instanceId and inside or tasks
+            group=A.UI.DungeonPickupLocation(task,A.state,e.dungeon)=="inside" and inside or tasks
         end
         if not chart.filter or chart.filter==task.group then group[#group+1]=task end
     end
@@ -1528,7 +1527,7 @@ function B:DungeonQuestList(view,e,width)
     for _,group in ipairs({inside,other,preparation}) do
         for _,task in ipairs(group) do tasks[#tasks+1]=task end
     end
-    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state)
+    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state,e.dungeon)
     if #tasks==0 and A.indexReady and A.state.completionKnown~=false then
         summary=chart.filter and "当前筛选下没有任务" or (#e.tasks==0 and "当前角色暂无收录的关联任务" or "当前没有可显示的任务步骤")
     end

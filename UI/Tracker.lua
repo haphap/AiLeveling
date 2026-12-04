@@ -1012,17 +1012,29 @@ function UI:CreateTracker()
     notice.body=text(notice,"body",palette.white);notice.body:SetMaxLines(1)
     notice.ignored={};notice:RegisterForClicks("LeftButtonUp","RightButtonUp")
     notice:SetScript("OnEnter",function()
-        GameTooltip:SetOwner(notice,"ANCHOR_BOTTOM");GameTooltip:SetText("顺便完成")
+        GameTooltip:SetOwner(notice,"ANCHOR_BOTTOM");GameTooltip:SetText(notice.heading:GetText())
         GameTooltip:AddLine(notice.title or "",1,1,1,true)
-        GameTooltip:AddLine("左键点击指路",unpack(palette.gold))
+        GameTooltip:AddLine(notice.dungeonSteps and "左键查看首项任务详情" or "左键点击指路",unpack(palette.gold))
         GameTooltip:AddLine(A.settings.lockWindow and "窗口位置已锁定" or "按住左键拖动提示条",1,1,1)
-        GameTooltip:AddLine("右键：在这附近忽略（忽略两次后，本地区内不再提示）。",palette.muted[1],palette.muted[2],palette.muted[3],true)
+        GameTooltip:AddLine(notice.dungeonSteps and "右键：本趟副本忽略首项提醒。" or "右键：在这附近忽略（忽略两次后，本地区内不再提示）。",palette.muted[1],palette.muted[2],palette.muted[3],true)
         GameTooltip:Show()
     end)
     notice:SetScript("OnLeave",function() GameTooltip:Hide() end)
     notice:SetScript("OnHide",function() notice.finishMove();GameTooltip:Hide() end)
     notice:SetScript("OnClick",function(_,button)
         if notice.dragged then return end
+        if notice.dungeonSteps then
+            local roster=T.instanceRoster
+            if roster and roster.visit==(A.state.instanceId or A.state.instanceName) and A.state.inInstance then
+                if button=="RightButton" then
+                    roster.dismissed[notice.dungeonSteps[1].key]=true
+                else
+                    self:QuestClick(notice.dungeonSteps[1].step.questId,"LeftButton")
+                end
+            end
+            GameTooltip:Hide();self:UpdateNearby()
+            return
+        end
         local key=notice.key
         self:UpdateNearby()
         if not key or notice.key~=key then return end
@@ -1461,10 +1473,62 @@ function UI:TrackerRow(index,parent)
     return row
 end
 
+local function showNearby(notice)
+    local scale=A.settings.fontScale or 1
+    notice.mark:ClearAllPoints();notice.mark:SetPoint("TOPLEFT",1,-spacing.radius);notice.mark:SetPoint("BOTTOMLEFT",1,spacing.radius);notice.mark:SetWidth(2*scale)
+    notice.icon:ClearAllPoints();notice.icon:SetPoint("LEFT",14*scale,0);notice.icon:SetSize(16*scale,16*scale)
+    notice.heading:ClearAllPoints();notice.heading:SetPoint("TOPLEFT",44*scale,-8*scale)
+    notice.body:ClearAllPoints();notice.body:SetPoint("TOPLEFT",44*scale,-8*scale-notice.heading:GetStringHeight()-spacing.tight*scale);notice.body:SetWidth(264*scale)
+    notice:SetSize(320*scale,16*scale+notice.heading:GetStringHeight()+spacing.tight*scale+notice.body:GetStringHeight())
+    notice:Show()
+end
+
+local dungeonUnits={"target","softinteract","mouseover","boss1","boss2","boss3","boss4","boss5"}
+local function dungeonNotice(notice,roster)
+    local matches,seen={},{}
+    local function include(entries)
+        if not entries then return end
+        for _,entry in ipairs(entries) do
+            if not seen[entry.key] and not roster.dismissed[entry.key] then
+                seen[entry.key]=true
+                matches[#matches+1]=entry
+            end
+        end
+    end
+    if A.state.inInstance and roster.visit==(A.state.instanceId or A.state.instanceName) and roster.encounters and next(roster.encounters) and UnitGUID and A.Merchant and
+        not A.char.paused and not A.state.dead and not A.error then
+        local visit=A.Dungeon.encounterVisit
+        if visit and visit.instanceId==roster.visit and visit.difficulty==A.state.instanceDifficultyId then
+            for id in pairs(visit.kills) do include(roster.afterKill[id]) end
+        end
+        local function match(unit) include(roster.encounters[A.Merchant.NpcId(UnitGUID(unit))]) end
+        for _,unit in ipairs(dungeonUnits) do match(unit) end
+        if C_NamePlate and C_NamePlate.GetNamePlates then
+            for _,plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+                if not (plate.IsForbidden and plate:IsForbidden()) and plate.namePlateUnitToken then match(plate.namePlateUnitToken) end
+            end
+        end
+    end
+    notice.key,notice.action=nil,nil
+    if #matches==0 then notice.dungeonSteps=nil;notice:Hide();return end
+    table.sort(matches,function(a,b) return a.order<b.order end)
+    local lines={}
+    for i,entry in ipairs(matches) do lines[i]=entry.text end
+    local title=table.concat(lines,"\n")
+    local unchanged=notice.dungeonSteps and notice.title==title and notice.dungeonSteps[1]==matches[1]
+    notice.dungeonSteps,notice.title=matches,title
+    if unchanged and notice:IsShown() then return end
+    notice.heading:SetText(#matches>2 and ("副本任务提醒 · "..#matches.." 项") or "副本任务提醒")
+    notice.body:SetMaxLines(0);notice.body:SetText(table.concat(lines,"\n",1,math.min(#lines,2)))
+    setHUDIcon(notice.icon,UI.QuestIcon(matches[1].step.kind,matches[1].step))
+    showNearby(notice)
+end
+
 function UI:UpdateNearby(along)
     local notice=self.tracker and self.tracker.nearby
     if not notice then return end
-    if self.tracker.instanceRoster then notice:Hide();return end
+    if self.tracker.instanceRoster then dungeonNotice(notice,self.tracker.instanceRoster);return end
+    notice.dungeonSteps=nil
     local state,navigation=A.state,A.Navigation
     local position=state.position
     local map=position and position.map
@@ -1514,15 +1578,10 @@ function UI:UpdateNearby(along)
     local need,have=goal.numRequired,goal.numFulfilled or 0
     if type(need)=="number" and need>0 then title=string.format("%s，还差 %d",title,math.max(0,need-have)) end
     notice.key,notice.action,notice.title=bestKey,best.action,title
+    notice.heading:SetText("顺便完成");notice.body:SetMaxLines(1)
     notice.body:SetText(title.."  ·  "..nearbyDistance(best.distance))
     setHUDIcon(notice.icon,UI.ObjectiveIcon(goal) or UI.ObjectiveIcon(step) or "target")
-    local scale=A.settings.fontScale or 1
-    notice.mark:ClearAllPoints();notice.mark:SetPoint("TOPLEFT",1,-spacing.radius);notice.mark:SetPoint("BOTTOMLEFT",1,spacing.radius);notice.mark:SetWidth(2*scale)
-    notice.icon:ClearAllPoints();notice.icon:SetPoint("LEFT",14*scale,0);notice.icon:SetSize(16*scale,16*scale)
-    notice.heading:ClearAllPoints();notice.heading:SetPoint("TOPLEFT",44*scale,-8*scale)
-    notice.body:ClearAllPoints();notice.body:SetPoint("TOPLEFT",44*scale,-8*scale-notice.heading:GetStringHeight()-spacing.tight*scale);notice.body:SetWidth(264*scale)
-    notice:SetSize(320*scale,16*scale+notice.heading:GetStringHeight()+spacing.tight*scale+notice.body:GetStringHeight())
-    notice:Show()
+    showNearby(notice)
 end
 
 local function stepIcon(step)
@@ -1591,7 +1650,8 @@ end
 
 function UI:UpdateTrackerDynamic()
     local T=self.tracker
-    if not T or not T.model or T.model.dungeonName then return end
+    if not T or not T.model then return end
+    if T.model.dungeonName then self:UpdateNearby();return end
     local state=A.state
     local action=A.Navigation:Current()
     if navigationStep(action)~=T.lastStep then self:RenderTracker();return end
@@ -1874,7 +1934,7 @@ function UI:RenderTracker(along)
                 row.section=text(row,"guideNote",palette.muted)
                 row.section:SetPoint("TOPLEFT")
             end
-            row.section:SetText(({focus="当前追踪",objective="进行中",turnin="可交付",accept="待接取",related="其他关联任务"})[group])
+            row.section:SetText(({focus="当前追踪",objective="本内目标",turnin="本内可交",accept="本内可接",outside="出本后处理",outsideAccept="需在本外接取",unknown="地点待确认",related="其他关联任务"})[group])
             row.section:SetTextColor(unpack(group=="focus" and palette.gold or palette[tone]));row.section:Show()
         elseif row.section then
             row.section:Hide()
@@ -2057,7 +2117,7 @@ function UI:LayoutTracker()
         row.objectiveFrame:SetHeight(math.max(1,goals));row.objectiveFrame:SetShown(goals>0)
         height=height+goals
         row.progress:SetShown(not row.atStop and (row.progress:GetText() or "")~="")
-        row.progress:ClearAllPoints();row.progress:SetPoint("TOPLEFT",textX,-height);row.progress:SetWidth(avail);row.progress:SetMaxLines(2)
+        row.progress:ClearAllPoints();row.progress:SetPoint("TOPLEFT",textX,-height);row.progress:SetWidth(avail);row.progress:SetMaxLines(row.dungeonAction and row.dungeonAction.runHint and 0 or 2)
         if row.progress:IsShown() then height=height+row.progress:GetStringHeight()+4 end
         if focused then
             height=height+4*scale
@@ -2155,9 +2215,11 @@ function UI:LayoutTracker()
         top=top+T.queueLabel:GetStringHeight()+spacing.tight*scale
         local readyN,activeN,acceptN=0,0,0
         for _,item in ipairs(T.displayRows or {}) do
-            if item.group=="turnin" then readyN=readyN+1
-            elseif item.group=="accept" then acceptN=acceptN+1
-            elseif item.group=="focus" or item.group=="objective" then activeN=activeN+1 end
+            if item.group~="related" and not item.related then
+                if item.kind=="turnin" then readyN=readyN+1
+                elseif item.kind=="accept" then acceptN=acceptN+1
+                elseif item.kind=="objective" then activeN=activeN+1 end
+            end
         end
         local totalN=readyN+activeN+acceptN
         T.dungeonBar:ClearAllPoints();T.dungeonBar:SetPoint("TOPLEFT",0,-top);T.dungeonBar:SetSize(width,4*scale)
@@ -2407,10 +2469,76 @@ function UI:LayoutTracker()
     if A.QuestAssist then A.QuestAssist:LayoutTarget() end
 end
 
+-- Stage instructions checked against Forever Dungeon Journal's Maraudon entries.
+local runHints={
+    [349]={
+        [7044]={items={[17702]="诺克赛恩掉落魔棒",[17703]="维利塔恩掉落钻石"},
+            turnin="击败被诅咒的塞雷布拉斯后，向赎罪的塞雷布拉斯交付，再接节杖任务。"},
+        [7046]={accept="向赎罪的塞雷布拉斯接取节杖任务，留在原地协助仪式。",
+            objective="协助塞雷布拉斯完成仪式，然后再次与他交谈。"},
+        [7066]={accept="击败瑟莱德丝公主后，找扎尔塔的灵魂接取，再离开副本。",boss=12201,afterEncounter=429},
+    },
+}
+
+-- Bind alerts to actual units for this quest stage, including item drops with no map pin.
+local function dungeonEncounters(inside,state,hints)
+    local byNpc,afterKill={},{}
+    local order=0
+    for _,step in ipairs(inside) do
+        local id,kind=step.questId,step.kind
+        local guide=hints and hints[id] or {}
+        step.runHint=guide[kind]
+        local function entry(index,hint)
+            order=order+1
+            local label=({accept="接取",turnin="交付",objective="完成"})[kind]
+            local text=label.."《"..step.title.."》"
+            return {step=step,key=id..":"..kind..":"..(index or 0),order=order,
+                text=hint and text.." · "..hint or text}
+        end
+        local function add(npc,index,hint)
+            if not npc then return end
+            byNpc[npc]=byNpc[npc] or {}
+            byNpc[npc][#byNpc[npc]+1]=entry(index,hint)
+        end
+        local p=step.position
+        if kind=="objective" then
+            local active=state.quests[id]
+            if active and A.Data.db and A.Data.ObjectiveIdentities then
+                local q=A.Data:GetQuest(id,state) or {id=id}
+                local identities=A.Data:ObjectiveIdentities(q,state)
+                local sources={}
+                for i,o in ipairs(active.objectives or {}) do
+                    local goal=identities[i]
+                    if goal and not o.finished and (not step.insideObjectives or step.insideObjectives[i]) then
+                        if goal.kind=="npc" then add(goal.id,i,o.text)
+                        elseif goal.kind=="killcredit" then
+                            for _,npc in ipairs(goal.npcIds or {}) do add(npc,i,o.text) end
+                        elseif goal.kind=="item" then
+                            if guide.items and guide.items[goal.id] then sources[#sources+1]=guide.items[goal.id] end
+                            for _,npc in ipairs(A.Data.db.Item.Get(goal.id,"npcDrops") or {}) do add(npc,i,o.text) end
+                        end
+                    end
+                end
+                if #sources>0 then step.runHint=table.concat(sources,"；") end
+            end
+        else
+            local npc=p and p.entityKind=="npc" and p.entityId or step.targetKind=="npc" and step.targetId
+            add(npc,nil,step.runHint or step.text)
+            if kind=="accept" and guide.afterEncounter then
+                add(guide.boss,nil,step.runHint)
+                local list=afterKill[guide.afterEncounter] or {}
+                list[#list+1]=entry(nil,step.runHint)
+                afterKill[guide.afterEncounter]=list
+            end
+        end
+    end
+    return byNpc,afterKill
+end
+
 -- Keep the catalog lookup off ordinary progress updates. Counts come from the live quest log.
 local function dungeonGuideSteps(d,state)
     local inside,other={},{}
-    local rows=A.Dungeon.Tasks(d,state,A.Data)
+    local rows=A.Dungeon.Tasks(d,state,A.Data,nil,true)
     for _,row in ipairs(rows) do
         local status=UI.DungeonPickupStatus(row,state)
         if status=="需前置" or status=="待确认" then
@@ -2423,7 +2551,7 @@ local function dungeonGuideSteps(d,state)
                 text=#names>0 and table.concat(names,"、") or row.reason}
         elseif row.group<=2 and not row.allowed then
             other[#other+1]={kind=row.group==1 and "turnin" or "objective",questId=row.id,title=row.title,questLevel=row.questLevel,
-                stageLabel=status,text=row.reason,related=row.relation=="preparation" and "入本前准备"}
+                stageLabel=status,text=row.reason,blocked=true,related=row.relation=="preparation" and "入本前准备"}
         elseif row.allowed and row.group<=3 then
             local point,item=row.position,row.pickupItem
             local area,index=row.areaId,row.objectiveIndex
@@ -2455,7 +2583,7 @@ local function dungeonGuideSteps(d,state)
             group[#group+1]=action
         end
     end
-    return inside,other,UI.DungeonPickupSummary(rows,state)
+    return inside,other,UI.DungeonPickupSummary(rows,state,d),dungeonEncounters(inside,state,runHints[d.instanceId])
 end
 
 local function questStepHint(action)
@@ -2535,13 +2663,14 @@ function UI:DungeonTrackerModel(state,action)
     local visit=state.instanceId or state.instanceName
     local roster=tracker.instanceRoster
     if not roster or roster.visit~=visit then
-        roster={visit=visit,outdoorScroll=roster and roster.outdoorScroll or tracker.currentScroll:GetVerticalScroll()}
+        roster={visit=visit,dismissed={},outdoorScroll=roster and roster.outdoorScroll or tracker.currentScroll:GetVerticalScroll()}
         tracker.instanceRoster=roster
         tracker.currentScroll:SetVerticalScroll(0)
     end
     if not roster.inside or roster.dungeon~=dungeon or roster.revision~=state.revision or roster.indexReady~=A.indexReady then
-        if dungeon and A.indexReady then roster.inside,roster.other,roster.pickups=dungeonGuideSteps(dungeon,state)
-        else roster.inside,roster.other,roster.pickups={},{},nil end
+        if dungeon and A.indexReady then
+            roster.inside,roster.other,roster.pickups,roster.encounters,roster.afterKill=dungeonGuideSteps(dungeon,state)
+        else roster.inside,roster.other,roster.pickups,roster.encounters,roster.afterKill={},{},nil,nil,nil end
         roster.dungeon,roster.revision,roster.indexReady=dungeon,state.revision,A.indexReady
     end
     local model={dungeonName=state.instanceName or dungeon and dungeon.title or "地下城",dungeonId=dungeon and dungeon.id,
@@ -2549,7 +2678,7 @@ function UI:DungeonTrackerModel(state,action)
     local statuses={accept="未接取",objective="进行中",turnin="可交付"}
     local seen={}
     local focus=not A.char.paused and not state.dead and (A.Navigation.manual or A.Navigation.planInstance==state.instanceId and state.instanceId) and action
-    local function add(step,fallbackHint)
+    local function add(step,fallbackHint,inside)
         local id=step.questId
         if not id or seen[id] or not statuses[step.kind] then return end
         local active=state.quests[id]
@@ -2560,45 +2689,54 @@ function UI:DungeonTrackerModel(state,action)
             hint=step.stageLabel..(hint and (" · "..hint) or "")
         end
         if step.related then hint=step.related..(hint and (" · "..hint) or "") end
-        if kind=="accept" and not step.related and state.questLimit and state.questCount and state.questCount>=state.questLimit then
-            hint=(hint and hint.." · " or "").."任务日志已满"
-        end
         local goals={}
         for i,o in ipairs(kind=="objective" and active and active.objectives or {}) do
             if o.finished or not step.insideObjectives or step.insideObjectives[i] then goals[#goals+1]=o end
         end
         if #goals>0 and not step.stageLabel and not (step.position and step.position.travelHint) then hint=nil end
+        hint=step.runHint or hint
+        if kind=="accept" and not step.related and state.questLimit and state.questCount and state.questCount>=state.questLimit then
+            hint=(hint and hint.." · " or "").."任务日志已满"
+        end
+        local outside=step.stageLabel=="本外接取" or step.stageLabel=="本外目标" or step.stageLabel=="本外交付"
+        local group=(step.related or step.blocked) and "related" or inside and kind or step.stageLabel=="本外接取" and "outsideAccept" or outside and "outside" or "unknown"
+        if focus and focus.questId==id and (A.Navigation.manual or inside or not dungeon or not A.indexReady) then group="focus" end
         seen[id]=step.title or ("任务 #"..id)
-        model.rows[#model.rows+1]={questId=id,title=seen[id],questLevel=active and active.level or step.questLevel,kind=kind,status=status,accepted=active~=nil,related=step.related,
+        model.rows[#model.rows+1]={group=group,questId=id,title=seen[id],questLevel=active and active.level or step.questLevel,kind=kind,status=status,accepted=active~=nil,related=step.related,
             progress=hint or "",objectives=goals,dungeonAction=(step.position or step.areaId or not step.stageLabel and step.text) and step or nil}
     end
     if focus and statuses[focus.kind] then
-        local focusStep
+        local focusStep,focusInside
         for _,list in ipairs({roster.inside,roster.other}) do
             for _,step in ipairs(list) do
-                if step.questId==focus.questId then focusStep=step;break end
+                if step.questId==focus.questId then focusStep,focusInside=step,list==roster.inside;break end
             end
             if focusStep then break end
         end
         if focusStep then
-            add(focusStep,focusStep.kind==focus.kind and focus.text)
+            add(focusStep,focusStep.kind==focus.kind and focus.text,focusInside)
         elseif not A.indexReady or not dungeon then add(focus) end
     elseif focus and (focus.kind=="dungeonLeave" or focus.kind=="dungeonRun" or focus.kind=="selectionBlocked") then
         model.instruction=focus.text or focus.title
     end
-    for _,step in ipairs(roster.inside) do add(step) end
+    for _,step in ipairs(roster.inside) do
+        add(step,nil,true)
+        if focus and focus.kind=="dungeonLeave" and not A.Navigation.manual and step.kind=="turnin" and not step.related then
+            model.instruction="离开前可在本内交付《"..step.title.."》。"
+            focus=nil
+        end
+    end
     for _,step in ipairs(roster.other) do add(step) end
     dungeonFeedback(roster,state);roster.displayed=seen
     model.queueLabel=roster.pickups or ""
     -- Group the display only. Keep the guide's ordering within each section.
     local ordered={}
-    for _,kind in ipairs({"focus","accept","objective","turnin","related"}) do
+    for _,kind in ipairs({"focus","turnin","accept","objective","outside","outsideAccept","unknown","related"}) do
         local number=0
         for _,row in ipairs(model.rows) do
-            local group=focus and row.questId==focus.questId and "focus" or row.related and "related" or row.kind
-            if group==kind then
+            if row.group==kind then
                 number=number+1
-                row.group,row.number=kind,number
+                row.number=number
                 ordered[#ordered+1]=row
             end
         end
