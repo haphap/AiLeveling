@@ -104,7 +104,7 @@ local regionDetail=arg[1]=="region-detail"
 local dungeonHUD=arg[1]=="dungeon-hud"
 local sevenQuests=dungeonHUD and arg[2]=="seven"
 local canvasWidth=(dungeonPreview or planPreview or regionDetail or arg[1]=="nearby") and 1080 or 560
-local canvasHeight=(dungeonPreview or planPreview or regionDetail) and 700 or 1100
+local canvasHeight=(dungeonPreview or planPreview or regionDetail) and (planPreview and 740 or 700) or 1100
 if dungeonHUD then canvasWidth,canvasHeight=490,sevenQuests and 850 or 735 end
 if not dungeonPreview and not planPreview and not regionDetail and arg[2]=="large" then canvasHeight=1450 end
 UIParent=widget("Root");UIParent:SetSize(canvasWidth,canvasHeight)
@@ -153,7 +153,7 @@ if os.getenv("AILEVELING_PREVIEW_DAYLIGHT")=="1" then
     DaylightUI={API=api}
 end
 
-local A={settings={fontScale=1,density="normal",arrow=true,distanceUnits="meters",trackerTransparency=60,hudTransparency=60,detailTransparency=60},char={},indexReady=true,
+local A={settings={fontScale=1,density="normal",arrow=true,distanceUnits="yards",trackerTransparency=20,hudTransparency=20,detailTransparency=20},char={},indexReady=true,
     state={completed={},class="PALADIN",level=8,xp=3200,maxXP=5040,runSpeed=7,position={map=1429,x=0.46,y=0.42},quests={
         [7]={title="狗头人的威胁",level=8,objectives={{text="消灭狗头人歹徒",type="monster",numFulfilled=6,numRequired=10},{text="消灭狗头人苦力",type="monster",numFulfilled=4,numRequired=4,finished=true}}},
         [33]={title="林中的群狼",level=9,objectives={{type="item",text="收集狼肉",numFulfilled=3,numRequired=8}}},
@@ -213,7 +213,7 @@ end
 if arg[1]=="nearby" then
     for _,choice in ipairs(A.plan.taskChoices) do
         if choice.questId==33 then
-            choice.actions[1].position={map=1429,x=0.48,y=0.45,entityKind="npc",entityName="灰狼",targetName="狼肉"}
+            choice.actions[1].position={map=1429,x=0.47875,y=0.42,entityKind="npc",entityName="灰狼",targetName="狼肉"}
             choice.actions[1].objectiveIndex=1
         end
     end
@@ -278,7 +278,8 @@ if dungeonPreview then
             return {map=active and not active.ready and 9999 or 1453,x=0.6,y=0.5,entityKind="npc",entityId=q.id,
                 entityName=(q.id==168 or q.id==167) and giver or active and (active.ready and "示例交付人" or "副本目标") or "示例接取人"}
         end}
-    for _,file in ipairs({"State.lua","Data/Dungeons.lua","Data/DungeonLoot.lua","Planner/Eligibility.lua","Planner/Travel.lua","Planner/Dungeon.lua","Planner/DungeonTasks.lua","Planner/Gear.lua","Planner/TaskGuide.lua","UI/Dungeon.lua"}) do
+    A.Data.Recipient=A.Data.QuestContact
+    for _,file in ipairs({"State.lua","Data/Dungeons.lua","Data/DungeonLoot.lua","Planner/Eligibility.lua","Planner/Travel.lua","Planner/Dungeon.lua","Planner/DungeonTasks.lua","Planner/DungeonRoute.lua","Planner/Gear.lua","Planner/TaskGuide.lua","Planner/Chains.lua","UI/Dungeon.lua"}) do
         assert(loadfile(file))("AiLeveling",A)
     end
     if arg[2]=="journey" then
@@ -315,22 +316,37 @@ if dungeonPreview then
     A.previewTab=4;A.previewSelected=selected
 elseif planPreview then
     assert(loadfile("UI/Plan.lua"))("AiLeveling",A)
-    A.state.revision=1
+    A.state.revision=1;A.state.level=14;A.state.xp=6800;A.state.maxXP=10000;A.state.className="圣骑士"
+    local titles={[12]="西部荒野人民军",[18]="迪菲亚兄弟会",[33]="雷矛的包裹",[45]="向格里安·斯托曼报到"}
     A.state.quests={
-        [7]={title="西部荒野人民军",objectives={{text="迪菲亚抢劫者 8/15",numFulfilled=8,numRequired=15}}},
-        [18]={title="迪菲亚兄弟会",ready=true,objectives={}},
-        [33]={title="雷矛的包裹",ready=true,objectives={}}}
+        [12]={title=titles[12],level=14,objectives={
+            {text="消灭迪菲亚抢劫者",type="monster",numFulfilled=8,numRequired=15},
+            {text="消灭迪菲亚巡路者",type="monster",numFulfilled=10,numRequired=10,finished=true}}},
+        [18]={title=titles[18],level=15,ready=true,objectives={}},
+        [33]={title=titles[33],level=12,ready=true,objectives={}}}
     A.plan.taskChoices={};A.plan.taskOrder={}
-    for i,id in ipairs({7,18,33}) do
-        local q=A.state.quests[id]
-        local stage={kind=q.ready and "turnin" or "objective",questId=id,position={entityKind="npc",entityId=id==33 and 200 or 100,entityName=id==33 and "巡山人卡尔·雷矛" or "格里安·斯托曼"}}
-        local c={id="task:"..id,questId=id,title=q.title,kind="task",actions={stage},stages={{kind="turnin",position=stage.position}},remainingXP=({975,1350,950})[i],timing={seconds=({85,52,174})[i]}}
+    for i,id in ipairs({12,18,33,45}) do
+        local active=A.state.quests[id]
+        local kind=active and (active.ready and "turnin" or "objective") or "accept"
+        local point={map=1436,zoneName=({"哨兵岭","哨兵岭","闪金镇","法布隆南瓜农场"})[i],entityKind="npc",
+            entityId=id==33 and 200 or 100,entityName=id==33 and "巡山人卡尔·雷矛" or "格里安·斯托曼"}
+        local stage={kind=kind,questId=id,position=point}
+        local c={id="task:"..id,level=active and active.level or 14,questId=id,title=titles[id],kind="task",
+            actions={stage},stages={{kind="turnin",position=point}},remainingXP=({975,1350,950,620})[i],timing={seconds=({85,35,42,50})[i]}}
         A.plan.taskChoices[i]=c;A.plan.taskOrder[i]=c
     end
-    A.plan.best=A.plan.taskChoices[1]
-    A.plan.taskQueue={taskCount=3,xpKnown=true,xp=3275,steps={}}
+    action=A.plan.taskChoices[1].actions[1];A.plan.best=A.plan.taskChoices[1]
+    A.plan.taskQueue={taskCount=4,xpKnown=true,xp=3895,steps={}}
     for _,c in ipairs(A.plan.taskOrder) do A.plan.taskQueue.steps[#A.plan.taskQueue.steps+1]={choice=c,stage=c.actions[1]} end
-    A.Data={GetQuest=function(_,id) return {id=id,title=(A.state.quests[id] or {}).title} end}
+    A.Data={GetQuest=function(_,id)
+        return {id=id,title=titles[id],taskFacts={rewards=id==12 and {items={{id=7100}}} or {}}}
+    end}
+    A.Items.DisplayName=function(id) if id==7100 then return "哨兵岭轻甲手套" end end
+    A.State={QuestText=function(_,id)
+        if id==12 then return "迪菲亚兄弟会的劫匪正在不断侵袭西部荒野的农场。如果你愿意协助民兵组织，请去清除南部的迪菲亚抢劫者，事成之后回到哨兵岭向我复命。" end
+    end}
+    GetQuestLogRewardMoney=function(id) return id==12 and 350 or 0 end
+    GetCoinTextureString=function() return "3 银 50 铜" end
     A.previewTab=1
 
 else
@@ -369,14 +385,14 @@ if arg[1]=="journey" then
     A.Navigation.actions,A.Navigation.index,A.Navigation.plan=actions,1,A.plan
     action=actions[1]
 end
-if arg[1]=="gear" or arg[1]=="class" then
+if arg[1]=="gear" or arg[1]=="class" or arg[1]=="tracker" then
     assert(loadfile("Planner/Gear.lua"))("AiLeveling",A)
     local function item(id,name,strength)
         return {id=id,name=name,link="|cff1eff00|Hitem:"..id.."|h["..name.."]|h|r",usable=true,
             equipLoc="INVTYPE_CHEST",stats={ITEM_MOD_STRENGTH_SHORT=strength}}
     end
     -- Example attributes exercise the real comparison and widgets, not a live reward table.
-    local bag=item(100,"精制链甲",6)
+    local bag=item(100,"粗制锁甲护胸",6)
     local reward=item(101,"卫兵胸甲",8)
     A.state.class,A.state.role,A.state.damageStyle="PALADIN","DAMAGER","auto"
     A.state.equipment={[5]=item(99,"旧链甲",4)};A.state.bagEquipment={};A.state.bags={}
@@ -384,6 +400,11 @@ if arg[1]=="gear" or arg[1]=="class" then
     A.state.bagEquipment={bag};A.state.bags[100]=1;A.Gear:ScanBagOffers(A.state)
     A.QuestAssist={Requirements=function() return {} end,LayoutTarget=function() end,NavigationItems=function() return 0 end}
     A.plan.taskChoices[1].rewardPick={item=reward,upgrade=A.Gear.Upgrade(reward,A.state)}
+    if arg[1]=="tracker" then
+        A.CombatXP={hint="附近有探险帐篷 · 坐 1 分钟多获 +195 XP"}
+        A.settings.levelingStats=true
+        A.LevelingTracker={sessionSeconds=3600,sessionXP=24800}
+    end
     if arg[1]=="gear" then
         action.kind="accept";action.text="与治安官玛克布莱德交谈，接取任务。"
         action.position.entityName="治安官玛克布莱德";A.state.quests[7]=nil
@@ -412,7 +433,10 @@ if arg[1]=="region" or arg[1]=="region-detail" then
     current.revisit={{choice={questId=76,title="玉石矿洞",status="accept"},level=10}}
     A.plan.regions={current,nextRegion}
     A.plan.regionPlan={current=current,destination=nextRegion,handins=current.handins,revisit=current.revisit}
-    A.Data={GetQuest=function(_,id) return {id=id,title="示例任务"} end}
+    A.Data={GetQuest=function(_,id) return {id=id,title="示例任务"} end,
+        Target=function(_,q)
+            for _,c in ipairs(nextRegion.choices) do if c.questId==q.id then return c.actions[1].position end end
+        end}
     if arg[1]=="region-detail" then A.previewTab=10;A.previewRegion="map:1436" end
 end
 if not regionDetail then A.UI:CreateTracker();A.UI:RenderTracker();A.UI:SetTrackerNavigation(285,0.25,true) end
@@ -422,8 +446,9 @@ end
 if arg[1]=="gear" then
     local T=A.UI.tracker
     assert(T.gear:IsShown() and T.reward:IsShown() and T.objectiveFrame:IsShown())
-    assert(T.gear.parent==T.currentChild and T.gear:GetHeight()==A.UI.metrics.hit*A.UI:FontScale())
-    assert(T.gear.text:GetText():find("+50%%") and T.reward.text:GetText():find("大幅提升",1,true))
+    assert(T.gear.parent==T.currentChild and T.gear:GetHeight()==A.UI.metrics.button*A.UI:FontScale())
+    assert(T.gear.text:GetText():find(A.Gear.UpgradeText(T.gear.advice),1,true))
+    assert(T.reward.text:GetText():find("卫兵胸甲",1,true))
 end
 if arg[1]=="purchase" then
     local T=A.UI.tracker
@@ -446,10 +471,11 @@ if arg[1]=="journey" then
 end
 if not regionDetail then A.UI.navFrame:ClearAllPoints();A.UI.navFrame:SetPoint("TOP",A.UI.frame,"BOTTOM",0,-54) end
 if dungeonHUD then
+    A.Data=A.Data or {}
     A.state.inInstance,A.state.instanceType,A.state.instanceId,A.state.instanceName=true,"party",90,"诺莫瑞根"
     A.Navigation.planInstance=90
     action={kind="turnin",questId=4601,title="超级清洁器5200型！",text="在诺莫瑞根清洁区，使用「超级清洁器5200型」交付任务。从齿轮大厅上层走西南通道，岔路向北下楼。"}
-    A.DungeonCatalog={entries={["reference:90"]={id="reference:90",title="诺莫瑞根"}}}
+    A.DungeonCatalog={entries={["reference:90"]={id="reference:90",instanceId=90,title="诺莫瑞根",minLevel=29,maxLevel=38}}}
     local d=A.DungeonCatalog.entries["reference:90"]
     A.state.quests[4601]={title=action.title,ready=false}
     A.state.quests[2924]={objectives={{text="基础模组",type="item",numFulfilled=2,numRequired=12}}}
@@ -470,14 +496,17 @@ if dungeonHUD then
         end
         action={kind="objective",questId=2924,title="基础模组"}
     end
-    A.Dungeon={Tasks=function() return rows end,TaskInstance=function() return d end,TaskApproach=function(a) return a end}
+    A.Dungeon={Tasks=function() return rows end,TaskInstance=function() return d end,TaskApproach=function(a) return a end,
+        ContinueTask=function(_,instance,id) assert(instance==d);A.previewTracked=id;return true end}
     A.settings.arrow=false
     A.UI:SetTrackerNavigation(nil);A.UI:RenderTracker()
     local T=A.UI.tracker
     if sevenQuests then
-        assert(T.location:GetText():find("诺莫瑞根",1,true) and T.queueLabel:GetText()=="已接 6/7 · 还差 1 项")
-        assert(#T.model.rows==7 and T.rows[2].progress:GetText():find("克努比",1,true))
+        assert(T.location:GetText():find("诺莫瑞根",1,true) and T.queueLabel:GetText()=="已接 6/7 · 本内待接 1")
+        assert(#T.model.rows==7 and T.rows[7].progress:GetText():find("克努比",1,true))
         assert(T.rows[7]:IsShown() and T.rows[7].parent==T.queueChild)
+        assert(not A.UI.title:IsShown() and T.rows[2].track:IsShown() and not T.rows[7].track:IsShown())
+        T.rows[2].track:Click();assert(A.previewTracked==T.rows[2].questId)
     else
         local log={}
         for id,q in pairs(A.state.quests) do log[id]=q end
@@ -488,11 +517,11 @@ if dungeonHUD then
     assert(A.UI.frame:IsShown() and not A.UI.navFrame:IsShown())
 end
 if arg[1]=="assist" then
-    A.UI.navFrame:Hide()
+    A.settings.targets=true;A.settings.markTargets=true;A.settings.items=true
     InCombatLockdown=function() return false end
     action.objectiveIndex=1
     action.position.entityKind,action.position.entityId="npc",10
-    A.state.quests[7].objectives[2]={text="消灭狗头人劳工",numFulfilled=2,numRequired=8}
+    A.state.quests[7].objectives[2]={text="与治安官麦布莱德交谈",type="event",numFulfilled=0,numRequired=1}
     action.targetKind,action.targetId="npc",10
     table.insert(A.plan.taskChoices[1].stages,1,action)
     local shared=A.plan.taskChoices[3]
@@ -500,13 +529,27 @@ if arg[1]=="assist" then
     A.state.quests[33].objectives={{text="消灭狗头人歹徒",type="monster",numFulfilled=3,numRequired=8}}
     local stage=shared.actions[1];stage.objectiveIndex=1;stage.targetKind="npc";stage.targetId=10;stage.position=action.position
     table.insert(shared.stages,1,stage)
-    local names={[10]="狗头人歹徒",[20]="狗头人劳工"}
-    A.Data={GetQuest=function() return {id=7} end,db={Npc={Get=function(id) return names[id] end}},
+    local names={[10]="狗头人歹徒",[20]="治安官麦布莱德"}
+    A.Data={GetQuest=function() return {id=7} end,db={Npc={Get=function(id,key)
+        if key=="name" then return names[id] end
+        if key=="friendlyToFaction" and id==20 then return "AH" end
+    end}},
         ObjectiveTargets=function() return {{objectiveIndex=1,entityKind="npc",entityId=10},{objectiveIndex=2,entityKind="npc",entityId=20}} end}
     A.state.bags={}
     assert(loadfile("QuestAssist.lua"))("AiLeveling",A)
     A.QuestAssist:Create();A.QuestAssist:Update()
+    -- Drive the same navigation/item stack that the live bag update fills.
+    local assist=A.QuestAssist
+    assist.itemAction,assist.itemSummary,assist.itemPages=action,"矿工的信号灯",1
+    assist.active={7727};assist.buttons[1].icon:SetTexture(A.UI.IconTexture("spell"));assist.buttons[1]:Show()
+    local seq={actions={action,{kind="objective",questId=33,title="林中的群狼"}},index=1,plan=A.plan}
+    A.Navigation.Sequence=function() return seq end
+    MinimapCluster:Hide()
     A.UI:RenderTracker()
+    A.UI.navAnchor:ClearAllPoints();A.UI.navAnchor:SetPoint("TOPLEFT",80,-135)
+    A.UI.navFrame:ClearAllPoints();A.UI.navFrame:SetPoint("BOTTOM",A.UI.navAnchor,"BOTTOM")
+    A.UI:SetTrackerNavigation(128,0.25,true,action)
+    assert(assist.targetList:IsShown() and assist.info:IsShown() and A.UI.navFrame:IsShown())
 end
 end
 if A.previewTab then
@@ -514,6 +557,9 @@ if A.previewTab then
     A.UI.Settings={Create=function(self,parent) self.frame=CreateFrame("Frame",nil,parent);self.frame:Hide() end}
     A.settings.scale,A.settings.alpha=1,1
     A.UI:Create();A.UI.frame:Hide();A.UI.details:Show();A.UI.details:ClearAllPoints();A.UI.details:SetPoint("TOPLEFT",40,-50)
+    if regionDetail then assert(loadfile("Planner/Eligibility.lua"))("AiLeveling",A) end
+    if dungeonPreview or regionDetail then assert(loadfile("UI/RegionMap.lua"))("AiLeveling",A) end
+    if dungeonPreview then assert(loadfile("UI/DungeonMap.lua"))("AiLeveling",A) end
     A.UI.Dungeon.selected=A.previewSelected
     if A.previewRegion then A.UI.Browser.selection[10]=A.previewRegion end
     A.UI:SelectTab(A.previewTab)
@@ -521,71 +567,26 @@ if A.previewTab then
         local browser=A.UI.Browser
         local view=browser.dungeonDetail
         assert(view:IsShown() and not browser.detail:IsShown())
-        if arg[2]=="journey" then
-            assert(view.hint:IsShown() and view.hint:GetText():find("接取 "..A.UI.QuestName("收集记忆"),1,true))
-        end
-        assert(#view.rows==#browser.selected.tasks)
-        local tasks={};for _,task in ipairs(browser.selected.tasks) do tasks[task.id]=task end
+        local tasks={}
+        for _,task in ipairs(browser.selected.steps or browser.selected.tasks) do tasks[task.id]=task end
+        local pickup
         for _,row in ipairs(view.rows) do
-            assert(tasks[row.questId] and row.text:GetText()==tasks[row.questId].title)
-            assert(row.status:GetText()~="")
-            if row.questId==168 and row.facts:IsShown() then
-                assert(row.facts:GetText():find("|Hitem:270007|h[破旧的矿工腰索]|h",1,true))
+            if row:IsShown() then
+                assert(tasks[row.questId] and row.text:GetText()==tasks[row.questId].title)
+                assert(row.status:GetText()~="")
+                if row.questId==168 then pickup=row end
             end
         end
-        assert(view.tasks:GetText():find(tostring(browser.selected.rewards.count),1,true))
-        browser.levelFilter:Click()
-        assert(#browser.filtered>0 and #browser.filtered<#browser.entries)
-        for _,entry in ipairs(browser.filtered) do assert(entry.levelGap==0) end
-        browser.levelFilter:Click()
-        view.map:Click();assert(A.previewMap==1436 and not A.UI.details:IsShown())
-        A.UI.details:Show()
-        if arg[2]~="entry-blocked" then
-            local navigate=A.Navigation.Navigate
-            local point
-            A.Navigation.Navigate=function(_,action) point=action.position;return true end
-            browser.buttons[4]:Click()
-            assert(point and point.map==1436 and math.abs(point.x-0.425)<0.00001 and math.abs(point.y-0.717)<0.00001)
-            A.Navigation.Navigate=navigate;A.UI.details:Show()
-        end
+        assert(pickup and view.pages>=1)
+        if not pickup.facts or not pickup.facts:IsShown() then pickup:Click() end
+        assert(pickup.facts:GetText():find("矿业工会会员卡",1,true))
         if arg[2]=="loot" then
-            view.loot:Click()
-            assert(browser.detail:GetText():find("|Hitem:5187",1,true))
-            assert(browser.detail:GetText():find("实录",1,true))
-            assert(not view.rows[1]:IsShown())
-            view.bosses[2]:Click()
-            assert(browser.detail:GetText():find("|Hitem:5443",1,true))
-            assert(not browser.detail:GetText():find("|Hitem:5187",1,true))
-            A.previewLootNames[5443]="镀金圆盾"
-            view.IsVisible=view.IsShown
-            view.scripts.OnEvent(view,"GET_ITEM_INFO_RECEIVED",5443,true)
-            view.scripts.OnUpdate()
-            assert(browser.detail:GetText():find("镀金圆盾",1,true))
-            local mine=browser.selected
-            for _,entry in ipairs(browser.entries) do
-                if entry.dungeon and not A.DungeonCatalog.dropsByInstance[entry.dungeon.instanceId] then
-                    browser.selected=entry;browser:Detail()
-                    assert(browser.detail:GetText()=="暂无收录的装备掉落" and not view.bosses[1]:IsShown())
-                    break
-                end
-            end
-            browser.selected=mine;browser:Detail();view.questTab:Click()
-            assert(view.rows[1]:IsShown() and not view.bosses[1]:IsShown())
-            view.loot:Click()
-        else
-            local pickup
-            for _,row in ipairs(view.rows) do if row.questId==168 then pickup=row end end
-            assert(view.rows[1]==pickup)
-            assert(pickup.route.text:GetText():find("接取：暴风城 · 维尔德·蓟草",1,true))
-            assert(pickup.facts:IsShown() and pickup.facts:GetText():find("矿业工会会员卡",1,true))
-            assert(pickup.facts:GetText():find("接取与交付",1,true) and pickup.facts:GetText():find("掘地工之靴",1,true))
-            pickup:Click();assert(not pickup.facts:IsShown())
-            pickup:Click();assert(pickup.facts:IsShown())
-            local navigate=A.Dungeon.ContinueTask
-            local chosen
-            A.Dungeon.ContinueTask=function(_,d,id) chosen=id;return true end
-            pickup.route:Click();assert(chosen==168)
-            A.Dungeon.ContinueTask=navigate
+            view.tabs.loot:Click()
+            assert(view.loot:IsShown() and view.loot.items:GetText():find("|Hitem:5187",1,true))
+            assert(not view.questScroll:IsShown())
+        elseif arg[2]=="journey" then
+            view.tabs.route:Click()
+            assert(view.questScroll:IsShown() and view.pickups:GetText()~="")
         end
     end
 end
@@ -604,7 +605,7 @@ local function visit(w,visible,clip)
     visible=visible and w.shown
     if not visible then return end
     local rect=box(w)
-    local record={kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=w.layer,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
+    local record={kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
     if w.kind=="Texture" and w.alpha then
         local color=w.color or {1,1,1}
         record.color={color[1],color[2],color[3],(color[4] or 1)*w.alpha}

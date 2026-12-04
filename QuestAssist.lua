@@ -78,7 +78,13 @@ function Q.TargetNPCs(action,state,data)
             point and point.entityKind=="npc" and point.entityId==id and point.entityName
         -- Names enter a secure macro: reject command syntax instead of escaping it.
         if type(name)~="string" or name=="" or #name>200 or name:find("[%c%[%];/\\]") or name:match("^%s") or name:match("%s$") then return end
-        seen[id]=true;targets[#targets+1]={id=id,name=name}
+        local side=data.db and data.db.Npc.Get(id,"friendlyToFaction")
+        local friendly=side=="AH" or side=="A" and state.faction=="Alliance" or side=="H" and state.faction=="Horde"
+        local goal=(state.quests or {})[action.questId]
+        goal=goal and (goal.objectives or {})[point and point.objectiveIndex or action.objectiveIndex]
+        local reaction=friendly and "friendly" or ((action.kind=="accept" or action.kind=="turnin" or action.kind=="service") and "friendly")
+            or (goal and goal.type=="monster" or point and point.sourceKind=="npcDrop") and "hostile"
+        seen[id]=true;targets[#targets+1]={id=id,name=name,reaction=reaction}
     end
     local point=action.position
     local id=action.npcId or (point and point.entityKind=="npc" and point.entityId)
@@ -141,7 +147,7 @@ function Q:LayoutTarget()
     if not button or not T then return end
     if not InCombatLockdown() then
         local x,y=T.actionIcon:GetCenter()
-        local visible=self.targetActive~=nil and A.UI.frame:IsShown() and x~=nil and y~=nil
+        local visible=self.targetActive~=nil and A.UI.frame:IsShown() and T.actionIcon:IsShown() and x~=nil and y~=nil
         if visible then
             -- Screen coordinates keep the secure button separate from the resizable tracker.
             local scale=A.UI.frame:GetEffectiveScale()/UIParent:GetEffectiveScale()
@@ -200,6 +206,9 @@ local function createTargetRow(self,index)
     end)
     row.label=A.UI:Text(row,"guideBody")
     row.label:SetMaxLines(1)
+    row.marker=A.UI:Text(row,"guideNote",A.UI.colors.muted)
+    row.marker:SetPoint("RIGHT",-A.UI.metrics.guidePadding,0)
+    row.marker:SetMaxLines(1)
     row:SetScript("OnEnter",function()
         GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:SetText(row.npcName)
         GameTooltip:AddLine(row.mark and "点击选中并标记" or "点击选中",1,1,1)
@@ -268,8 +277,12 @@ function Q:LayoutTargetList(mark)
             row.fallback:SetSize(22*scale,22*scale)
             row.fallback:ClearAllPoints();row.fallback:SetPoint("LEFT",row,"LEFT",inset-3*scale,0)
             row.label:ClearAllPoints();row.label:SetPoint("LEFT",row,"LEFT",labelLeft,0)
-            row.label:SetPoint("RIGHT",row,"RIGHT",-inset,0)
             local macro,marked=rowMacro(npc.name,mark)
+            local hostile=npc.reaction=="hostile"
+            local marker=npc.reaction and (hostile and "|cffff737d●|r 骷髅标记" or "|cfff2ca6a●|r 星星标记") or "点击标记"
+            row.marker:SetText(marked and marker or "")
+            row.marker:SetShown(marked==true)
+            row.label:SetPoint("RIGHT",row,"RIGHT",-inset-(marked and row.marker:GetStringWidth()+inset or 0),0)
             row.npcName,row.mark=npc.name,marked
             row.label:SetText(npc.name)
             row:SetAttribute("macrotext1",macro)
@@ -534,6 +547,9 @@ function Q:Create()
     self.info:SetPoint("BOTTOMLEFT",nav,"BOTTOMLEFT",10,6)
     self.info:SetPoint("BOTTOMRIGHT",nav,"BOTTOMRIGHT",-10,6);self.info:SetHeight(26)
     self.info.text = A.UI:Text(self.info,"guideLabel")
+    self.info.hint=A.UI:Text(self.info,"guideNote",A.UI.colors.muted)
+    self.info.hint:SetMaxLines(1)
+    self.info.hint:SetText("点击图标使用")
     self.info.text:SetMaxLines(1);self.info.text:SetJustifyH("LEFT")
     self.info.rule=self.info:CreateTexture(nil,"ARTWORK");self.info.rule:SetHeight(1)
     self.info.rule:SetPoint("BOTTOMLEFT",self.info,"TOPLEFT",0,3)
@@ -710,7 +726,7 @@ function Q:Update(quiet)
     self.followWanted=A.settings.targets~=false and not A.char.paused and Q.Leader() or nil
     self.targetChoices=A.settings.targets~=false and not A.char.paused and Q.TargetNPCs(targetAction,A.state,A.Data) or {}
     local targets={tostring(targetAction and targetAction.kind),tostring(targetAction and targetAction.questId),tostring(targetAction and targetAction.objectiveIndex)}
-    for _,npc in ipairs(self.targetChoices) do targets[#targets+1]=npc.id..":"..npc.name end
+    for _,npc in ipairs(self.targetChoices) do targets[#targets+1]=npc.id..":"..npc.name..":"..(npc.reaction or "") end
     local targetKey=table.concat(targets,"\031")
     -- The client draws the NPC's hand-in question mark in the world, independently of nameplates.
     local icon
@@ -784,10 +800,13 @@ function Q:NavigationItems(action,show)
     end
     if self.info.text:GetText()~=summary then self.info.text:SetText(summary) end
     local space=self.container:IsShown() and count*30 or 0
-    if self.itemSpace~=space or self.itemPaging~=paging then
-        self.itemSpace,self.itemPaging=space,paging
-        self.info.text:ClearAllPoints();self.info.text:SetPoint("LEFT",self.info,"LEFT",space,0)
-        self.info.text:SetPoint("RIGHT",self.info,"RIGHT",paging and -42 or 0,0)
+    local help=visible and space>0 and not self.itemChangePending or false
+    if self.itemSpace~=space or self.itemPaging~=paging or self.itemHelp~=help then
+        self.itemSpace,self.itemPaging,self.itemHelp=space,paging,help
+        self.info.hint:SetShown(help)
+        self.info.hint:SetPoint("BOTTOMLEFT",space,0)
+        self.info.text:ClearAllPoints();self.info.text:SetPoint("LEFT",self.info,"LEFT",space,help and 6 or 0)
+        self.info.text:SetPoint("RIGHT",self.info,"RIGHT",paging and -42 or 0,help and 6 or 0)
     end
     return 36
 end

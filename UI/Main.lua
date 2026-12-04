@@ -12,12 +12,12 @@ UI.colors={
     hud={0.051,0.067,0.102,panelAlpha},
     navigation={0.051,0.067,0.102,panelAlpha},
     card={1,1,1,0.05}, cardBorder={1,1,1,0.075},
-    cardActive={0.95,0.79,0.42,0.095}, cardActiveBorder={0.95,0.79,0.42,0.25},
+    cardActive={0.24,0.52,0.63,0.16}, cardActiveBorder={0.38,0.66,0.79,0.26},
     inputBorder={1,1,1,0.15},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
     white={244/255,246/255,252/255}, muted={152/255,165/255,189/255},
     quest={1,0.84,0.45}, gold={0.95,0.79,0.42}, green={0.43,0.91,0.66}, blue={0.49,0.77,0.98}, purple={0.81,0.65,1},
-    focus={0.40,0.72,0.98}, red={0.95,0.58,0.58},
+    focus={0.27,0.78,0.90}, red={0.95,0.58,0.58},
     line={1,1,1,0.10}, border={1,1,1,0.12},
     gearText={0.765,0.793,0.868},
 }
@@ -43,7 +43,7 @@ function UI.DungeonQuestColor(level,dimmed)
 end
 
 UI.fontSizes={caption=12,body=14,task=15,heading=18,brand=18,title=20}
-local guideSizes={guideMetric=21,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
+local guideSizes={questHeading=19,guideMetric=21,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
 local detailRoles={title="guideName",heading="guideName",task="guideAction",body="guideBody",caption="guideLabel"}
 local function inDetails(frame)
     if not UI.details then return false end
@@ -52,7 +52,7 @@ local function inDetails(frame)
 end
 local daylightRoles={caption="small",body="body",task="body",heading="head",brand="title",title="title"}
 UI.metrics={tight=4,gap=8,padding=12,section=16,indent=24,icon=16,smallIcon=12,
-    guidePadding=14,guideIndent=25,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
+    guidePadding=14,guideIndent=25,navigationWidth=314,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
 local metrics=UI.metrics
 local media="Interface\\AddOns\\AiLeveling\\Media\\"
 function UI:ClassColor()
@@ -151,6 +151,19 @@ end
 
 function UI.IconTexture(name)
     return media..name..".tga"
+end
+
+local panelSlots={compass=0,entry=1,class=2,location=3,profession=4,mount=5,
+    chain=6,talk=7,settings=8,xp=9,collect=10,bearing=11}
+function UI.PanelIcon(texture,name,color)
+    local slot=panelSlots[name]
+    if slot then
+        texture:SetTexture(media.."panel-icons.tga")
+        texture:SetTexCoord(slot/16,(slot+1)/16,0,1)
+    else
+        texture:SetTexture(UI.IconTexture(name));texture:SetTexCoord(0,1,0,1)
+    end
+    texture:SetVertexColor(unpack(color))
 end
 
 function UI:Icon(name,size)
@@ -294,7 +307,8 @@ function UI:Hairline(frame,borderColor,radius)
         self[part.."LEFT"]:SetShown(not joined)
         self[part.."RIGHT"]:SetShown(not joined)
         self.edges[atTop and 1 or 2]:SetShown(not joined)
-        sides(atTop and joined and 0 or radius,not atTop and joined and 0 or radius)
+        self[part.."Joined"]=joined
+        sides(self.TOPJoined and 0 or radius,self.BOTTOMJoined and 0 or radius)
     end
     handle:SetColor(unpack(borderColor or colors.border))
     return handle
@@ -321,12 +335,13 @@ function UI:CardSurface(frame,fillColor,borderColor,transparencyKey,radius)
     function card:SetShown(shown)
         for _,t in ipairs(self.fill) do t:SetShown(shown) end
         self.rim:SetShown(shown)
-        if shown and self.joined then self.rim:Join(self.joinTop,true) end
+        if shown and self.TOPJoined then self.rim:Join(true,true) end
+        if shown and self.BOTTOMJoined then self.rim:Join(false,true) end
     end
     function card:SetJoined(atTop,joined)
-        if self.joined==joined and self.joinTop==atTop then return end
-        self.joined,self.joinTop=joined,atTop
         local part=atTop and "TOP" or "BOTTOM"
+        if self[part.."Joined"]==joined then return end
+        self[part.."Joined"]=joined
         local path=joined and whiteTexture or media.."corner.tga"
         self.fill[part.."LEFT"]:SetTexture(path)
         self.fill[part.."RIGHT"]:SetTexture(path)
@@ -596,7 +611,7 @@ function UI:PlaceNavigation(restore)
         end
     end
     self.navDragDeferred=nil
-    anchor:SetScale(A.settings.scale);anchor:SetWidth(268*self:FontScale())
+    anchor:SetScale(A.settings.scale);anchor:SetWidth(metrics.navigationWidth*self:FontScale())
     local list=A.QuestAssist and A.QuestAssist.targetList
     if list then A.QuestAssist:LayoutTargetList(list.mark) end
     self:ClampNavigation()
@@ -661,7 +676,7 @@ function UI:Create()
     local close=self:ListButton(self.details,"×",26,function() self.details:Hide() end,"guideName")
     close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
     self.tabs = {}
-    local side=CreateFrame("Frame",nil,self.details);side:SetSize(168,600)
+    local side=CreateFrame("Frame",nil,self.details);self.sidebar=side;side:SetSize(168,600)
     side:SetPoint("TOPLEFT",0,0)
     local sideFill=roundedFill(side,metrics.radius)
     side.fill=sideFill
@@ -675,7 +690,7 @@ function UI:Create()
     brandBox:SetSize(28,28);brandBox:SetPoint("TOPLEFT",14,-14)
     self:CardSurface(brandBox,colors.pillGold,colors.cardActiveBorder,"detailTransparency")
     self.detailMark=brandBox:CreateTexture(nil,"ARTWORK")
-    self.detailMark:SetTexture(media.."compass.tga");self.detailMark:SetSize(16,16);self.detailMark:SetPoint("CENTER")
+    self.PanelIcon(self.detailMark,"compass",colors.gold);self.detailMark:SetSize(16,16);self.detailMark:SetPoint("CENTER")
     local brandTitle=self:Text(side,"guideAction",colors.gold)
     brandTitle:SetPoint("TOPLEFT",50,-13);brandTitle:SetText("AILeveling")
     local brandSub=self:Text(side,"guideNote",colors.muted)
@@ -694,8 +709,8 @@ function UI:Create()
         b.heading=heading or label
         local groupGap=(n>=3 and 6 or 0)+(n>=7 and 6 or 0)
         b:SetPoint("TOPLEFT",8,-64-(n-1)*38-groupGap);b:SetHeight(34)
-        b.icon=self:Text(b,"body");b.icon:SetPoint("LEFT",12,0)
-        b.icon:SetText(self:Icon(icon,14))
+        b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetPoint("LEFT",12,0);b.icon:SetSize(16,16)
+        self.PanelIcon(b.icon,icon,colors.muted)
         b.text:ClearAllPoints();b.text:SetPoint("LEFT",34,0);b.text:SetJustifyH("LEFT")
         self.tabs[id]=b
     end
@@ -708,7 +723,7 @@ function UI:Create()
     charFooter.label=self:Text(charFooter,"guideNote",colors.white)
     charFooter.label:SetPoint("TOPLEFT",14,-12);charFooter.label:SetWidth(104);charFooter.label:SetMaxLines(1)
     charFooter.pct=self:Text(charFooter,"guideNote",colors.gold)
-    charFooter.pct:SetPoint("TOPRIGHT",-14,-12);charFooter.pct:SetJustifyH("RIGHT")
+    charFooter.pct:SetPoint("TOPRIGHT",-14,-12);charFooter.pct:SetJustifyH("RIGHT");charFooter.pct:SetWidth(44);charFooter.pct:SetMaxLines(1)
     charFooter.barBack=charFooter:CreateTexture(nil,"BACKGROUND")
     charFooter.barBack:SetPoint("TOPLEFT",14,-32);charFooter.barBack:SetSize(140,4)
     charFooter.barBack:SetColorTexture(1,1,1,0.10)
@@ -772,7 +787,7 @@ function UI:ApplyStyle()
         elseif entry.color then entry.text:SetTextColor(unpack(entry.color)) end
     end
     if self.accent then local r,g,b=self:Accent();self.accent:SetColorTexture(r,g,b,1) end
-    if self.detailMark then self.detailMark:SetVertexColor(unpack(colors.accent)) end
+    if self.detailMark then self.detailMark:SetVertexColor(unpack(colors.gold)) end
     if A.settings.lockWindow then self.frame:StopMovingOrSizing();self.details:StopMovingOrSizing() end
     if self.navFrame then
         self.tracker.navScale=nil
@@ -801,7 +816,7 @@ end
 
 function UI:ShowText(text,heading)
     self.details:Show(); self.Settings.frame:Hide(); self.scroll:Show()
-    self.details:SetSize(1000,600)
+    self.details:SetSize(1000,600);self.sidebar:SetHeight(600)
     self.Browser.frame:Hide()
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
     self.detailHeading:SetText(heading or "报告");self.detailRule:SetWidth(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
@@ -825,7 +840,7 @@ function UI:UpdateDetailSidebar()
     local maxXP=state.maxXP or 0
     local ratio=level and level>=60 and 1 or (maxXP>0 and math.max(0,math.min(1,(state.xp or 0)/maxXP)) or 0)
     footer.pct:SetText(level and level>=60 and "满级" or maxXP>0 and string.format("%.0f%%",ratio*100) or "")
-    footer.barFill:SetColorTexture(self:Accent())
+    footer.barFill:SetColorTexture(unpack(colors.focus))
     footer.barFill:SetSize(math.max(1,140*ratio),4)
     footer.barFill:SetShown(ratio>0)
 end
@@ -837,11 +852,11 @@ function UI:SelectTab(index,reuse)
     self.copyBox:ClearFocus(); self.copyBox:Hide(); self.detailText:Show()
     if self.selectedTab~=index then self.Browser:ClearSearch();self.scroll:SetVerticalScroll(0) end
     self.selectedTab = index
-    local r,g,b=unpack(colors.accent)
     for i,tab in pairs(self.tabs) do
         tab.baseColor=i==index and colors.selected or {0,0,0,0}
         tab:SetBackdropColor(unpack(tab.baseColor))
-        if i==index then tab.text:SetTextColor(r,g,b) else tab.text:SetTextColor(unpack(colors.muted)) end
+        local ink=i==index and colors.gold or colors.muted
+        tab.text:SetTextColor(unpack(ink));tab.icon:SetVertexColor(unpack(ink))
     end
     local selected=self.tabs[index]
     self.tabMark:ClearAllPoints();self.tabMark:SetPoint("TOPLEFT",selected,"TOPLEFT",0,-metrics.controlRadius);self.tabMark:SetPoint("BOTTOMLEFT",selected,"BOTTOMLEFT",0,metrics.controlRadius)
@@ -849,7 +864,8 @@ function UI:SelectTab(index,reuse)
     self.detailHeading:SetText(selected.heading)
     local browse=index==1 or index==4 or index>=8
     self.detailRule:SetWidth(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
-    self.details:SetSize(1000,600)
+    local height=index==1 and math.max(600,math.min(660,UIParent:GetHeight()-36)) or 600
+    self.details:SetSize(1000,height);self.sidebar:SetHeight(height)
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(1000-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
     self.Settings.frame:SetShown(index==5)
     self.Chains.frame:SetShown(index==2)

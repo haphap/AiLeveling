@@ -1011,7 +1011,13 @@ function UI:CreateTracker()
     end)
     notice.fill=self:PanelBackground(notice,palette.hud,"hudTransparency")
     notice.mark=notice:CreateTexture(nil,"ARTWORK");notice.mark:SetColorTexture(unpack(palette.gold))
-    notice.icon=notice:CreateTexture(nil,"ARTWORK")
+    notice.iconBox=CreateFrame("Frame",nil,notice)
+    self:CardSurface(notice.iconBox,palette.pillGold,palette.cardBorder,"hudTransparency")
+    notice.icon=notice.iconBox:CreateTexture(nil,"ARTWORK")
+    notice.distanceBox=CreateFrame("Frame",nil,notice)
+    self:CardSurface(notice.distanceBox,palette.card,palette.cardBorder,"hudTransparency",8)
+    notice.distance=text(notice.distanceBox,"guideLabel",palette.muted)
+    notice.distance:SetPoint("CENTER")
     notice.heading=text(notice,"caption",palette.gold);notice.heading:SetText("顺便完成")
     notice.body=text(notice,"body",palette.white);notice.body:SetMaxLines(1)
     notice.ignored={};notice:RegisterForClicks("LeftButtonUp","RightButtonUp")
@@ -1025,7 +1031,7 @@ function UI:CreateTracker()
     end)
     notice:SetScript("OnLeave",function() GameTooltip:Hide() end)
     notice:SetScript("OnHide",function() notice.finishMove();GameTooltip:Hide() end)
-    notice:SetScript("OnClick",function(_,button)
+    local function clickNotice(_,button)
         if notice.dragged then return end
         if notice.dungeonSteps then
             local roster=notice.dungeonRoster
@@ -1050,7 +1056,13 @@ function UI:CreateTracker()
             A.Navigation:Navigate(notice.action)
         end
         GameTooltip:Hide();self:UpdateNearby()
-    end)
+    end
+    notice:SetScript("OnClick",clickNotice)
+    notice.dismiss=self:ListButton(notice,"×",20,function()
+        notice.dragged=nil
+        clickNotice(notice,"RightButton")
+    end,"guideAction")
+    notice.dismiss:SetPoint("RIGHT",-12,0)
     notice:Hide()
     f:SetScript("OnUpdate",function(_,elapsed)
         T.nearbyElapsed=(T.nearbyElapsed or 0)+elapsed
@@ -1174,6 +1186,12 @@ function UI:CreateTracker()
     T.activeCard=CreateFrame("Frame",nil,T.card)
     T.activeCardSurface=self:CardSurface(T.activeCard,palette.cardActive,palette.cardActiveBorder,"trackerTransparency")
     T.activeCard:Hide()
+    T.dungeonDetails=self:ListButton(T.card,"查看详情与掉落",96,function()
+        if T.model and T.model.dungeonId then
+            self.Dungeon.selected=T.model.dungeonId;self.details:Show();self:SelectTab(4)
+        end
+    end,"guideNote")
+    T.dungeonDetails.text:SetTextColor(unpack(palette.blue))
     T.dungeonBar=CreateFrame("Frame",nil,T.card);T.dungeonBar:SetHeight(4);T.dungeonBar:Hide()
     T.dungeonBar.back=T.dungeonBar:CreateTexture(nil,"BACKGROUND");T.dungeonBar.back:SetAllPoints();T.dungeonBar.back:SetColorTexture(1,1,1,0.09)
     T.dungeonBar.ready=T.dungeonBar:CreateTexture(nil,"ARTWORK");T.dungeonBar.ready:SetColorTexture(unpack(palette.green))
@@ -1184,6 +1202,7 @@ function UI:CreateTracker()
     T.actionIcon=T.card:CreateTexture(nil,"ARTWORK")
     T.currentMark=T.card:CreateTexture(nil,"ARTWORK")
     T.primaryPill=CreateFrame("Frame",nil,T.card)
+    T.primaryPill:SetFrameLevel(T.card:GetFrameLevel())
     T.primaryPillSurface=self:CardSurface(T.primaryPill,palette.pillActive,{0.49,0.77,0.98,0.26},"trackerTransparency",4)
     T.primaryPill:Hide()
     T.primaryLabel=text(T.card,"guideNote",palette.blue)
@@ -1225,8 +1244,12 @@ function UI:CreateTracker()
     T.thenCardSurface=self:CardSurface(T.thenCard,palette.card,palette.cardBorder,"trackerTransparency")
     T.thenCard:Hide()
     T.career:SetParent(T.currentChild)
+    T.camp=CreateFrame("Frame",nil,T.currentChild)
+    self:CardSurface(T.camp,palette.pillGold,palette.cardBorder,"trackerTransparency")
+    T.camp.text=text(T.camp,"guideLabel",palette.gold)
     T.gear=noticeLine(T.currentChild,"guideNote",palette.gearText)
     T.gear.hint="右键换装 · 点击 × 忽略这件"
+    self:CardSurface(T.gear,palette.pillReady,palette.cardBorder,"trackerTransparency")
     T.gear:EnableMouse(true);T.gear.text:SetMaxLines(1)
     T.gear.icon=T.gear:CreateTexture(nil,"ARTWORK");T.gear.icon:SetTexture(media.."hud-equip.tga")
     T.gear.icon:SetVertexColor(unpack(palette.gold))
@@ -1336,7 +1359,7 @@ function UI:CreateTracker()
     T.progressText=text(T.progress,"guideLabel",palette.white);T.progressText:SetPoint("RIGHT");T.progressText:SetWidth(40);T.progressText:SetJustifyH("RIGHT")
     -- The secure item buttons and the freely resizable card share a fixed lower edge.
     local anchor=CreateFrame("Frame",nil,UIParent)
-    self.navAnchor=anchor;anchor:SetSize(268,48);anchor:SetClampedToScreen(true)
+    self.navAnchor=anchor;anchor:SetSize(spacing.navigationWidth,48);anchor:SetClampedToScreen(true)
     self:PlaceNavigation(true)
     local nav=CreateFrame("Button","AiLevelingNavigation",anchor)
     self.navFrame=nav;nav:SetPoint("BOTTOM",anchor,"BOTTOM")
@@ -1349,9 +1372,11 @@ function UI:CreateTracker()
         if mouse=="RightButton" and button.questId then self:TrackerMenu(button)
         else self:QuestClick(button.questId,mouse) end
     end)
-    nav:SetSize(268,48)
+    nav:SetSize(spacing.navigationWidth,48)
     T.navBackground=self:PanelBackground(nav,palette.navigation,"hudTransparency")
-    T.navIcon=nav:CreateTexture(nil,"ARTWORK")
+    T.navIconBox=CreateFrame("Frame",nil,nav)
+    self:CardSurface(T.navIconBox,{0.21,0.68,0.84,0.13},{0.27,0.74,0.88,0.22},"hudTransparency")
+    T.navIcon=T.navIconBox:CreateTexture(nil,"ARTWORK")
     T.navTitle=text(nav,"guideAction",palette.white)
     T.navComplete=completionCheckbox(nav)
     T.navETA=text(nav,"guideNote",palette.muted);T.navETA:SetJustifyH("CENTER")
@@ -1359,8 +1384,9 @@ function UI:CreateTracker()
     T.navRule=nav:CreateTexture(nil,"ARTWORK")
     T.navNextIcon=nav:CreateTexture(nil,"ARTWORK")
     T.navNext=text(nav,"guideLabel",palette.muted)
+    T.navCount=text(nav,"guideNote",palette.muted);T.navCount:SetJustifyH("RIGHT")
     self.nav=text(nav,"guideLabel","accent");self.nav:SetJustifyH("RIGHT")
-    T.navBearing=nav:CreateTexture(nil,"ARTWORK")
+    T.navBearing=T.navIconBox:CreateTexture(nil,"ARTWORK")
     T.navBearing:SetTexture(media.."bearing.tga")
     nav:Hide()
 end
@@ -1489,13 +1515,22 @@ function UI:TrackerRow(index,parent)
     return row
 end
 
-local function showNearby(notice)
-    local scale=A.settings.fontScale or 1
-    notice.mark:ClearAllPoints();notice.mark:SetPoint("TOPLEFT",1,-spacing.radius);notice.mark:SetPoint("BOTTOMLEFT",1,spacing.radius);notice.mark:SetWidth(2*scale)
-    notice.icon:ClearAllPoints();notice.icon:SetPoint("LEFT",14*scale,0);notice.icon:SetSize(16*scale,16*scale)
-    notice.heading:ClearAllPoints();notice.heading:SetPoint("TOPLEFT",44*scale,-8*scale)
-    notice.body:ClearAllPoints();notice.body:SetPoint("TOPLEFT",44*scale,-8*scale-notice.heading:GetStringHeight()-spacing.tight*scale);notice.body:SetWidth(264*scale)
-    notice:SetSize(320*scale,16*scale+notice.heading:GetStringHeight()+spacing.tight*scale+notice.body:GetStringHeight())
+local function showNearby(notice,distance)
+    local scale=UI:FontScale()
+    local width,inset,left=374*scale,16*scale,65*scale
+    notice.mark:ClearAllPoints();notice.mark:SetPoint("TOPLEFT",0,-spacing.radius);notice.mark:SetPoint("BOTTOMLEFT",0,spacing.radius);notice.mark:SetWidth(3*scale)
+    notice.iconBox:SetSize(36*scale,36*scale);notice.iconBox:SetPoint("LEFT",inset,0)
+    notice.icon:SetPoint("CENTER");notice.icon:SetSize(18*scale,18*scale)
+    notice.heading:SetPoint("TOPLEFT",left,-12*scale)
+    notice.distanceBox:SetShown(distance~=nil)
+    if distance then
+        notice.distance:SetText(nearbyDistance(distance))
+        notice.distanceBox:SetSize(notice.distance:GetStringWidth()+16*scale,22*scale)
+        notice.distanceBox:SetPoint("TOPRIGHT",-54*scale,-10*scale)
+    end
+    notice.body:ClearAllPoints();notice.body:SetPoint("TOPLEFT",left,-12*scale-notice.heading:GetStringHeight()-spacing.tight*scale)
+    notice.body:SetWidth(width-left-40*scale)
+    notice:SetSize(width,math.max(68*scale,24*scale+notice.heading:GetStringHeight()+spacing.tight*scale+notice.body:GetStringHeight()))
     notice:Show()
 end
 
@@ -1551,7 +1586,7 @@ local function dungeonNotice(notice,roster)
     if unchanged and notice:IsShown() then return true end
     notice.heading:SetText(#matches>2 and ("副本任务提醒 · "..#matches.." 项") or "副本任务提醒")
     notice.body:SetMaxLines(0);notice.body:SetText(table.concat(lines,"\n",1,math.min(#lines,2)))
-    setHUDIcon(notice.icon,UI.QuestIcon(matches[1].step.kind,matches[1].step))
+    UI.PanelIcon(notice.icon,UI.QuestIcon(matches[1].step.kind,matches[1].step),palette.gold)
     showNearby(notice)
     return true
 end
@@ -1607,19 +1642,16 @@ function UI:UpdateNearby(along)
     if item then
         if point.sourceKind=="vendor" then title="购买 "..item
         elseif source and source~=item then
-            local faction=point.entityKind=="npc" and entity and point.entityId and entity.Get(point.entityId,"friendlyToFaction")
-            local friendly=faction=="AH" or faction==(state.faction=="Alliance" and "A" or state.faction=="Horde" and "H")
-            title=point.entityKind=="npc" and not friendly and ("为 "..item.." 击杀 "..source) or
-                ("从 "..source.." 收集 "..item)
+            title="从"..source.."收集"..item
         else title="收集 "..item end
     elseif source and (kind=="npc" or goal.type=="monster") then title="击杀 "..source end
     local need,have=goal.numRequired,goal.numFulfilled or 0
     if type(need)=="number" and need>0 then title=string.format("%s，还差 %d",title,math.max(0,need-have)) end
     notice.key,notice.action,notice.title=bestKey,best.action,title
-    notice.heading:SetText("顺便完成");notice.body:SetMaxLines(1)
-    notice.body:SetText(title.."  ·  "..nearbyDistance(best.distance))
-    setHUDIcon(notice.icon,UI.ObjectiveIcon(goal) or UI.ObjectiveIcon(step) or "target")
-    showNearby(notice)
+    notice.heading:SetText("顺便完成");notice.body:SetMaxLines(2)
+    notice.body:SetText((title:gsub("(还差 )(%d+)$","%1|cff"..UI.hex.gold.."%2|r")))
+    UI.PanelIcon(notice.icon,UI.ObjectiveIcon(goal) or UI.ObjectiveIcon(step) or "target",palette.gold)
+    showNearby(notice,best.distance)
 end
 
 local function stepIcon(step)
@@ -1798,10 +1830,10 @@ function UI:RenderTracker(along)
         stats.sessionXP*3600/stats.sessionSeconds
     local remaining=(state.maxXP or 0)-(state.xp or 0)
     T.pace:SetText(rate and (("%.0f 经验/小时"):format(rate)..(remaining>0 and ("  ·  约 %d 分钟升级"):format(math.ceil(remaining*60/rate)) or "")) or "")
-    T.currentMark:SetColorTexture(unpack(guide and palette.gold or palette.focus))
+    T.currentMark:SetColorTexture(unpack(palette.focus))
     local hasActiveStep=not model.dungeonName and (model.questId~=nil or (model.title or "")~="")
     T.currentMark:SetShown(hasActiveStep)
-    T.currentMarkBody:SetColorTexture(unpack(guide and palette.gold or palette.focus))
+    T.currentMarkBody:SetColorTexture(unpack(palette.focus))
     local currentIcon=model.dungeonName and not model.questId and "entry" or UI.QuestIcon(model.kind,action,model.objectives)
     self.title:SetText(questTitle(model.questId,model.title))
     local namedQuest=model.questId and not A.error and (model.kind=="accept" or model.kind=="objective" or model.kind=="turnin")
@@ -1809,10 +1841,11 @@ function UI:RenderTracker(along)
     T.focusLabel:SetTextColor(unpack(palette.gold))
     local place,name,area
     if model.kind and not A.error then place,name,area=destination(action,true) end
-    name=model.dungeonName and placeLabel(model.dungeonName) or name
+    name=model.dungeonName or name
     T.location:SetText(name or "当前行程");T.hasPlace=name~=nil
     setHUDIcon(T.actionIcon,currentIcon)
-    T.area:SetText(area or "")
+    UI.PanelIcon(T.placeIcon,model.dungeonName and "entry" or "location",model.dungeonName and palette.purple or palette.blue)
+    T.area:SetText(model.levelRange or area or "")
     local nextStep,nextId,nextTitle=model.nextStep,model.nextId,model.nextTitle
     T.focusLabel:SetText("当前追踪")
     local statusTag=model.questId and (model.kind=="objective" and current and not current.ready and "进行中" or self.QuestStatus(state,model.questId,plan))
@@ -1946,7 +1979,7 @@ function UI:RenderTracker(along)
     end
     local reminder=model.bindingReminder
     local camp=A.CombatXP and A.CombatXP.hint
-    if camp and not A.char.paused and not model.dungeonName then reminder=reminder and (reminder.."\n"..camp) or camp end
+    T.camp.text:SetText(not A.char.paused and not model.dungeonName and camp or "")
     if reminder then guidance=reminder..(guidance~="" and ("\n"..guidance) or "") end
     local grind=A.CombatXP and A.CombatXP.grindHint
     if grind and not A.char.paused and not model.dungeonName then guidance=guidance..(guidance~="" and "\n" or "")..grind end
@@ -1967,6 +2000,10 @@ function UI:RenderTracker(along)
     for _,item in ipairs(model.rows) do
         if not item.otherAccepted or T.otherOpen then rows[#rows+1]=item end
     end
+    local groups={}
+    for _,item in ipairs(rows) do
+        if item.group then groups[item.group]=(groups[item.group] or 0)+1 end
+    end
     T.displayRows=rows
     for i,item in ipairs(rows) do
         local row=self:TrackerRow(i)
@@ -1983,7 +2020,8 @@ function UI:RenderTracker(along)
                 row.section=text(row,"guideNote",palette.muted)
                 row.section:SetPoint("TOPLEFT")
             end
-            row.section:SetText(item.runOrder and "本内任务顺序" or ({focus="当前追踪",objective="本内目标",turnin="本内可交",accept="本内可接",outside="出本后处理",outsideAccept="需在本外接取",beforePortal="入口洞穴待完成",unknown="地点待确认",related="其他关联任务"})[group])
+            local section=item.runOrder and "本内任务顺序" or ({focus="当前追踪",objective="进行中",turnin="本内可交",accept="本内待接",outside="出本后处理",outsideAccept="需在本外接取",beforePortal="入口洞穴待完成",unknown="地点待确认",related="其他关联任务"})[group]
+            row.section:SetText(section..(not item.runOrder and group~="focus" and (" · "..groups[group]) or ""))
             row.section:SetTextColor(unpack(group=="focus" and palette.gold or palette[tone]));row.section:Show()
         elseif row.section then
             row.section:Hide()
@@ -2003,6 +2041,46 @@ function UI:RenderTracker(along)
             if row.focusMark then row.focusMark:Hide() end
             if row.focusBg then row.focusBg:Hide() end
         end
+        if group then
+            if not row.groupCard then
+                row.groupCard=CreateFrame("Frame",nil,row)
+                row.groupCard:SetFrameLevel(row:GetFrameLevel())
+                row.groupSurface=self:CardSurface(row.groupCard,palette.card,palette.cardBorder,"trackerTransparency")
+                row.groupRule=trackerDivider(row)
+                row.track=CreateFrame("Button",nil,row)
+                row.track:SetScript("OnClick",function()
+                    local roster=T.instanceRoster
+                    if roster and roster.dungeon and A.Dungeon.ContinueTask then
+                        local ok,why=A.Dungeon:ContinueTask(roster.dungeon,row.questId,true)
+                        if not ok and why then A:Message(why) end
+                    end
+                end)
+                row.track:SetScript("OnEnter",function()
+                    GameTooltip:SetOwner(row.track,"ANCHOR_RIGHT");GameTooltip:SetText("点击切换追踪");GameTooltip:Show()
+                end)
+                row.track:SetScript("OnLeave",function() GameTooltip:Hide() end)
+                row.trackHint=text(row,"guideNote",palette.muted);row.trackHint:SetText("点进度切换追踪")
+                row.trackHint:SetPoint("TOPRIGHT");row.trackHint:SetJustifyH("RIGHT")
+                row.badge=self:RoundedRegion(row)
+                row.badgeLabel=text(row.badge,"guideNote",palette.blue);row.badgeLabel:SetPoint("CENTER")
+            end
+            row.groupCard:SetShown(group~="focus")
+            local linked=group~="focus" and rows[i+1] and rows[i+1].group==group or false
+            row.groupSurface:SetJoined(true,group~="focus" and i>1 and rows[i-1].group==group)
+            row.groupSurface:SetJoined(false,linked)
+            row.groupRule:SetShown(linked)
+            local switchable=group=="objective" and T.instanceRoster and T.instanceRoster.dungeon and A.Dungeon.ContinueTask~=nil
+            row.track:SetShown(switchable==true)
+            row.trackHint:SetShown(switchable==true and item.number==1)
+            row.badge:SetShown(group=="focus" or group=="accept")
+            if row.badge:IsShown() then
+                local accept=group=="accept"
+                row.badgeLabel:SetText(accept and "本内" or item.status)
+                row.badgeLabel:SetTextColor(unpack(accept and palette.gold or palette.blue))
+                row.badge:SetBackdropColor(unpack(accept and palette.pillGold or palette.pillActive))
+            end
+            row.title:SetText(title)
+        elseif row.groupCard then row.groupCard:Hide();row.badge:Hide();row.groupRule:Hide();row.track:Hide();row.trackHint:Hide() end
         row.status=item.deferred and ((item.accepted and "已接" or "未接")..(item.deferred=="ignored" and "·忽略" or "·暂缓")) or item.status
         local progress=item.delivery or item.progress
         if item.along and not item.serviceStop then
@@ -2112,6 +2190,9 @@ function UI:LayoutTracker()
         T.placeIconBox:ClearAllPoints();T.placeIconBox:SetPoint("TOPLEFT",0,-scale);T.placeIconBox:SetSize(boxSize,boxSize)
         T.placeIcon:ClearAllPoints();T.placeIcon:SetPoint("CENTER",T.placeIconBox,"CENTER");T.placeIcon:SetSize(14*scale,14*scale)
     end
+    local dungeonSummary=T.model and T.model.dungeonName and T.model.queueLabel and T.model.queueLabel~="" and not collapsed
+    T.headerLine:SetShown(not dungeonSummary)
+    T.divider:SetShown(not dungeonSummary)
     if guide then
         T.content:ClearAllPoints();T.content:SetPoint("TOPLEFT",pad,-pad)
         T.menu:SetPoint("TOPRIGHT",-(spacing.hit+spacing.tight)*scale,2)
@@ -2143,7 +2224,7 @@ function UI:LayoutTracker()
         T.area:SetPoint("TOPLEFT",placeWidth+gap,-3*scale);T.area:SetWidth(math.max(1,areaWidth));T.area:SetShown(showArea)
         T.experience:SetPoint("TOPRIGHT",headerRoom-width,-3*scale);T.experience:SetJustifyH("RIGHT")
         local countWidth=math.ceil(T.experience:GetStringWidth())
-        T.experience:SetWidth(math.max(1,countWidth));T.experience:SetShown(used+gap+countWidth<=headerRoom)
+        T.experience:SetWidth(math.max(1,countWidth));T.experience:SetShown(not dungeonSummary and used+gap+countWidth<=headerRoom)
         cardTop=math.max(36*scale,T.location:GetStringHeight()+spacing.padding*scale)
         T.divider:SetPoint("TOPLEFT",0,-cardTop+7)
         T.headerLine:SetSize(T.model and T.model.dungeonName and width or 48*scale,2)
@@ -2156,14 +2237,22 @@ function UI:LayoutTracker()
             top=row.section:GetStringHeight()+spacing.tight*scale
         end
         local focused=row.focusMark and row.focusMark:IsShown()
-        local inset=focused and 10*scale or 0
+        local grouped=row.groupCard and row.groupCard:IsShown()
+        local inset=(focused or grouped) and 10*scale or 0
         local rightPad=padRight or inset
-        local rowTop=top+(focused and 4*scale or 0)
+        local rowTop=top+((grouped or focused) and 7*scale or 0)
         local textX=lead or indent+inset
         local avail=math.max(1,width-textX-rightPad)
         row.icon:SetShown(not lead)
         row.icon:ClearAllPoints();row.icon:SetPoint("TOPLEFT",inset,-rowTop-2);row.icon:SetSize(16*scale,16*scale)
-        row.title:ClearAllPoints();row.title:SetPoint("TOPLEFT",textX,-rowTop);row.title:SetWidth(avail);row.title:SetMaxLines(2)
+        row.title:ClearAllPoints();row.title:SetPoint("TOPLEFT",textX,-rowTop);local titleWidth=avail
+        if row.badge and row.badge:IsShown() then
+            local badgeWidth=row.badgeLabel:GetStringWidth()+12*scale
+            row.badge:SetSize(badgeWidth,row.badgeLabel:GetStringHeight()+4*scale)
+            row.badge:SetPoint("TOPRIGHT",-gap,-rowTop)
+            titleWidth=math.max(1,avail-badgeWidth-gap)
+        end
+        row.title:SetWidth(titleWidth);row.title:SetMaxLines(2)
         local height=rowTop+math.max(16*scale,row.title:GetStringHeight())+spacing.tight*scale
         row.objectiveFrame:ClearAllPoints();row.objectiveFrame:SetPoint("TOPLEFT",textX,-height);row.objectiveFrame:SetWidth(avail)
         local goals=layoutObjectives(row.objectives,avail,scale)
@@ -2180,7 +2269,16 @@ function UI:LayoutTracker()
                 row.focusBg:ClearAllPoints();row.focusBg:SetPoint("TOPLEFT",0,-top);row.focusBg:SetSize(width,cardH)
             end
         end
-        height=height+(lead and 0 or gap)
+        if grouped then
+            height=height+4*scale
+            row.groupCard:SetPoint("TOPLEFT",0,-top);row.groupCard:SetSize(width,height-top)
+        end
+        if row.groupRule and row.groupRule:IsShown() then
+            row.groupRule:SetPoint("TOPLEFT",inset,-height+1);row.groupRule:SetWidth(width-2*inset)
+        else height=height+(lead and 0 or gap) end
+        if row.track and row.track:IsShown() then
+            row.track:SetPoint("TOPRIGHT",0,-top);row.track:SetSize(math.min(58*scale,width/4),height-top)
+        end
         row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y);row:SetHeight(height)
         return height
     end
@@ -2252,6 +2350,9 @@ function UI:LayoutTracker()
     end
     self.title:SetWidth(math.max(1,titleWidth));self.title:SetMaxLines(2)
     local top=titleY+math.max(16*scale,self.title:GetStringHeight())+6*scale
+    self.title:SetShown(not dungeonSummary)
+    T.actionIcon:SetShown(not dungeonSummary)
+    if dungeonSummary then top=0 end
     local activeTop=sectionH
     local activeHeight=top-activeTop
     local travelling=guide and T.model.journey~=nil
@@ -2261,13 +2362,19 @@ function UI:LayoutTracker()
         T.activeCard:ClearAllPoints();T.activeCard:SetPoint("TOPLEFT",0,-activeTop);T.activeCard:SetSize(width,activeHeight)
         if travelling and (self.body:GetText() or "")~="" then top=top+gap end
     end
-    local dungeonSummary=T.model and T.model.dungeonName and T.model.queueLabel~="" and not collapsed
     local labelParent=dungeonSummary and T.card or T.currentChild
     if T.queueLabelParent~=labelParent then T.queueLabel:SetParent(labelParent);T.queueLabelParent=labelParent end
+    T.dungeonDetails:SetShown(dungeonSummary and T.model.dungeonId~=nil)
     T.dungeonBar:SetShown(dungeonSummary)
     if dungeonSummary then
         T.queueLabel:ClearAllPoints();T.queueLabel:SetPoint("TOPLEFT",0,-top);T.queueLabel:SetWidth(width)
         T.queueLabel:SetText(T.model.queueLabel);T.queueLabel:Show()
+        if T.dungeonDetails:IsShown() then
+            local w=T.dungeonDetails.text:GetStringWidth()+gap
+            T.dungeonDetails:SetPoint("TOPRIGHT",0,-top)
+            T.dungeonDetails:SetSize(w,T.queueLabel:GetStringHeight())
+            T.queueLabel:SetWidth(math.max(1,width-w-gap))
+        end
         top=top+T.queueLabel:GetStringHeight()+spacing.tight*scale
         local readyN,activeN,acceptN=0,0,0
         for _,item in ipairs(T.displayRows or {}) do
@@ -2278,17 +2385,17 @@ function UI:LayoutTracker()
             end
         end
         local totalN=readyN+activeN+acceptN
-        T.dungeonBar:ClearAllPoints();T.dungeonBar:SetPoint("TOPLEFT",0,-top);T.dungeonBar:SetSize(width,4*scale)
+        T.dungeonBar:ClearAllPoints();T.dungeonBar:SetPoint("TOPLEFT",0,-top);T.dungeonBar:SetSize(width,6*scale)
         local bw,ox=width,0
         for _,seg in ipairs({{T.dungeonBar.ready,readyN},{T.dungeonBar.active,activeN},{T.dungeonBar.accept,acceptN}}) do
             local tex,cnt=seg[1],seg[2]
             tex:SetShown(totalN>0 and cnt>0)
             if totalN>0 and cnt>0 then
                 local sw=bw*cnt/totalN
-                tex:ClearAllPoints();tex:SetPoint("TOPLEFT",ox,0);tex:SetSize(sw,4*scale);ox=ox+sw
+                tex:ClearAllPoints();tex:SetPoint("TOPLEFT",ox,0);tex:SetSize(sw,6*scale);ox=ox+sw
             end
         end
-        top=top+4*scale+gap
+        top=top+6*scale+gap
     end
     T.currentScroll:SetWidth(width);T.currentChild:SetWidth(width)
     local function layoutItinerary(childHeight)
@@ -2397,10 +2504,17 @@ function UI:LayoutTracker()
         T.currentMarkBody:ClearAllPoints();T.currentMarkBody:SetPoint("TOPLEFT",0,0);T.currentMarkBody:SetSize(2.5*scale,math.max(1,cardBodyH-spacing.controlRadius))
         childHeight=cardBodyH+spacing.tight*scale
     end
-    T.gear:ClearAllPoints();T.gear:SetPoint("TOPLEFT",indent,-childHeight);T.gear:SetSize(bodyWidth,spacing.hit*scale)
-    T.gear.icon:ClearAllPoints();T.gear.icon:SetPoint("LEFT");T.gear.icon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
-    T.gear.text:ClearAllPoints();T.gear.text:SetPoint("LEFT",(spacing.smallIcon+spacing.gap)*scale,0)
-    T.gear.text:SetWidth(bodyWidth-(spacing.smallIcon+spacing.gap+spacing.hit+spacing.tight)*scale)
+    T.camp:SetShown((T.camp.text:GetText() or "")~="")
+    if T.camp:IsShown() then
+        T.camp:SetPoint("TOPLEFT",0,-childHeight);T.camp:SetWidth(width)
+        T.camp.text:SetPoint("TOPLEFT",gap,-gap);T.camp.text:SetWidth(width-2*gap)
+        T.camp:SetHeight(T.camp.text:GetStringHeight()+2*gap)
+        childHeight=childHeight+T.camp:GetHeight()+gap
+    end
+    T.gear:ClearAllPoints();T.gear:SetPoint("TOPLEFT",0,-childHeight);T.gear:SetSize(width,spacing.button*scale)
+    T.gear.icon:ClearAllPoints();T.gear.icon:SetPoint("LEFT",gap,0);T.gear.icon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
+    T.gear.text:ClearAllPoints();T.gear.text:SetPoint("LEFT",(spacing.smallIcon+2*spacing.gap)*scale,0)
+    T.gear.text:SetWidth(width-(spacing.smallIcon+3*spacing.gap+spacing.hit)*scale)
     T.gear.close:ClearAllPoints();T.gear.close:SetPoint("RIGHT");T.gear.close:SetSize(spacing.hit*scale,spacing.hit*scale)
     T.gear.close.icon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
     T.gear:SetShown(T.gear.advice~=nil)
@@ -2474,27 +2588,31 @@ function UI:LayoutTracker()
     T.progress:SetShown(not collapsed and T.progressRatio~=nil)
     local labelWidth=40*scale
     T.progressText:SetWidth(labelWidth);T.progressText:SetMaxLines(1)
-    local barStart=math.ceil(T.progressLabel:GetStringWidth())+gap
-    T.progress:ClearAllPoints();T.progress:SetPoint("BOTTOMLEFT",pad,spacing.padding);T.progress:SetWidth(width)
-    local progressWidth=math.max(1,width-gap-labelWidth-barStart)
-    T.progressBack:ClearAllPoints();T.progressBack:SetPoint("LEFT",barStart,0);T.progressBack:SetSize(progressWidth,4)
-    T.progressFill:ClearAllPoints();T.progressFill:SetPoint("LEFT",barStart,0);T.progressFill:SetSize(math.max(1,progressWidth*(T.progressRatio or 0)),4)
+    local hasPace=guide and (T.pace:GetText() or "")~=""
+    T.pace:SetShown(hasPace==true);T.progressLabel:SetShown(not hasPace)
+    local lineHeight=math.max(16*scale,T.progressText:GetStringHeight(),hasPace and T.pace:GetStringHeight() or 0)
+    T.progress:ClearAllPoints();T.progress:SetPoint("BOTTOMLEFT",pad,spacing.padding*scale)
+    T.progress:SetSize(width,lineHeight+6*scale)
+    T.progressLabel:ClearAllPoints();T.progressLabel:SetPoint("TOPLEFT")
+    T.progressText:ClearAllPoints();T.progressText:SetPoint("TOPRIGHT")
+    T.progressBack:ClearAllPoints();T.progressBack:SetPoint("BOTTOMLEFT");T.progressBack:SetSize(width,4*scale)
+    T.progressFill:ClearAllPoints();T.progressFill:SetPoint("BOTTOMLEFT");T.progressFill:SetSize(math.max(1,width*(T.progressRatio or 0)),4*scale)
     T.progressFill:SetShown(T.progressRatio~=nil and T.progressRatio>0)
     if T.progressBar then
         T.progressBack:Hide();T.progressFill:Hide()
-        T.progressBar:ClearAllPoints();T.progressBar:SetPoint("LEFT",barStart,0);T.progressBar:SetSize(progressWidth,4)
+        T.progressBar:ClearAllPoints();T.progressBar:SetPoint("BOTTOMLEFT");T.progressBar:SetSize(width,4*scale)
         T.progressBar:SetStatusBarColor(unpack(palette.gold));T.progressBar:SetValue(T.progressRatio or 0)
     end
-    T.pace:SetShown(guide==true and T.pace:GetText()~="")
-    T.pace:ClearAllPoints();T.pace:SetPoint("BOTTOMLEFT",pad,(T.progress:IsShown() and 30 or 10)*scale)
-    T.pace:SetWidth(width)
+    T.pace:ClearAllPoints()
+    T.pace:SetPoint("BOTTOMLEFT",pad,(spacing.padding+(T.progress:IsShown() and 6 or 0))*scale)
+    T.pace:SetWidth(width-(T.progress:IsShown() and labelWidth+gap or 0))
     local hasFooter=not collapsed and (T.progress:IsShown() or T.pace:IsShown())
+    local footerHeight=hasFooter and (spacing.padding*scale+lineHeight+gap+(T.progress:IsShown() and 6*scale or 0)) or 0
     T.footerRule:SetShown(hasFooter)
     if hasFooter then
-        local footerTop=(T.progress:IsShown() and 28 or 0)+(T.pace:IsShown() and T.pace:GetStringHeight()+14 or 0)
-        T.footerRule:ClearAllPoints();T.footerRule:SetPoint("BOTTOMLEFT",pad,footerTop*scale);T.footerRule:SetWidth(width)
+        T.footerRule:ClearAllPoints();T.footerRule:SetPoint("BOTTOMLEFT",pad,footerHeight);T.footerRule:SetWidth(width)
     end
-    local fixed=cardTop+top+pad+14+(T.pace:IsShown() and T.pace:GetStringHeight()+gap or 0)+(T.progress:IsShown() and 24*scale or 0)
+    local fixed=cardTop+top+pad+14+footerHeight
     available=math.max(fixed+1,math.floor(available))
     local minHeight=math.min(available,math.max(200,fixed+40*scale))
     self.frame:SetResizeBounds(260,collapsed and fixed or minHeight,800,math.max(1200,minHeight))
@@ -2779,6 +2897,7 @@ function UI:DungeonTrackerModel(state,action)
     end
     roster.progressRevision=state.questProgressRevision
     local model={dungeonName=state.instanceName or dungeon and dungeon.title or "地下城",dungeonId=dungeon and dungeon.id,
+        levelRange=dungeon and dungeon.minLevel and dungeon.maxLevel and (dungeon.minLevel.."–"..dungeon.maxLevel),
         title="副本任务",rows={},objectives={},along={}}
     local statuses={accept="未接取",objective="进行中",turnin="可交付"}
     local seen={}
@@ -2836,7 +2955,8 @@ function UI:DungeonTrackerModel(state,action)
     model.queueLabel=roster.pickups or ""
     -- Group the display only. Keep the guide's ordering within each section.
     local ordered={}
-    for _,kind in ipairs({"focus","turnin","accept","objective","beforePortal","outside","outsideAccept","unknown","related"}) do
+    local tracking=focus and state.quests[focus.questId]
+    for _,kind in ipairs({"focus","turnin",tracking and "objective" or "accept",tracking and "accept" or "objective","beforePortal","outside","outsideAccept","unknown","related"}) do
         local number=0
         for _,row in ipairs(model.rows) do
             if row.group==kind then
@@ -3026,10 +3146,11 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         T.navSeconds=eta
         T.navETA:SetText(eta and ("全程 "..clockText(eta)) or "")
     end
+    local stepCount=following and meta and A.settings.arrow and distance and (meta.." 步") or ""
     if A.settings.arrow and distance then
         local meters=A.settings.distanceUnits=="meters"
         local value=string.format("%.0f %s",meters and distance*0.9144 or distance,meters and "米" or "码")
-        meta=not bearing and meta and meta.." · "..value or value
+        meta=value
     end
     local scale=self:FontScale()
     if T.navScale~=scale or (self.nav:GetText() or "")~=(meta or "") then
@@ -3039,41 +3160,34 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
     local nextText=following and ("下一步  "..following) or ""
     local inset=spacing.guidePadding*scale
     local checkWidth=complete.step and (spacing.hit+spacing.tight)*scale or 0
-    local metaRight=(angle and inset+20*scale or inset)+checkWidth
-    local reserved=bearing and inset+checkWidth or T.navMetaWidth+metaRight
+    local metaRight=inset+checkWidth
+    local reserved=T.navMetaWidth+metaRight
     local width=self.navAnchor:GetWidth()
-    if T.navCentered~=bearing or T.navHasETA~=showETA or T.navCheckWidth~=checkWidth or T.navScale~=scale or T.navReserved~=reserved or T.navWidth~=width or T.navItemHeight~=itemHeight or T.navTitle:GetText()~=title or
+    if T.navCount:GetText()~=stepCount or T.navCentered~=bearing or T.navHasETA~=showETA or T.navCheckWidth~=checkWidth or T.navScale~=scale or T.navReserved~=reserved or T.navWidth~=width or T.navItemHeight~=itemHeight or T.navTitle:GetText()~=title or
         (T.navDetail:GetText() or "")~=(detail or "") or (T.navNext:GetText() or "")~=nextText or T.navKind~=icon or T.navNextKind~=nextIcon then
         T.navScale,T.navReserved,T.navKind,T.navNextKind=scale,reserved,icon,nextIcon
         T.navWidth,T.navItemHeight=width,itemHeight
         T.navCentered,T.navHasETA,T.navCheckWidth=bearing,showETA,checkWidth
-        local left=bearing and inset+checkWidth or inset+spacing.guideIndent*scale
+        local left=inset+48*scale
         local textWidth=width-left-inset
         local function place(widget,x,y)
             widget:ClearAllPoints();widget:SetPoint("TOPLEFT",self.navFrame,"TOPLEFT",x,-y)
         end
         setHUDIcon(T.navIcon,icon)
-        T.navIcon:SetShown(not bearing)
+        T.navIcon:SetShown(angle==nil)
         T.navBearing:ClearAllPoints();self.nav:ClearAllPoints()
         local y=inset
-        if bearing then
-            T.navBearing:SetSize(28*scale,28*scale);T.navBearing:SetPoint("TOP",self.navFrame,"TOP",0,-y)
-            T.navBearing:SetVertexColor(unpack(palette.gold))
-            y=y+32*scale
-            self.nav:SetPoint("TOP",self.navFrame,"TOP",0,-y);self.nav:SetJustifyH("CENTER")
-            y=y+self.nav:GetStringHeight()+spacing.tight*scale
-        else
-            T.navIcon:SetSize(spacing.icon*scale,spacing.icon*scale);place(T.navIcon,inset,inset)
-            self.nav:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-metaRight,-inset);self.nav:SetJustifyH("RIGHT")
-            T.navBearing:SetSize(spacing.icon*scale,spacing.icon*scale)
-            T.navBearing:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-inset,-inset)
-            T.navBearing:SetVertexColor(self:Accent())
-        end
+        T.navIconBox:SetSize(38*scale,38*scale);place(T.navIconBox,inset,y)
+        T.navIcon:SetSize(19*scale,19*scale);T.navIcon:SetPoint("CENTER")
+        T.navBearing:SetSize(20*scale,20*scale);T.navBearing:SetPoint("CENTER")
+        T.navBearing:SetVertexColor(unpack(palette.focus))
+        self.nav:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-metaRight,-inset)
+        self.nav:SetJustifyH("RIGHT");self.nav:SetTextColor(unpack(palette.focus))
         if complete.step then
             complete:SetSize(spacing.hit*scale,spacing.hit*scale)
             complete:SetPoint("TOPRIGHT",-inset,-y)
         end
-        T.navTitle:SetJustifyH(bearing and "CENTER" or "LEFT")
+        T.navTitle:SetJustifyH("LEFT")
         T.navTitle:SetWidth(width-left-reserved);T.navTitle:SetText(title);place(T.navTitle,left,y)
         y=y+math.max(spacing.icon*scale,T.navTitle:GetStringHeight())
         T.navETA:SetShown(showETA)
@@ -3082,10 +3196,12 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         end
         T.navDetail:SetText(detail or "");T.navDetail:SetShown(detail~=nil and detail~="")
         if T.navDetail:IsShown() then
-            T.navDetail:SetJustifyH(bearing and "CENTER" or "LEFT")
+            T.navDetail:SetJustifyH("LEFT")
             y=y+spacing.tight*scale
             T.navDetail:SetWidth(textWidth);place(T.navDetail,left,y);y=y+T.navDetail:GetStringHeight()
         end
+        y=math.max(y,inset+38*scale)
+        T.navCount:SetText(stepCount);T.navCount:SetShown(stepCount~="")
         T.navNext:SetText(nextText);T.navNext:SetShown(following~=nil)
         T.navRule:SetShown(following~=nil);T.navNextIcon:SetShown(following~=nil)
         if following then
@@ -3095,7 +3211,9 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
             setHUDIcon(T.navNextIcon,nextIcon,true);T.navNextIcon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
             place(T.navNextIcon,inset+2*scale,y+scale)
             local nextLeft=inset+spacing.guideIndent*scale
-            T.navNext:SetWidth(width-nextLeft-inset);place(T.navNext,nextLeft,y);y=y+math.max(spacing.smallIcon*scale,T.navNext:GetStringHeight())
+            T.navCount:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-inset,-y)
+            local countWidth=stepCount~="" and T.navCount:GetStringWidth()+spacing.gap*scale or 0
+            T.navNext:SetWidth(math.max(1,width-nextLeft-inset-countWidth));place(T.navNext,nextLeft,y);y=y+math.max(spacing.smallIcon*scale,T.navNext:GetStringHeight())
         end
         local height=y+inset+itemHeight
         if self.navFrame:GetWidth()~=width or self.navFrame:GetHeight()~=height then

@@ -23,6 +23,11 @@ end
 local function skillName(id)
     return A.Trainers and A.Trainers.skills[id] or ({[164]="锻造",[171]="炼金",[182]="草药学",[186]="采矿",[356]="钓鱼",[762]="骑术"})[id] or "专业 #"..id
 end
+local questStatuses={
+    ready={"可交付",colors.green,colors.pillReady},active={"进行中",colors.blue,colors.pillActive},
+    accept={"待接取",colors.gold,colors.pillGold},done={"已交付",colors.muted,colors.card},
+}
+
 local function rewardLines(q)
     local result,seen={},{}
     local rewards=q and q.taskFacts and q.taskFacts.rewards or {}
@@ -102,6 +107,9 @@ function B:Create(parent)
     self.list:HookScript("OnVerticalScroll",function(_,offset) self:DrawRows(offset) end)
     self.questHeader=CreateFrame("Frame",nil,self.frame)
     enableDetailLinks(self.questHeader)
+    self.questStatus=A.UI:RoundedRegion(self.questHeader)
+    self.questStatus.label=A.UI:Text(self.questStatus,"guideNote",colors.blue)
+    self.questStatus.label:SetPoint("CENTER")
     self.questKPIs={}
     for i,label in ipairs({"预计经验","路程与耗时","交付对象"}) do
         local box=CreateFrame("Frame",nil,self.questHeader)
@@ -112,6 +120,7 @@ function B:Create(parent)
         box:Hide()
         self.questKPIs[i]=box
     end
+    self.questFooter=CreateFrame("Frame",nil,self.frame)
     self.headerRule=self.questHeader:CreateTexture(nil,"ARTWORK")
     self.headerRule:SetPoint("BOTTOMLEFT");self.headerRule:SetPoint("BOTTOMRIGHT");self.headerRule:SetHeight(1)
     self.headerRule:SetColorTexture(unpack(colors.line))
@@ -119,7 +128,10 @@ function B:Create(parent)
     self.info:SetPoint("TOPLEFT",434,-14);self.info:SetSize(326,368)
     self.infoChild=CreateFrame("Frame",nil,self.info);self.infoChild:SetSize(330,382);self.info:SetScrollChild(self.infoChild)
     enableDetailLinks(self.infoChild)
-    self.title=A.UI:Text(self.infoChild,"title",colors.white);self.title:SetPoint("TOPLEFT");self.title:SetWidth(326)
+    self.rewardHeading=A.UI:Text(self.infoChild,"caption",colors.muted)
+    self.rewardHeading:SetText("任务奖励")
+    self.rewardTiles={}
+    self.title=A.UI:Text(self.infoChild,"questHeading",colors.white);self.title:SetPoint("TOPLEFT");self.title:SetWidth(326)
     self.detailWrap=CreateFrame("Frame",nil,self.infoChild)
     self.detailCard=A.UI:CardSurface(self.detailWrap,colors.card,colors.cardBorder,"detailTransparency")
     self.detailWrap:Hide()
@@ -128,7 +140,7 @@ function B:Create(parent)
     self.goalsCard=A.UI:CardSurface(self.goalsWrap,colors.card,colors.cardBorder,"detailTransparency")
     self.goalsWrap:Hide()
     self.goals=CreateFrame("Frame",nil,self.goalsWrap)
-    self.goalHeading=A.UI:Text(self.infoChild,"caption",colors.muted);self.goalHeading:SetText("目标进度")
+    self.goalHeading=A.UI:Text(self.infoChild,"caption",colors.muted);self.goalHeading:SetText("任务目标")
     self.buttons={}
     for i=1,5 do
         local b=A.UI:ListButton(self.infoChild,"",330,function() local f=self.buttons[i].run;if f then f() end end,"guideLabel")
@@ -428,9 +440,9 @@ function B:Refresh(mode,reuse,opening)
     local hasStatusFilters=mode~=4 and mode~=10
     if modeChanged or self.layoutScale~=scale then
         self.layoutScale=scale
-        local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or 256
+        local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or mode==1 and 328 or 256
         local split=listWidth+20
-        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,600-2*metrics.guidePadding)
+        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,A.UI.details:GetHeight()-2*metrics.guidePadding)
         local searchY=math.ceil(A.UI.detailHeading:GetStringHeight())+metrics.guidePadding
         local searchHeight=math.max(metrics.button,math.ceil(metrics.hit*scale))
         self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",0,-searchY);self.search:SetSize(listWidth,searchHeight)
@@ -448,8 +460,14 @@ function B:Refresh(mode,reuse,opening)
         local summaryY=hasStatusFilters and (filterY+filterH+metrics.gap) or filterY
         self.summary:ClearAllPoints();self.summary:SetPoint("TOPLEFT",0,-summaryY)
         self.summary:SetWidth(listWidth);self.summary:SetJustifyH("LEFT")
+        if mode==1 then
+            self.summary:ClearAllPoints();self.summary:SetPoint("TOPRIGHT",self.frame,"TOPLEFT",listWidth,0)
+            self.summary:SetWidth(listWidth*0.55);self.summary:SetJustifyH("RIGHT")
+            A.UI.detailRule:SetWidth(listWidth)
+        end
         self.levelFilter:SetShown(mode==4)
         local listY=summaryY+math.ceil(metrics.hit*scale)
+        if mode==1 then listY=summaryY end
         if mode==4 then
             self.levelFilter:ClearAllPoints();self.levelFilter:SetPoint("TOPLEFT",0,-listY)
             self.levelFilter:SetSize(listWidth,searchHeight);listY=listY+searchHeight+metrics.tight
@@ -532,7 +550,7 @@ function B:Refresh(mode,reuse,opening)
     end
     self.summary:SetText(summary)
     self.filtered=rows
-    self.rowPitch=math.ceil((metrics.hit+18+metrics.tight)*scale)
+    self.rowPitch=math.ceil((self.mode==1 and 62 or metrics.hit+18+metrics.tight)*scale)
     local height=math.max(1,#rows*self.rowPitch)
     self.child:SetHeight(height)
     local offset=math.min(self.list:GetVerticalScroll(),math.max(0,height-self.list:GetHeight()))
@@ -567,7 +585,10 @@ function B:DrawRows(offset)
         if not row then
             row=A.UI:ListButton(self.child,"",width,function() end,"task")
             row.text:SetMaxLines(1)
-            row.icon=A.UI:Text(row,"body")
+            row.icon=A.UI:Text(row,"guideNote",colors.muted)
+            row.levelBg=A.UI:RoundedRegion(row)
+            row.levelBg:SetBackdropColor(1,1,1,0.07)
+            row.score=A.UI:Text(row,"guideNote",colors.gold);row.score:SetJustifyH("RIGHT");row.score:SetMaxLines(1)
             row.pillBg=A.UI:RoundedRegion(row);row.pillBg:Hide()
             row.pill=A.UI:Text(row,"guideNote",colors.muted);row.pill:SetJustifyH("CENTER");row.pill:SetMaxLines(1)
             row.sub=A.UI:Text(row,"guideNote",colors.muted);row.sub:SetMaxLines(1)
@@ -606,16 +627,14 @@ function B:DrawRows(offset)
             row.deferred=entry.questId and ((A.state.skipped or {})[entry.questId] or (A.state.chainDeferred or {})[entry.questId])
             local pad=metrics.guidePadding*scale
             local inset=pad+metrics.guideIndent*scale
-            local top=metrics.tight*scale
+            local top=(self.mode==1 and 9 or metrics.tight)*scale
             local pillW=0
-            local tag=entry.statusKind and (entry.statusKind=="ready" and "可交付" or entry.statusKind=="active" and "进行中" or entry.statusKind=="accept" and "待接取" or entry.statusKind=="done" and "已交付")
+            local tag=questStatuses[entry.statusKind]
             if tag and not entry.dimmed then
-                row.pill:SetText(tag)
+                row.pill:SetText(tag[1])
                 pillW=math.ceil(row.pill:GetStringWidth())+10*scale
-                local pFill=entry.statusKind=="ready" and colors.pillReady or entry.statusKind=="active" and colors.pillActive or colors.pillGold
-                local pText=entry.statusKind=="ready" and colors.green or entry.statusKind=="active" and colors.blue or colors.gold
-                row.pillBg:SetBackdropColor(unpack(pFill))
-                row.pill:SetTextColor(unpack(pText))
+                row.pillBg:SetBackdropColor(unpack(tag[3]))
+                row.pill:SetTextColor(unpack(tag[2]))
                 row.pillBg:ClearAllPoints();row.pillBg:SetPoint("TOPRIGHT",-pad,-top);row.pillBg:SetSize(pillW,math.max(15*scale,row.pill:GetStringHeight()+2*scale))
                 row.pill:ClearAllPoints();row.pill:SetPoint("CENTER",row.pillBg,"CENTER")
                 row.pillBg:Show();row.pill:Show()
@@ -625,11 +644,31 @@ function B:DrawRows(offset)
             row.icon:ClearAllPoints();row.icon:SetPoint("TOPLEFT",pad,-top)
             row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",inset,-top);row.text:SetWidth(math.max(1,width-inset-pad-(pillW>0 and pillW+6*scale or 0)))
             row.text:SetText(entry.questId and A.UI.QuestName(entry.title,entry.dimmed) or entry.title)
-            row.icon:SetText(A.UI:Icon(entry.icon,metrics.icon));row.sub:SetText(entry.sub or "")
-            row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-2*scale);row.sub:SetWidth(width-inset-pad)
+            local choice=entry.choice
+            local level=entry.questId and ((A.state.quests[entry.questId] or {}).level or (entry.q or {}).questLevel or choice and choice.level)
+            row.levelBg:SetShown(level~=nil and level>0)
+            row.levelBg:SetSize(21*scale,21*scale);row.levelBg:SetPoint("TOPLEFT",pad,-top)
+            if row.levelBg:IsShown() then
+                row.icon:ClearAllPoints();row.icon:SetPoint("CENTER",row.levelBg,"CENTER");row.icon:SetText(tostring(level))
+            else row.icon:SetText(A.UI:Icon(entry.icon,metrics.icon)) end
+            row.sub:SetText(entry.sub or "")
+            local timing=choice and (choice.executionTiming or choice.timing)
+            local xp=choice and choice.remainingXP
+            local measure=xp and color(gold,"+"..xp) or ""
+            if timing and timing.seconds then measure=measure..(xp and "  ·  " or "")..A.UI.ClockText(timing.seconds) end
+            local showMeasure=self.mode==1 and measure~="" and not entry.reason and not choice.unlock and not choice.revisitLevel
+            row.score:SetShown(showMeasure)
+            if showMeasure then
+                row.score:SetText(measure);row.score:SetPoint("TOPRIGHT",-pad,-top-math.max(18*scale,row.text:GetStringHeight()+2*scale))
+                local stage=choice.executionAction or (choice.actions or {})[1]
+                local point=stage and (stage.recipient or stage.position)
+                local place=point and (point.zoneName or point.entityName) or ""
+                row.sub:SetText((entry.current and color(gold,"推荐先做") or "")..(entry.current and place~="" and " · " or "")..place)
+            end
+            row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-2*scale);row.sub:SetWidth(math.max(1,width-inset-pad-(showMeasure and row.score:GetStringWidth()+metrics.gap or 0)))
             row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",pad,0);row.line:SetPoint("BOTTOMRIGHT",-pad,0)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*pitch);row:SetSize(width,pitch)
-            row.marker:SetColorTexture(unpack(entry.questId and colors.focus or colors.accent))
+            row.marker:SetColorTexture(unpack(entry.questId and colors.gold or colors.accent))
             markRow(row,entry==self.selected)
         elseif row.marker:IsShown()~=(entry==self.selected) then
             markRow(row,entry==self.selected)
@@ -856,9 +895,12 @@ function B:Detail()
     local parent=quest and self.questHeader or self.infoChild
     if self.title:GetParent()~=parent then
         self.title:SetParent(parent)
-        for _,button in ipairs(self.buttons) do button:SetParent(parent) end
+        for _,button in ipairs(self.buttons) do button:SetParent(quest and self.questFooter or self.infoChild) end
     end
     self.questHeader:SetShown(quest and true or false)
+    self.questFooter:SetShown(quest and true or false)
+    self.rewardHeading:Hide()
+    for _,tile in ipairs(self.rewardTiles) do tile:Hide() end
     self.info:ClearAllPoints();self.info:SetPoint("TOPLEFT",self.questHeader,quest and "BOTTOMLEFT" or "TOPLEFT",0,quest and -metrics.gap or 0)
     self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT")
     self.title:SetWidth(self.info:GetWidth()-28)
@@ -937,9 +979,7 @@ function B:Detail()
         local timing=e.choice.executionTiming or e.choice.timing
         local status=e.sub
         if e.current then status=status:gsub("^.- · ","",1) end
-        local meta=status..(timing and timing.seconds and (" · 路程 "..A.UI.ClockText(timing.seconds)) or "")
         if not self.meta then self.meta=A.UI:Text(self.questHeader,"caption",colors.muted) end
-        self.meta:ClearAllPoints();self.meta:SetPoint("TOPLEFT",0,-detailTop);self.meta:SetWidth(self.info:GetWidth())
         local active=(A.state.quests or {})[e.questId]
         local nextAction=e.choice.executionAction or e.choice.actions and e.choice.actions[1]
         local instruction=nextAction and nextAction.text
@@ -953,9 +993,31 @@ function B:Detail()
                 if instruction==goal.text then instruction=nil;break end
             end
         end
-        self.meta:SetText(meta..(instruction and ("\n"..instruction) or ""));self.meta:Show()
         local scale=A.UI:FontScale()
-        local headerTop=detailTop+self.meta:GetStringHeight()+metrics.gap*scale
+        local badge=questStatuses[e.statusKind]
+        local header=self.questStatus
+        header:SetShown(badge~=nil)
+        local x,h=0,0
+        if badge then
+            header.label:SetText(e.dimmed and e.statusLabel or badge[1]);header.label:SetTextColor(unpack(badge[2]))
+            header:SetBackdropColor(unpack(badge[3]));header:SetPoint("TOPLEFT")
+            h=header.label:GetStringHeight()+4*scale
+            header:SetSize(header.label:GetStringWidth()+12*scale,h)
+            x=header:GetWidth()+metrics.gap*scale
+        end
+        local parts={}
+        local level=active and active.level or q and q.questLevel or e.choice.level
+        if level and level>0 then parts[#parts+1]="等级 "..level end
+        parts[#parts+1]="#"..e.questId
+        local point=nextAction and (nextAction.recipient or nextAction.position)
+        local zone=point and (point.zoneName or point.map and C_Map and C_Map.GetMapInfo and (C_Map.GetMapInfo(point.map) or {}).name)
+        if zone then parts[#parts+1]=zone end
+        self.meta:ClearAllPoints();self.meta:SetPoint("TOPLEFT",x,-2*scale)
+        self.meta:SetWidth(math.max(1,self.info:GetWidth()-x-24*scale))
+        self.meta:SetText(table.concat(parts," · ")..(instruction and ("\n"..instruction) or ""));self.meta:Show()
+        h=math.max(h,self.meta:GetStringHeight()+2*scale)
+        self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT",0,-h-metrics.gap*scale)
+        local headerTop=h+self.title:GetStringHeight()+2*metrics.gap*scale
         local recipient
         for _,stage in ipairs(e.choice.stages or {}) do
             if stage.kind=="turnin" then
@@ -970,7 +1032,7 @@ function B:Detail()
         local kpiValues={
             e.choice.remainingXP and ("+"..e.choice.remainingXP.." XP") or "待确认",
             timing and timing.seconds and A.UI.ClockText(timing.seconds) or "待估算",
-            recipient or (e.statusLabel or "任务日志"),
+            recipient or "待确认",
         }
         local kpiGap=metrics.gap*scale
         local kpiW=math.floor((self.info:GetWidth()-2*kpiGap)/3)
@@ -994,8 +1056,8 @@ function B:Detail()
             objective=table.concat(db.Get(e.questId,"objectivesText") or {},"\n")
         end
         local sourceLink=color(blue,"|Hailquesturl:"..e.questId.."|h[复制 Wowhead 链接]|h")
-        lines[#lines+1]=color(gold,"任务原文").."\n"..(description or color(muted,
-            active and "请在任务日志中查看原文。" or "打开接任务对话后，可在这里回看原文。").." "..sourceLink)
+        lines[#lines+1]=color(gold,"任务原文").."    "..sourceLink.."\n"..(description or color(muted,
+            active and "请在任务日志中查看原文。" or "打开接任务对话后，可在这里回看原文。"))
         if objective and objective~="" then lines[#lines+1]=color(gold,"任务目标").."\n"..objective end
         if q and q.requiredSkill then lines[#lines+1]="需要 "..skillName(q.requiredSkill[1]).." "..q.requiredSkill[2] end
         if e.prerequisite then
@@ -1037,7 +1099,35 @@ function B:Detail()
         if e.choice.lowValue then lines[#lines+1]=color(gold,e.choice.lowValue.suggestion).." · "..e.choice.lowValue.reason end
         if e.choice.entryBlocked then lines[#lines+1]=e.choice.entryBlocked end
         if e.reason and not status:find(e.reason,1,true) then lines[#lines+1]=e.reason end
-        for _,line in ipairs(rewardLines(q)) do lines[#lines+1]=line end
+        local rewards=rewardLines(q)
+        local copper=GetQuestLogRewardMoney and GetQuestLogRewardMoney(e.questId)
+        if type(copper)=="number" and copper>0 then
+            rewards[#rewards+1]=color(gold,GetCoinTextureString and GetCoinTextureString(copper) or copper.." 铜").."\n金钱奖励"
+        end
+        if #rewards>0 then
+            self.rewardHeading:SetPoint("TOPLEFT",0,-detailTop);self.rewardHeading:Show()
+            detailTop=detailTop+self.rewardHeading:GetStringHeight()+metrics.tight*scale
+            local w=math.floor((self.info:GetWidth()-kpiGap)/2)
+            for i=1,#rewards,2 do
+                local h=0
+                for j=i,math.min(i+1,#rewards) do
+                    local tile=self.rewardTiles[j]
+                    if not tile then
+                        tile=CreateFrame("Frame",nil,self.infoChild)
+                        A.UI:CardSurface(tile,colors.card,colors.cardBorder,"detailTransparency")
+                        enableDetailLinks(tile)
+                        tile.label=A.UI:Text(tile,"guideBody",colors.white)
+                        self.rewardTiles[j]=tile
+                    end
+                    tile.label:SetPoint("TOPLEFT",kpiPadX,-kpiPadY);tile.label:SetWidth(w-2*kpiPadX)
+                    tile.label:SetText(rewards[j])
+                    tile:SetPoint("TOPLEFT",(j-i)*(w+kpiGap),-detailTop);tile:SetWidth(w);tile:Show()
+                    h=math.max(h,tile.label:GetStringHeight()+2*kpiPadY)
+                end
+                for j=i,math.min(i+1,#rewards) do self.rewardTiles[j]:SetHeight(h) end
+                detailTop=detailTop+h+kpiGap
+            end
+        end
         local planned=false
         for _,c in ipairs(A.plan and A.plan.taskChoices or {}) do if c==e.choice then planned=true;break end end
         local can=not planned or A.Selection.CanChoose(e.choice,A.plan.revision)
@@ -1059,9 +1149,11 @@ function B:Detail()
         if A.char.locked or A.char.regionTarget or A.char.taskBatch or A.char.gearTarget or A.Navigation.manual or A.char.serviceStop or A.char.paused then
             self:Action(3,"恢复练级导航",function() A.Selection:Automatic();self:Refresh(self.mode) end)
         end
-        local headerHeight=self:PlaceActions(headerTop)+metrics.gap
-        self.questHeader:SetHeight(headerHeight)
-        self.info:SetHeight(self.frame:GetHeight()-18-headerHeight)
+        self.questHeader:SetHeight(headerTop)
+        local footerHeight=self:PlaceActions(metrics.gap)
+        self.questFooter:ClearAllPoints();self.questFooter:SetPoint("BOTTOMRIGHT",self.frame,"BOTTOMRIGHT",-24,0)
+        self.questFooter:SetSize(self.info:GetWidth(),footerHeight)
+        self.info:SetHeight(math.max(1,self.frame:GetHeight()-headerTop-footerHeight-2*metrics.gap))
     elseif e.dungeon then
         e.tasks,e.steps=self:DungeonTasks(e)
         local batch=A.char.taskBatch
@@ -1567,7 +1659,10 @@ function B:DungeonQuestList(view,e,width)
             enableDetailLinks(row)
             row.baseColor=colors.panel;row:SetBackdropColor(0,0,0,0)
             row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",metrics.indent,-metrics.gap);row.text:SetWordWrap(true)
-            row.icon=A.UI:Text(row,"body");row.icon:SetPoint("TOPLEFT",0,-metrics.gap)
+            row.icon=A.UI:Text(row,"guideNote",colors.muted)
+            row.levelBg=A.UI:RoundedRegion(row)
+            row.levelBg:SetBackdropColor(1,1,1,0.07)
+            row.score=A.UI:Text(row,"guideNote",colors.gold);row.score:SetJustifyH("RIGHT");row.score:SetMaxLines(1);row.icon:SetPoint("TOPLEFT",0,-metrics.gap)
             row.status=A.UI:Text(row,"caption");row.status:SetPoint("TOPRIGHT",0,-metrics.gap);row.status:SetJustifyH("RIGHT")
             row.meta=A.UI:Text(row,"caption",colors.muted)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("TOPLEFT");row.line:SetPoint("TOPRIGHT");row.line:SetHeight(1)

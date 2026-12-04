@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Draw the addon's small UI symbols and reusable round corner as RGBA TGA."""
+import math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -287,4 +288,58 @@ markers.resize((64, 32), Image.Resampling.LANCZOS).save(OUT / 'map-markers.tga')
 dash = Image.new('RGBA', (8, 2))
 ImageDraw.Draw(dash).rectangle((0, 0, 3, 1), fill='white')
 dash.save(OUT / 'map-dash.tga')
+
+# Monochrome panel icons share one atlas so the UI can tint the same shape in
+# selected, muted and active states. Each cell has a four-unit sampling gutter.
+panel = Image.new("RGBA", (16 * 64, 64))
+for slot, name in enumerate(("compass", "entry", "class", "location", "profession",
+                             "mount", "chain", "talk", "settings", "xp", "collect", "bearing")):
+    cell = Image.new("RGBA", (32*S, 32*S))
+    pen = ImageDraw.Draw(cell)
+    def stroke(points):
+        pen.line([(int(x*S), int(y*S)) for x, y in points], fill="white", width=2*S, joint="curve")
+    def box(bounds, radius=0):
+        pen.rounded_rectangle([int(v*S) for v in bounds], radius=radius*S, outline="white", width=2*S)
+    def ring(bounds):
+        pen.ellipse([int(v*S) for v in bounds], outline="white", width=2*S)
+    if name == "compass":
+        ring((3, 3, 29, 29))
+        stroke([(21,10),(18,18),(10,22),(14,14),(21,10)])
+    elif name == "entry":
+        stroke([(3,27),(29,27),(27,27),(27,16),(26,11),(22,6),(16,4),(10,6),(6,11),(5,16),(5,27)])
+        stroke([(12,26),(12,16),(13,13),(16,12),(19,13),(20,16),(20,26)])
+    elif name == "class":
+        stroke([(16,4),(27,8),(26,18),(23,23),(16,28),(9,23),(6,18),(5,8),(16,4)])
+    elif name == "location":
+        stroke([(16,28),(10,21),(6,15),(6,11),(8,7),(12,4),(20,4),(24,7),(26,11),(26,15),(22,21),(16,28)])
+        ring((12,9,20,17))
+    elif name == "profession":
+        stroke([(26,4),(21,9),(23,12),(28,8),(28,14),(24,18),(19,18),(10,28),(5,24),(15,14),(15,9),(19,5),(26,4)])
+    elif name == "mount":
+        stroke([(19,3),(6,18),(15,18),(12,29),(27,12),(17,12),(19,3)])
+    elif name == "chain":
+        stroke([(17,9),(20,6),(25,5),(28,9),(27,13),(21,19),(17,19),(14,16)])
+        stroke([(15,23),(11,27),(7,27),(4,23),(5,19),(11,13),(15,13),(18,16)])
+    elif name == "talk":
+        stroke([(6,5),(26,5),(28,7),(28,21),(25,23),(14,23),(7,28),(7,23),(4,22),(4,8),(6,5)])
+    elif name == "settings":
+        pts=[]
+        for i in range(8):
+            for offset, radius in ((0,10),(.16,13),(.56,13),(.72,10)):
+                angle=(i+offset)*math.pi/4
+                pts.append((16+radius*math.cos(angle),16+radius*math.sin(angle)))
+        stroke(pts+[pts[0]])
+        ring((12,12,20,20))
+    elif name == "xp":
+        stroke([(4,5),(4,27),(28,27)])
+        stroke([(8,21),(14,14),(19,17),(27,7)])
+    elif name == "collect":
+        box((5,9,27,28),3)
+        stroke([(5,11),(9,5),(23,5),(27,11)])
+        stroke([(12,14),(13,17),(16,18),(19,17),(20,14)])
+    else:
+        pen.polygon([(26*S,4*S),(19*S,29*S),(15*S,19*S),(5*S,16*S)], fill="white")
+    panel.paste(cell.resize((64,64),Image.Resampling.LANCZOS), (slot*64,0))
+panel.save(OUT / "panel-icons.tga")
+
 print('Generated UI textures in Media/')

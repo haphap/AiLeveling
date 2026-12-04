@@ -888,11 +888,12 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     end});local Q=B.QuestAssist
     UnitGUID=function() return "Creature-0-1-2-3-10-0000" end
     local entities={[10]="矿工约翰",[20]="森林蜘蛛",[30]="旅店老板"}
-    B.Data.db={Npc={Get=function(id,key) eq(key,"name");return entities[id] end}}
+    B.Data.db={Npc={Get=function(id,key) if key=="name" then return entities[id] end
+        eq(key,"friendlyToFaction");return id==10 and "AH" or nil end}}
     B.action={kind="accept",questId=1,position={entityKind="npc",entityId=10}}
     Q:Update();eq(Q.targetActive.id,10)
     local list=Q.targetList;local row=list.rows[1]
-    eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.face.creature,10)
+    assert(row.marker:GetText():find("星星标记",1,true));eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.face.creature,10)
     B.UI:SetTrackerNavigation(nil,nil,nil,B.action)
     eq(list:GetWidth(),B.UI.navFrame:GetWidth());eq(list.point[5],0)
     eq(row:GetWidth(),list:GetWidth());eq(row.label.fontSize,13)

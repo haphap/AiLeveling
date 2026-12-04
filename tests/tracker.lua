@@ -497,7 +497,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     B.state.quests[4]={objectives={{type="item",text="一捆木材：3/10",numRequired=10,numFulfilled=3}}}
     B.UI:RenderTracker();eq(T.model.rows[1].along,true);eq(T.rows[1].objectives[1].count.value,"3/10");eq(T.rows[1].progress.shown,false)
     local notice=T.nearby
-    eq(notice.shown,true);eq(notice.body.value,"从 焦焚残骸 收集 一捆木材，还差 7  ·  100 码")
+    eq(notice.shown,true);eq(notice.body.value,"从焦焚残骸收集一捆木材，还差 |cff"..B.UI.hex.gold.."7|r");eq(notice.distance.value,"100 码")
     eq(notice.point[1],"TOP");eq(notice.point[2],UIParent);eq(notice.point[5],-150)
     notice.scripts.OnMouseDown();notice.scripts.OnDragStart();eq(notice.moving,true)
     notice.scripts.OnDragStop();notice.scripts.OnClick(nil,"LeftButton")
@@ -509,7 +509,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(notice.moving,false);eq(B.settings.nearbyPosition[4],-30)
     B.UI:PlaceNearby();B.UI:UpdateNearby();eq(notice.point[4],25);eq(notice.point[5],-30)
     notice.scripts.OnMouseDown()
-    notice.scripts.OnClick(nil,"RightButton");B.UI:UpdateNearby();eq(notice.shown,false);eq(B.state.skipped[4],nil)
+    notice.dismiss:Click();B.UI:UpdateNearby();eq(notice.shown,false);eq(B.state.skipped[4],nil)
     local position,mainPoint=B.state.position,B.action.position
     B.state.position={map=1,x=0.56,y=0.5};starter.position.x=0.58;B.action.position={map=1,x=0.65,y=0.5}
     B.UI:UpdateNearby();eq(notice.shown,true)
@@ -526,7 +526,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(B.char.locked,nil);eq(B.state.locked,1);eq(B.action.questId,1);eq(notice.shown,false)
     B.Navigation:ClearManual(false)
     B.state.position=position;B.action.position=mainPoint;starter.position={map=1,x=0.525,y=0.5}
-    B.UI:UpdateNearby();eq(notice.shown,true);assert(notice.body.value:find("还差 2",1,true))
+    B.UI:UpdateNearby();eq(notice.shown,true);assert(notice.title:find("还差 2",1,true))
     B.char.paused=true;B.UI:UpdateNearby();eq(notice.shown,false);B.char.paused=false
     B.UI:UpdateNearby();notice.scripts.OnClick(nil,"LeftButton");eq(B.Navigation:Current(),starter)
     goal.numFulfilled,goal.text,goal.finished=10,"一捆木材：10/10",true
