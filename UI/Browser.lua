@@ -1492,9 +1492,13 @@ function B:DungeonDetail(e)
         for _,row in ipairs(view.rows) do row:Hide() end
         local span=math.max(1,sideWidth-22)
         view.pickups:ClearAllPoints();view.pickups:SetPoint("TOPLEFT")
-        if view.routeId~=e.key or view.routeRevision~=A.state.revision or view.routeIndexed~=A.indexReady then
+        local visit=A.Dungeon.encounterVisit
+        local kills=visit and visit.count
+        if view.routeId~=e.key or view.routeRevision~=A.state.revision or view.routeIndexed~=A.indexReady or
+            view.routeVisit~=visit or view.routeKills~=kills or view.routeProgress~=A.state.questProgressRevision then
             view.routeText=A.Dungeon.RunOverview(e.dungeon,A.state,e.steps or e.tasks,A.Data)
             view.routeId,view.routeRevision,view.routeIndexed=e.key,A.state.revision,A.indexReady
+            view.routeVisit,view.routeKills,view.routeProgress=visit,kills,A.state.questProgressRevision
         end
         view.pickups:SetWidth(span);view.pickups:SetText(view.routeText)
         view.questContent:SetSize(span,view.pickups:GetStringHeight()+metrics.gap)

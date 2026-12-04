@@ -322,7 +322,7 @@ end
 function State:Refresh(force, manual)
     local previous, fingerprint = A.state, {}
     local restart=force
-    local s = { revision = previous.revision }
+    local s = { revision = previous.revision, questProgressRevision = previous.questProgressRevision or 0 }
     s.questOffers=self.questOffers
     s.questNPC=s.questOffers and A.Merchant and UnitGUID and A.Merchant.NpcId(UnitGUID("npc"))
     s.clientVersion,s.clientBuild,s.interface=A.clientVersion,A.build,A.interface
@@ -386,14 +386,18 @@ function State:Refresh(force, manual)
     local entries,questCount=C_QuestLog.GetNumQuestLogEntries()
     s.questCount=questCount or 0
     s.questLimit=C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept()
+    local questHeader
     for i = 1, entries do
         local info = C_QuestLog.GetInfo(i)
+        if info and info.isHeader then
+            questHeader=(not canaccessvalue or canaccessvalue(info.title)) and type(info.title)=="string" and info.title or nil
+        end
         if info and not info.isHeader and info.questID and info.questID > 0 then
             local id = info.questID
             local nativeObjectives=C_QuestLog.GetQuestObjectives(id) or {}
             local objectives={}
             local q = { id = id, title = questTitle(id,info.title), level = info.level, objectives = objectives,
-                ready = C_QuestLog.ReadyForTurnIn(id) == true, logIndex = i }
+                ready = C_QuestLog.ReadyForTurnIn(id) == true, logIndex = i, header = questHeader }
             if GetQuestLogSpecialItemInfo then
                 local link = GetQuestLogSpecialItemInfo(i)
                 q.itemId = link and tonumber(link:match("item:(%d+)"))
@@ -408,9 +412,9 @@ function State:Refresh(force, manual)
             s.quests[id] = q
             local old=previous.quests[id]
             if old and old.title~=q.title then A.dirty=true end
-            if not old or old.ready~=q.ready then restart=true end
+            if not old or old.ready~=q.ready or old.header~=questHeader then restart=true end
             if not questCount then s.questCount=s.questCount+1 end
-            local parts = { tostring(id), tostring(q.ready), tostring(q.level), tostring(q.itemId), tostring(q.rewardXP) }
+            local parts = { tostring(id), tostring(q.ready), tostring(q.level), tostring(q.itemId), tostring(q.rewardXP), questHeader or "" }
             for index,o in ipairs(nativeObjectives) do
                 objectives[index]=o
                 local before=old and (old.objectives or {})[index]
@@ -422,7 +426,10 @@ function State:Refresh(force, manual)
                 end
                 if not before or (before.finished==true)~=done or before.type~=o.type or before.targetId~=o.targetId or
                     before.numRequired~=o.numRequired then restart=true end
-                if not before or before.numFulfilled~=o.numFulfilled or before.text~=o.text then A.dirty=true end
+                if not before or before.numFulfilled~=o.numFulfilled or before.text~=o.text then
+                    A.dirty=true
+                    s.questProgressRevision=(previous.questProgressRevision or 0)+1
+                end
                 local label=o.text and o.text:gsub("%d+%s*/%s*%d+", "#/#"):gsub("%d+[.,]?%d*%s*%%","#%%")
                 parts[#parts+1]=table.concat({tostring(done),tostring(o.numRequired),tostring(o.type),
                     tostring(label),tostring(o.targetKind),tostring(o.targetId)}, ":")

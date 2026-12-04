@@ -18,7 +18,7 @@ local function fixture()
         settings={minutes=60,gearPreference="xp",dungeons=true,role="DAMAGER"},
         DungeonCatalog={version="1.60.1",build="70862",entries={ref=d}}}
     for _,file in ipairs({"State.lua","Planner/Eligibility.lua","Planner/Chains.lua","Planner/Travel.lua","Planner/Gear.lua",
-        "Planner/Progression.lua","Planner/Supplies.lua","Planner/Dungeon.lua","Planner/DungeonRoute.lua","Planner/DungeonTasks.lua",
+        "Planner/Progression.lua","Planner/Supplies.lua","Planner/Dungeon.lua","Planner/DungeonRoute.lua","Planner/DungeonWalk.lua","Planner/DungeonTasks.lua",
         "Planner/TaskGuide.lua","Planner/TaskQueue.lua","Planner/Planner.lua","Planner/Selection.lua","UI/Main.lua","UI/Tracker.lua"}) do
         assert(loadfile(file))("AiLeveling",B)
     end
@@ -936,4 +936,36 @@ run("副本接取点可临时导航，乘船接取后恢复原行程",function()
     eq(B.Navigation.manual,nil);eq(B.char.taskBatch,batch)
     B.finish()
 end)
+run("内置路线使用正确的门，按目标区分首领、拾取、楼层和副本外的后续",function()
+    local B,s,data=fixture()
+    for _,file in ipairs({"Data/Dungeons.lua","Data/DungeonPaths.lua"}) do assert(loadfile(file))("AiLeveling",B) end
+    local D=B.Dungeon
+    local fort=D.Catalog()["reference:3039"]
+    s.quests={[94982]={objectives={{type="item",targetId=267086,text="莫格之眼"}}},
+        [94972]={objectives={{type="item",targetId=267104,text="暮光宝典"}}}}
+    s.inInstance,s.instanceId,s.instanceDifficultyId=true,3039,1
+    local steps={{kind="objective",questId=94982},{kind="objective",questId=94972}}
+    D.SortRunSteps(steps,fort,s)
+    eq(steps[1].questId,94972);eq(steps[1].routeCue.lootEncounter,3449)
+    D.encounterVisit={instanceId=3039,difficulty=1,kills={[3449]="纳古克"}}
+    assert(D.RunCue(fort,s,steps[1]).lootPending)
+    s.instanceDifficultyId=2
+    assert(not D.RunCue(fort,s,steps[1]).lootPending)
+    s.inInstance=false
+    local abbey=D.Catalog()["reference:189"]
+    data.maps[85]=1420
+    s.quests={[1951]={objectives={{type="item",text="能量仪祭"}}}}
+    local entry,point=D.RunEntrance(abbey,s,{kind="dungeonEnter"},data)
+    assert(entry:find("图书馆",1,true));eq(point.map,1420)
+    local noRoute=D.RunOverview(abbey,s,{{id=1951,title="能量仪祭",allowed=true,group=1,
+        position={map=1,x=.1,y=.2,entityName="交付人"}}},data)
+    assert(noRoute:find("出本交付",1,true) and not noRoute:find("入口",1,true))
+    local empty=D.Catalog()["reference:2853"]
+    local overview=D.RunOverview(empty,s,{},data)
+    assert(overview:find("暂无预收录任务",1,true) and overview:find("暂无已核实的入口",1,true))
+    s.inInstance,s.instanceId,s.position=true,2853,{map=2}
+    eq(D.TaskInstance({map=2,x=.2,y=.4},s,data),empty)
+    assert(not D.TaskInstance({map=1,x=.2,y=.4},s,data))
+end)
+
 end

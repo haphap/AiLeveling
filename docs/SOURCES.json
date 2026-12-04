@@ -643,6 +643,13 @@
   },
   "data_references": [
     {
+      "id": "Forever-dungeon-route-landmarks",
+      "atlas": "https://github.com/Pirson-s-Addons/DungeonQuestAtlas/tree/f3ec8b7e59d9980f0db40b711f46f03760ac7555/Data",
+      "license": "Pirson, MIT. See docs/LICENSE.DungeonQuestAtlas.txt.",
+      "encounters": "https://wago.tools/db2/DungeonEncounter/csv?build=1.60.1.70862",
+      "transformation": "tools/build_dungeon_paths.py joins combat order, floor pins and unambiguous wing membership to client encounter IDs. Unmatched encounters retain journal order only. An encounter landmark is not a mandatory quest."
+    },
+    {
       "id": "Forever-dungeon-equipment-browser",
       "atlas": "https://github.com/Pirson-s-Addons/DungeonQuestAtlas/tree/f3ec8b7e59d9980f0db40b711f46f03760ac7555/Data",
       "atlasVersion": "1.04, MIT, copyright 2025-2026 Pirson. Bundled notice: docs/LICENSE.DungeonQuestAtlas.txt. Later releases are excluded.",

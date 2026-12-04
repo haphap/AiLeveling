@@ -203,8 +203,19 @@ end
 function D.RunCue(d,state,step)
     if not d or not step or not step.questId then return end
     local cue=d.instanceId==349 and maraudon(state,step)
-    cue=cue or guideCue(d,state,step)
     if cue then return cue end
+    local guide=guideCue(d,state,step)
+    cue=D.WalkCue and D.WalkCue(d,state,step)
+    if cue and guide then
+        if not cue.lootPending and guide.text then
+            cue.text=guide.text
+            if cue.count and not cue.text:find(cue.count,1,true) then cue.text=cue.text.." · "..cue.count end
+        end
+        cue.rank=guide.rank or cue.rank
+        cue.door=guide.door or cue.door
+        cue.atlas=guide.atlas or cue.atlas
+    end
+    if cue or guide then return cue or guide end
     local p=step.position
     if step.kind=="objective" and p and p.entityName then
         local kind=step.targetKind or p.targetKind
@@ -226,10 +237,10 @@ end
 
 -- Explicit entrance navigation has no quest ID. Select a wing from unfinished
 -- quests; quest-specific navigation uses its own source and respects player locks.
-function D.RunEntrance(d,state,action)
-    if d.instanceId~=349 and not D.atlasWings[d.instanceId] and not action.questId then return end
+function D.RunEntrance(d,state,action,data)
+    data=data or A.Data
     local cue=D.RunCue(d,state,action)
-    if (not action.questId or d.instanceId==349) and not (cue and cue.door) then
+    if (D.atlasWings[d.instanceId] or d.instanceId==349) and (not action.questId or d.instanceId==349) and not (cue and cue.door) then
         local best
         for id,active in pairs(state.quests or {}) do
             if (d.quests and (d.quests[state.faction] or {})[id]) and not active.ready and
@@ -258,7 +269,9 @@ function D.RunEntrance(d,state,action)
         local door=cue and cue.door or "橙门"
         return "从凄凉之地长矛谷进洞，三岔口走"..(door=="紫门" and "左侧紫门" or "右侧橙门").."。"..(cue and cue.text or "")
     end
-    if cue and cue.text and not cue.door then return (d.entryHint or ("从"..d.title.."入口进入。"))..cue.text end
+    local approach,gate
+    if D.WalkEntrance then approach,gate=D.WalkEntrance(d,state,cue and cue.atlas,data) end
+    if cue and cue.text and not cue.door then return (approach or d.entryHint or ("从"..d.title.."入口进入。"))..cue.text,gate end
     if cue and cue.door then
         local ns=_G.DF_NS
         local entry=ns and ns.DungeonEntry and ns.DungeonEntry[cue.atlas]
@@ -267,8 +280,9 @@ function D.RunEntrance(d,state,action)
             and entry[2]>=0 and entry[2]<=100 and entry[3]>=0 and entry[3]<=100 then
             point={map=entry[1],x=entry[2]/100,y=entry[3]/100,label=d.title.." · "..cue.door}
         end
-        return "从"..d.title.."的"..cue.door.."进入。"..(cue.text or ""),point
+        return (approach or "").."从"..d.title.."的"..cue.door.."进入。"..(cue.text or ""),point or gate
     end
+    return approach,gate
 end
 
 -- Use the same ranks for the tracker, the group itinerary and its next action.
@@ -349,7 +363,7 @@ end
 -- The detail panel can show connecting passages and boss-only stops that the
 -- quest log cannot advance automatically. Live reminders still use quest state.
 function D.RunOverview(d,state,rows,data)
-    local before,inside,after={},{},{}
+    local before,inside,insideHandins,after,unlocated={},{},{},{},{}
     local relevant,wings={},{}
     local entryAction,entryRank
     local function noteWing(cue,action)
@@ -372,15 +386,23 @@ function D.RunOverview(d,state,rows,data)
             local who=row.position and row.position.entityName or kind=="turnin" and row.recipientName
             local text=({turnin="交付",accept="接取",objective="完成"})[kind].."《"..row.title.."》"
             local hint=cue and cue.text or who or (row.position and row.position.travelHint)
-            local dest=here and inside or kind=="turnin" and after or before
-            dest[#dest+1]={rank=cue and cue.rank or math.huge,text=text..(hint and " · "..hint or ""),id=id}
+            local located=row.areaId or row.position and (not row.position.areaOnly or row.position.sourceAreaId)
+            local dest=here and inside or kind=="turnin" and (located and after or unlocated) or before
+            dest[#dest+1]={encounter=cue and cue.encounter,rank=cue and cue.rank or math.huge,text=text..(hint and " · "..hint or ""),id=id}
             if kind~="turnin" and data.db and data.GetQuest then
                 local q=data:GetQuest(id,state)
-                local pos=q and data:Target(q,{position=state.position,quests={[id]={ready=true}},completed=state.completed,faction=state.faction})
+                local readyState=setmetatable({quests={[id]={ready=true}}},{__index=state})
+                local pos=q and data:Target(q,readyState)
                 local contact=q and data:Recipient(q,pos)
-                if pos and D.TaskInstance(pos,state,data)~=d and contact and contact.entityName then
-                    local zone=pos.map and C_Map and C_Map.GetMapInfo(pos.map)
-                    after[#after+1]={id=id,rank=math.huge,text="交《"..row.title.."》 · "..(zone and zone.name and zone.name.." · " or "")..contact.entityName}
+                if contact and contact.entityName then
+                    local area=not pos and data.UnmappedTargetArea and data:UnmappedTargetArea(q,readyState)
+                    local recipientInstance=D.TaskInstance(pos,state,data,area)
+                    local zone=pos and pos.map and C_Map and C_Map.GetMapInfo(pos.map)
+                    local located=area or pos and (not pos.areaOnly or pos.sourceAreaId)
+                    local dest=recipientInstance==d and insideHandins or located and after or unlocated
+                    dest[#dest+1]={id=id,rank=math.huge,text="交《"..row.title.."》 · "..
+                        (zone and zone.name and zone.name.." · " or "")..contact.entityName}
+                    if recipientInstance==d then needsVisit=true end
                 end
                 if q and d.instanceId~=349 then
                     local goals,points,areas
@@ -403,11 +425,11 @@ function D.RunOverview(d,state,rows,data)
                             area=data:UnmappedTargetArea(q,state,i)
                         end
                         if not o.finished and D.TaskInstance(point,state,data,area)==d then
-                            local target={kind="objective",questId=id,objectiveIndex=i,position=point,targetId=o.targetId,targetKind=o.targetKind}
+                            local target={kind="objective",questId=id,objectiveIndex=i,position=point,targetId=o.targetId,targetKind=o.targetKind,text=o.text}
                             local run=D.RunCue(d,state,target)
                             noteWing(run,target)
-                            inside[#inside+1]={id=id,objective=i,rank=run and run.rank or math.huge,text=row.title.." · "..(o.text or "完成任务目标")..
-                                (point and point.entityName and point.entityName~=o.text and (" · "..point.entityName) or "")}
+                            inside[#inside+1]={id=id,objective=i,encounter=run and run.encounter,rank=run and run.rank or math.huge,
+                                text=row.title.." · "..(run and run.text or o.text or "完成任务目标")}
                         end
                     end
                 end
@@ -424,7 +446,8 @@ function D.RunOverview(d,state,rows,data)
         for _,step in ipairs(list) do text[#text+1]=step.text end
         return text
     end
-    local hint=needsVisit and D.RunEntrance(d,state,entryAction or {kind="dungeonEnter"})
+    local preview=not next(relevant)
+    local hint=(needsVisit or preview) and D.RunEntrance(d,state,entryAction or {kind="dungeonEnter"},data)
     local entrance=d.entrances and d.entrances[1]
     local map=entrance and data.maps and data.maps[entrance[1]]
     local info=map and C_Map and C_Map.GetMapInfo(map)
@@ -436,12 +459,14 @@ function D.RunOverview(d,state,rows,data)
         for i,line in ipairs(lines) do steps[#steps+1]=i..". "..line end
     end
     section("进本前",ordered(before))
-    if needsVisit then section("入口",{entryText}) end
+    if needsVisit or preview then
+        section("入口",{(hint or entrance or d.entryHint) and entryText or "当前版本暂无已核实的入口位置。"})
+    end
     local ns=_G.DF_NS
     local flows=ns and (ns.DungeonQuestFlow or ns.EnsureDungeonQuestFlow and ns.EnsureDungeonQuestFlow())
     local single=ns and ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[d.instanceId]
     local side=state.faction=="Alliance" and "A" or state.faction=="Horde" and "H"
-    local covered={}
+    local covered,guideWings={},{}
     local atlases=D.atlasWings[d.instanceId] or {single}
     if d.instanceId==349 then
         section("洞穴与两翼",maraWalk(state,relevant))
@@ -470,7 +495,7 @@ function D.RunOverview(d,state,rows,data)
                     end
                     if #text>0 and (not hasQuest or wanted) then lines[#lines+1]=table.concat(text) end
                 end
-                if #lines>0 then section(D.wingLabels[atlas] or "本内走法",lines) end
+                if #lines>0 then section(D.wingLabels[atlas] or "本内走法",lines);guideWings[atlas]=true end
             end
         end
     end
@@ -479,7 +504,16 @@ function D.RunOverview(d,state,rows,data)
     for _,row in ipairs(inside) do
         if row.objective or not (covered[row.id] or expanded[row.id]) then other[#other+1]=row end
     end
+    if D.WalkSections and (needsVisit or preview) and (d.instanceId~=349 or preview) and
+        (not single or not guideWings[single]) then
+        other=D.WalkSections(d,state,wings,other,section,guideWings)
+    end
     section("本内任务",ordered(other))
+    if preview then
+        local refs=d.quests and d.quests[state.faction]
+        section("任务清单",{refs and next(refs) and "当前没有可执行的副本任务。" or
+            "当前阵营暂无预收录任务。接到本内任务后，按任务日志安排目标与交付。"})
+    end
     local batch=A.plan and A.plan.taskBatch
     local journey=batch and batch.id==d.id and batch.journey
     if journey then
@@ -489,6 +523,8 @@ function D.RunOverview(d,state,rows,data)
         end
         for _,row in ipairs(after) do row.rank=byId[row.id] or row.rank end
     end
+    section("目标完成后在本内交付",ordered(insideHandins))
     section("出本交付",ordered(after))
+    section("交付地点待确认",ordered(unlocated))
     return #steps>0 and table.concat(steps,"\n\n") or "当前没有可安排的副本任务。"
 end

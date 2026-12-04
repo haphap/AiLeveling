@@ -769,6 +769,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
         TaskRewards=function() return {count=2,ready=1,unknownXP=0,xp=100} end,
         GroupStatus=function() end,EncounterProgress=function() end,TaskActivityText=function() end}
     assert(loadfile("Planner/DungeonRoute.lua"))("AiLeveling",B)
+    assert(loadfile("Planner/DungeonWalk.lua"))("AiLeveling",B)
     B.Travel={Walk=function() end}
     local direction,scored=0,0
     ui.Dungeon.TaskDirection=function() direction=direction+1;return "查看宝箱" end

@@ -1501,7 +1501,7 @@ local function dungeonNotice(notice,roster)
     end
     local here=roster.map and not A.state.inInstance and A.state.position and roster.map==A.state.position.map
         or A.state.inInstance and roster.visit==(A.state.instanceId or A.state.instanceName)
-    if here and roster.encounters and next(roster.encounters) and UnitGUID and A.Merchant and
+    if here and roster.encounters and (next(roster.encounters) or next(roster.afterKill or {})) and UnitGUID and A.Merchant and
         not A.char.paused and not A.state.dead and not A.error then
         local visit=roster.visit and A.Dungeon.encounterVisit
         if visit and visit.instanceId==roster.visit and visit.difficulty==A.state.instanceDifficultyId then
@@ -2546,15 +2546,23 @@ local function dungeonEncounters(inside,state,hints)
                     local goal=identities[i]
                     if goal and not o.finished and (not step.insideObjectives or step.insideObjectives[i]) then
                         if goal.kind=="npc" then add(goal.id,i,o.text)
+                        elseif goal.kind=="object" then add("object:"..goal.id,i,o.text)
                         elseif goal.kind=="killcredit" then
                             for _,npc in ipairs(goal.npcIds or {}) do add(npc,i,o.text) end
                         elseif goal.kind=="item" then
                             if guide.items and guide.items[goal.id] then sources[#sources+1]=guide.items[goal.id] end
                             for _,npc in ipairs(A.Data.db.Item.Get(goal.id,"npcDrops") or {}) do add(npc,i,o.text) end
+                            for _,object in ipairs(A.Data.db.Item.Get(goal.id,"objectDrops") or {}) do add("object:"..object,i,o.text) end
                         end
                     end
                 end
                 if #sources>0 then step.runHint=table.concat(sources,"；") end
+            end
+            local cue=step.routeCue
+            if cue and cue.lootEncounter then
+                local list=afterKill[cue.lootEncounter] or {}
+                list[#list+1]=entry(step.objectiveIndex,cue.lootText)
+                afterKill[cue.lootEncounter]=list
             end
         else
             local npc=p and p.entityKind=="npc" and p.entityId or step.targetKind=="npc" and step.targetId
@@ -2620,7 +2628,7 @@ local function dungeonGuideSteps(d,state)
             local point,item=row.position,row.pickupItem
             local area,index=row.areaId,row.objectiveIndex
             local hits=row.insideObjectives
-            if hits and not hits[index] then point,area,index=hits.point,hits.area,hits.first end
+            if hits and (hits.rank or not hits[index]) then point,area,index=hits.point,hits.area,hits.first end
             local kind=({"turnin","objective","accept"})[row.group]
             local instance=A.Dungeon.TaskInstance(point,state,A.Data,area)
             local detail=kind=="objective" and d.instanceId==349 and A.Data.DungeonObjectiveStep and A.Data:DungeonObjectiveStep(row.id,state)
@@ -2751,7 +2759,12 @@ function UI:DungeonTrackerModel(state,action)
         roster.dungeon,roster.revision,roster.indexReady,roster.kills=dungeon,state.revision,A.indexReady,kills
         roster.byQuest={}
         for _,step in ipairs(roster.inside) do roster.byQuest[step.questId]=step end
+    elseif roster.progressRevision~=state.questProgressRevision and dungeon and A.Dungeon.RunCue then
+        for _,step in ipairs(roster.inside) do
+            if step.kind=="objective" then step.routeCue=A.Dungeon.RunCue(dungeon,state,step) end
+        end
     end
+    roster.progressRevision=state.questProgressRevision
     local model={dungeonName=state.instanceName or dungeon and dungeon.title or "地下城",dungeonId=dungeon and dungeon.id,
         title="副本任务",rows={},objectives={},along={}}
     local statuses={accept="未接取",objective="进行中",turnin="可交付"}
@@ -2843,7 +2856,28 @@ function UI:DungeonTrackerModel(state,action)
                 if first.routeCue and first.routeCue.text then model.instruction=model.instruction.." · "..first.routeCue.text
                 elseif first.progress~="" then model.instruction=model.instruction.." · "..first.progress
                 elseif first.objectives[1] then model.instruction=model.instruction.." · "..(first.objectives[1].text or "") end
-                if second then model.instruction=model.instruction.."\n接下来 · "..second.title end
+                local along
+                for _,step in ipairs(roster.inside) do
+                    local c=step.routeCue
+                    if c and c.along and step.questId~=first.questId and not step.related and not step.blocked and
+                        (not c.atlas or not first.routeCue or not first.routeCue.atlas or c.atlas==first.routeCue.atlas) then
+                        along=step;break
+                    end
+                end
+                local sameQuest
+                local active=state.quests[first.questId]
+                if first.routeCue and first.routeCue.encounter and active then
+                    local selected=roster.byQuest[first.questId]
+                    for i,o in ipairs(active.objectives or {}) do
+                        if selected and not o.finished and (not selected.insideObjectives or selected.insideObjectives[i]) and
+                            i~=selected.objectiveIndex and (tonumber(o.numRequired) or 0)>1 then
+                            sameQuest=o.text;break
+                        end
+                    end
+                end
+                if sameQuest then model.instruction=model.instruction.."\n沿途 · "..sameQuest
+                elseif along then model.instruction=model.instruction.."\n沿途 · "..along.title.." · "..along.routeCue.text
+                elseif second then model.instruction=model.instruction.."\n接下来 · "..second.title end
             end
             for i,row in ipairs(remaining) do row.number=i;row.runOrder=row.group~="focus" end
             for _,row in ipairs(ordered) do if byId[row.questId] then remaining[#remaining+1]=row end end

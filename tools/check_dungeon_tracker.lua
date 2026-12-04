@@ -1,7 +1,7 @@
 -- Run with the pinned database and the same arguments as tools/quest_runtime.lua.
 local root=assert(arg[1])
 local A,db=dofile(root.."/tools/quest_runtime.lua")
-for _,file in ipairs({"Planner/DungeonTasks.lua","Planner/DungeonRoute.lua","UI/Main.lua","UI/Tracker.lua"}) do
+for _,file in ipairs({"Data/DungeonPaths.lua","Planner/DungeonTasks.lua","Planner/DungeonRoute.lua","Planner/DungeonWalk.lua","UI/Main.lua","UI/Tracker.lua"}) do
     assert(loadfile(root.."/"..file))("AiLeveling",A)
 end
 local s=dofile(root.."/tests/fixtures.lua").State()
@@ -15,8 +15,29 @@ C_Timer={After=function() end}
 -- Optional installed journal. The addon must also work with QuestieDB alone.
 if arg[8] then
     DF_NS={}
-    for _,name in ipairs({"InstanceMap","DungeonEntry","DungeonQuests","DungeonQuestFlow"}) do
+    for _,name in ipairs({"InstanceMap","DungeonEntry","DungeonQuests","DungeonQuestFlow","Route"}) do
         assert(loadfile(arg[8].."/Data_"..name..".lua"))("DungeonsForever",DF_NS)
+    end
+end
+if arg[7]=="no-floors" then
+    local hidden,outdoor={},{}
+    for _,d in pairs(A.Dungeon.Catalog()) do
+        for _,area in ipairs(d.areas or {}) do
+            local map=A.Data.maps[area]
+            if map then hidden[map]=true end
+        end
+        for _,gate in ipairs(d.entrances or {}) do
+            local map=A.Data.maps[gate[1]]
+            if map then outdoor[map]=true end
+        end
+        for _,stop in ipairs(A.DungeonCatalog.routeStops[d.instanceId] or {}) do
+            if stop.map then hidden[stop.map]=true end
+        end
+    end
+    local native=C_Map.GetMapInfo
+    C_Map.GetMapInfo=function(map)
+        if hidden[map] and not outdoor[map] then return nil end
+        return native(map)
     end
 end
 local checked=0
@@ -199,14 +220,14 @@ assert(instructions():find("刚出现的扎尔塔"))
 print("PASS route: orange pool, alternate purple entry, both real drops, Celebras, optional scepter shortcut, post-Princess pickup")
 
 -- A book belongs to the library even though the cathedral guide recaps all four wings.
-if arg[8] then
+do
     local abbey=A.Dungeon.Catalog()["reference:189"]
     local id,item=s.faction=="Alliance" and 1050 or 1049,s.faction=="Alliance" and 5536 or 5535
     s.inInstance=false;s.instanceId=nil;s.quests={[id]={objectives={{type="item",targetId=item}}}}
     local cue=A.Dungeon.RunCue(abbey,s,{kind="objective",questId=id})
     assert(cue and cue.door=="图书馆" and cue.text,cue and cue.door)
     local hint,gate=A.Dungeon.RunEntrance(abbey,s,{kind="dungeonEnter"})
-    assert(hint:find("图书馆",1,true) and gate.map==1420)
+    assert(hint:find("图书馆",1,true) and gate and gate.map==1420)
     local rows={{id=id,title="书籍",allowed=true,group=2,areaId=796}}
     local route=A.Dungeon.RunOverview(abbey,s,rows,A.Data)
     assert(route:find("驯犬者洛克希") and route:find(s.faction=="Alliance" and "泰坦神话" or "堕落者纲要"))
@@ -217,3 +238,103 @@ if arg[8] then
     assert(route:find("出本交付") and route:find("交付人") and not route:find("入口"))
     print("PASS route: correct faction library book, library-only instructions, actual door and hand-in-only itinerary")
 end
+
+-- Verify catalog coverage independently of current character level and the optional guide.
+local D=A.Dungeon
+local withTasks,withBosses,withStops,withEntrance,targets,questCount=0,0,0,0,0,0
+for _,instance in pairs(D.Catalog()) do
+    local d=instance
+    s.quests,s.completed,s.bags={}, {}, {}
+    s.instanceId,s.inInstance,s.instanceDifficultyId=d.instanceId,true,1
+    local title=D.RunOverview(d,s,{},A.Data)
+    local hasBoss,hasStop=false,false
+    for _,record in ipairs(A.DungeonCatalog.routeStops[d.instanceId] or {}) do
+        local encounter=A.DungeonCatalog.encounters[record.id]
+        assert(encounter.instanceId==d.instanceId)
+        if encounter.difficultyId==0 or encounter.difficultyId==1 then
+            hasBoss=true;hasStop=hasStop or record.stop
+            assert(title:find(encounter.title,1,true),d.title.." · "..encounter.title)
+        end
+    end
+    if hasBoss then withBosses=withBosses+1 end
+    if hasStop then withStops=withStops+1 end
+    if #d.entrances>0 or d.entryHint then
+        withEntrance=withEntrance+1
+        assert(not title:find("暂无已核实的入口位置",1,true),d.title)
+    end
+    if next(d.quests.Alliance) or next(d.quests.Horde) then withTasks=withTasks+1 end
+    for id,relation in pairs(d.quests[s.faction]) do
+        if relation~="preparation" then
+            local q=A.Data:GetQuest(id,s)
+            if q then
+                local goals,points,_,areas=A.Data:ReferenceObjectiveTargets(q,s)
+                s.quests[id]={title=q.title,objectives=goals}
+                local included=false
+                for i,o in ipairs(goals) do
+                    local point=points and points[i]
+                    local area=areas and areas[i]
+                    if D.TaskInstance(point,s,A.Data,area)==d then
+                        local cue=D.RunCue(d,s,{kind="objective",questId=id,objectiveIndex=i,position=point,
+                            targetId=o.targetId,targetKind=o.targetKind,text=o.text})
+                        assert(cue and cue.text and cue.text~="",d.title.." "..id.." "..o.text)
+                        if cue.encounter then assert(A.DungeonCatalog.encounters[cue.encounter].instanceId==d.instanceId) end
+                        targets=targets+1;included=true
+                    end
+                end
+                if included then questCount=questCount+1 end
+                s.quests[id]=nil
+            end
+        end
+    end
+end
+assert(withTasks==29 and withBosses==32 and withStops==22 and withEntrance==33)
+assert(questCount>100 and targets>150,questCount.." quests, "..targets.." goals")
+print(string.format("PASS all 39 maps: %d with indexed quests, %d with entrance, %d with normal encounters, %d with atlas order; %d quests / %d located objectives (%s)",withTasks,withEntrance,withBosses,withStops,questCount,targets,s.faction))
+
+local fort=D.Catalog()["reference:3039"]
+local eye=s.faction=="Alliance" and 94982 or 94968
+local book=s.faction=="Alliance" and 94972 or 94984
+s.quests={
+    [eye]={title="莫格之眼",objectives={{type="item",text="莫格之眼",targetKind="item",targetId=267086,numRequired=1,numFulfilled=0}}},
+    [book]={title="暮光宝典",objectives={{type="item",text="暮光宝典",targetKind="item",targetId=267104,numRequired=1,numFulfilled=0}}},
+}
+s.instanceId,s.instanceDifficultyId=3039,1
+local function step(id) return {kind="objective",questId=id,areaId=16842,title=s.quests[id].title} end
+local stages={step(eye),step(book)}
+D.SortRunSteps(stages,fort,s)
+assert(stages[1].questId==book,stages[1].questId)
+D.encounterVisit={instanceId=3039,difficulty=1,count=1,kills={[3449]="纳古克"}}
+local cue=D.RunCue(fort,s,step(book))
+assert(cue.text:find("拾取纳古克掉落的暮光宝典",1,true) and cue.lootPending)
+s.revision=s.revision+1
+local display=hud:DungeonTrackerModel(s)
+assert(hud.tracker.instanceRoster.afterKill[3449] and display.instruction:find("拾取",1,true))
+s.quests[book].ready=true
+s.revision=s.revision+1;hud:DungeonTrackerModel(s)
+assert(not hud.tracker.instanceRoster.afterKill[3449])
+D.encounterVisit=nil
+
+local city=D.Catalog()["reference:2970"]
+s.instanceId,s.inInstance=2970,true
+s.quests={[95791]={objectives={{type="monster",targetId=260353,text="盐水先知验尸官",numFulfilled=2,numRequired=3},
+    {type="monster",targetId=260042,text="德雷德莱斯船长",numFulfilled=0,numRequired=1}}}}
+local side=D.WalkCue(city,s,{questId=95791,kind="objective",objectiveIndex=1})
+local captain=D.WalkCue(city,s,{questId=95791,kind="objective",objectiveIndex=2})
+assert(side.along and side.text:find("2/3",1,true) and not side.encounter)
+assert(captain.encounter==3476 and captain.text:find("德雷德莱斯船长",1,true))
+s.quests[95791].objectives[1].finished=true
+assert(D.WalkCue(city,s,{questId=95791,kind="objective"}).encounter==3476)
+print("PASS Krol'dok book before eye, boss loot reminder clears on quest credit, Drowned City incidental mob and captain are separate")
+-- A count change refreshes the visible cue without invalidating a full plan.
+local trinkets=95789
+s.quests={[trinkets]={title="可疑的盐水先知",objectives={{type="item",targetKind="item",targetId=270333,
+    text="注入巫毒的神器",numRequired=8,numFulfilled=2}}}}
+s.revision=s.revision+1
+local ui=hud:DungeonTrackerModel(s)
+assert(ui.instruction:find("2/8",1,true),ui.instruction)
+local inside=hud.tracker.instanceRoster.inside
+s.quests[trinkets].objectives[1].numFulfilled=7
+s.questProgressRevision=(s.questProgressRevision or 0)+1
+ui=hud:DungeonTrackerModel(s)
+assert(inside==hud.tracker.instanceRoster.inside and ui.instruction:find("7/8",1,true),ui.instruction)
+print("PASS live partial item credit refreshes the next cue without rebuilding the dungeon roster")

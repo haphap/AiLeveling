@@ -53,6 +53,11 @@ function D.TaskInstance(position,state,data,areaId)
         return instance
     end
     local map,seen,instance=position.map,{},nil
+    if state.inInstance and state.position and map and map==state.position.map then
+        local floor=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+        local current=catalog.entries["reference:"..tostring(state.instanceId)]
+        if current and floor and floor.mapType==4 then return current end
+    end
     while map and map>0 and not seen[map] do
         seen[map]=true
         -- Some dungeon areas use their outdoor entrance map; that map alone cannot identify the instance.
@@ -194,7 +199,7 @@ function D.TaskApproach(action,state,data)
         end
     end
     local hint,door
-    if D.RunEntrance then hint,door=D.RunEntrance(instance,state,action) end
+    if D.RunEntrance then hint,door=D.RunEntrance(instance,state,action,data) end
     nearest=door or fastest or nearest
     return {kind="dungeonEnter",questAction=questAction,questId=action.questId,title=action.title,position=nearest,siteName=instance.title,
         text=hint or instance.entryHint or "前往"..instance.title.."入口，进入副本后继续任务。"}
@@ -334,6 +339,7 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
     end
     local localObjectives={}
     for id,active in pairs(state.quests) do
+        if active.header and active.header==d.title then refs[id]=refs[id] or "category" end
         -- One quest can span several maps; its nearest objective alone cannot establish dungeon membership.
         if state.inInstance and state.instanceId==d.instanceId and not active.ready and
             #(active.objectives or {})>1 and data.ObjectiveTargets then
@@ -349,7 +355,11 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
                     if D.TaskInstance(point,state,data,area)==d then
                         local hits=localObjectives[id] or {}
                         hits[index]=true
-                        if not hits.first then hits.first,hits.point,hits.area=index,point,area end
+                        local cue=D.RunCue and D.RunCue(d,state,{kind="objective",questId=id,position=point,objectiveIndex=index})
+                        local rank=cue and cue.rank
+                        if not hits.first or rank and (not hits.rank or rank<hits.rank) then
+                            hits.first,hits.point,hits.area,hits.rank=index,point,area,rank
+                        end
                         localObjectives[id]=hits;refs[id]=refs[id] or "inside"
                     end
                 end
@@ -616,7 +626,7 @@ local function visitHandin(d,id,state,data,point)
     if not (active and active.ready) then return end
     local q=data:GetQuest(id,state)
     if not q or not A.Eligibility.Check(q,state,data) then return end
-    local relation=(d.quests[state.faction] or {})[id]
+    local relation=(d.quests[state.faction] or {})[id] or (active.header==d.title and "category")
     if not relation then
         for _,area in ipairs(d.areas or {}) do if area==q.zoneOrSort then relation="category";break end end
     end
