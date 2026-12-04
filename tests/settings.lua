@@ -172,6 +172,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     slider.scripts.OnMouseUp(slider,"LeftButton")
     eq(slider.percent:GetText(),"60%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.4)
     local side=B.UI.tabs[1]:GetParent()
+    eq(B.UI.Browser.search.inputCard.fill.color[4],0.40)
     for _,percent in ipairs({0,63,100}) do
         slider:SetValue(percent)
         B:NormalizeSettings(B.settings);B.UI.Settings:Refresh()
@@ -179,6 +180,13 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         local alpha=(100-percent)/100
         eq(B.UI.tracker.background.TOPLEFT.color[4],alpha);eq(B.UI.tracker.navBackground.TOPLEFT.color[4],alpha)
         eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],alpha);eq(B.UI.detailBackground.TOPLEFT.color[4],alpha)
+        eq(side.fill.color[4],alpha*0.35)
+        eq(B.UI.tracker.activeCardSurface.fill.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.activeCardSurface.rim.edges[1].color[4],B.UI.colors.cardActiveBorder[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.activeCardBodySurface.fill.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.thenCardSurface.fill.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.Browser.goalsCard.fill.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.Browser.detailCard.fill.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
         eq(side.surface,nil);eq(B.UI.details.alpha,1)
         eq(B.UI.tracker.menu.surface[1].color[4],0)
     end
