@@ -186,6 +186,12 @@ function D.StarterDrop(item,state,db)
     if item==10441 and not dead then
         cue.text="清完四名尖牙德鲁伊后，回去与纳拉雷克斯的信徒交谈，护送他唤出穆坦努斯。"..cue.text
     end
+    if item==2874 then
+        cue.text=dead and "范克里夫已被击败，拾取信件后在背包内右键接取" or "击败艾德温·范克里夫并拾取信件，在背包内右键接取"
+        cue.shortText=(dead and "从范克里夫身上拾信" or "击败范克里夫后拾信").."\n在背包内右键接取"
+        cue.lootText="拾取范克里夫掉落的信件"
+        cue.caution=dead and "出本前记得检查范克里夫的尸体" or "范克里夫掉落任务信，出本前记得拾取"
+    end
     local point
     if stop.map and stop.x and stop.y and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(stop.map) then
         point={map=stop.map,x=stop.x,y=stop.y,sourceAreaId=d.areas[1],label=stop.name}

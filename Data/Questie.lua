@@ -729,7 +729,7 @@ function D:Target(q, state, pickupMap)
             local held=((state.bags or {})[item] or 0)>0
             if held or not pickupItem and not next(sources[1] or {}) and not next(sources[2] or {}) then
                 local name=contactName(self,self.db.Item,item) or ("物品 #"..item)
-                pickupItem={id=item,held=held,text=(held and "使用「" or "获得并使用「")..name.."」接取任务。"}
+                pickupItem={id=item,name=name,held=held,text=(held and "使用「" or "获得并使用「")..name.."」接取任务。"}
                 if held then
                     local p=state.position
                     return p and {map=p.map,x=p.x,y=p.y,node=p.node,startItemId=item,label=name},nil,pickupItem

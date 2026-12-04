@@ -315,11 +315,11 @@ function UI:Hairline(frame,borderColor,radius)
 end
 
 -- A separately positioned background stays below the parent's artwork and labels.
-function UI:RoundedRegion(parent)
+function UI:RoundedRegion(parent,radius)
     local region=CreateFrame("Frame",nil,parent)
     region:SetFrameLevel(parent:GetFrameLevel())
     region:EnableMouse(false)
-    region.fill=roundedFill(region,metrics.controlRadius)
+    region.fill=roundedFill(region,radius or metrics.controlRadius)
     region.SetBackdropColor=function(self,...) tintFill(self.fill,...) end
     return region
 end
@@ -940,7 +940,7 @@ function UI.DungeonPickupLocation(row,state,dungeon)
     return "unknown"
 end
 
-function UI.DungeonPickupSummary(rows,state,dungeon)
+function UI.DungeonPickupSummary(rows,state,dungeon,compact)
     if not A.indexReady or state.completionKnown==false then return "正在核对副本任务…" end
     local counts={}
     local locations={inside=0,outside=0,unknown=0}
@@ -948,7 +948,7 @@ function UI.DungeonPickupSummary(rows,state,dungeon)
         if row.relation~="preparation" then
             local status=UI.DungeonPickupStatus(row,state)
             counts[status]=(counts[status] or 0)+1
-            if dungeon and status=="未接取" then
+            if dungeon and not compact and status=="未接取" then
                 local location=UI.DungeonPickupLocation(row,state,dungeon)
                 locations[location]=locations[location]+1
             end
@@ -956,6 +956,14 @@ function UI.DungeonPickupSummary(rows,state,dungeon)
     end
     local held=(counts["已接取"] or 0)+(counts["可交付"] or 0)
     local missing=counts["未接取"] or 0
+    if compact then
+        if held+missing==0 and not counts["已交付"] then
+            if counts["待确认"] then return "接取资格待核实" end
+            if counts["需前置"] then return "需前置 "..counts["需前置"] end
+            return "当前无待接任务"
+        end
+        return string.format("已接 %d/%d · 待接 %d · 已交 %d",held,held+missing,missing,counts["已交付"] or 0)
+    end
     local parts={}
     if held+missing>0 then
         parts[1]=string.format("已接 %d/%d",held,held+missing)

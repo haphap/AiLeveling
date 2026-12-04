@@ -505,7 +505,7 @@ if dungeonHUD then
     A.UI:SetTrackerNavigation(nil);A.UI:RenderTracker()
     local T=A.UI.tracker
     if sevenQuests then
-        assert(T.location:GetText():find("诺莫瑞根",1,true) and T.queueLabel:GetText()=="已接 6/7 · 本内待接 1")
+        assert(T.location:GetText():find("诺莫瑞根",1,true) and T.queueLabel:GetText()=="已接 6/7 · 待接 1 · 已交 0")
         assert(#T.model.rows==7 and T.rows[7].progress:GetText():find("克努比",1,true))
         assert(T.rows[7]:IsShown() and T.rows[7].parent==T.queueChild)
         assert(not A.UI.title:IsShown() and T.rows[2].track:IsShown() and not T.rows[7].track:IsShown())
@@ -636,14 +636,20 @@ if arg[1]=="assist" then
 end
 local tracker=A.UI.tracker
 if tracker then
-    for i,row in ipairs(tracker.rows) do
-        if row:IsShown() and row.groupRule and row.groupRule:IsShown() then
-            checkRuleGap(row.title,row.groupRule)
-            if row.progress:IsShown() then checkRuleGap(row.progress,row.groupRule) end
-            for _,goal in ipairs(row.objectives) do
-                if goal:IsShown() then checkRuleGap(goal.text,row.groupRule) end
+    if tracker.model and tracker.model.dungeonName then
+        local scale=A.UI:FontScale()
+        local previous
+        for _,row in ipairs(tracker.rows) do
+            if row:IsShown() and row.groupCard then
+                local card=row.groupCard:IsShown() and row.groupCard or row.focusBg
+                if row.section and row.section:IsShown() then
+                    assert(math.abs(verticalGap(row.section,card)-6*scale)<0.01)
+                    if previous then assert(math.abs(verticalGap(previous,row.section)-14*scale)<0.01) end
+                elseif previous then assert(math.abs(verticalGap(previous,card)-8*scale)<0.01) end
+                local icon,title=box(row.icon),box(row.title)
+                assert(math.abs(icon.y+icon.h/2-title.y-title.h/2)<0.01)
+                previous=card
             end
-            checkRuleGap(row.groupRule,tracker.rows[i+1].title)
         end
     end
     for rule,label in pairs({[tracker.queueRule]=tracker.queueLabel,[tracker.alongRule]=tracker.alongLabel}) do

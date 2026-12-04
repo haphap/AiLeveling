@@ -738,14 +738,14 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 需前置 1")
     eq(view.rows[1].questId,7);eq(view.rows[1].status.value,"副本内接")
     s.inInstance,s.instanceId,s.instanceType=true,d.instanceId,"party"
-    local function refresh()
+    local function refresh(summary)
         s.revision=s.revision+1;U:RefreshDetails();U:RenderTracker()
-        eq(U.tracker.model.queueLabel,view.pickups.value)
+        eq(U.tracker.model.queueLabel,summary)
     end
-    refresh();eq(U.tracker.rows[1].questId,7);assert(U.tracker.rows[1].progress.value:find("接取人",1,true))
+    refresh("已接 6/7 · 待接 1 · 已交 0");eq(U.tracker.rows[1].questId,7);assert(U.tracker.rows[1].progress.value:find("接取人",1,true))
     eq(view.rows[1].text.color[2],.5);eq(U.tracker.rows[1].title.color[2],.5)
     rows[7].group=1;s.quests[7]={ready=true,objectives={}}
-    refresh();view.nextPage:Click();eq(view.questPage,2);eq(view.pickups.value,"已接 7/7 · 当前可接已接齐 · 需前置 1 · 可交付 1")
+    refresh("已接 7/7 · 待接 0 · 已交 0");view.nextPage:Click();eq(view.questPage,2);eq(view.pickups.value,"已接 7/7 · 当前可接已接齐 · 需前置 1 · 可交付 1")
     local function checkedRow()
         for _,row in ipairs(view.rows) do if row.questId==7 then return row end end
         error("副本清单缺少任务 7")
@@ -754,9 +754,9 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     GetQuestDifficultyColor=oldDifficulty
     s.quests[7]=nil;s.completed[7]=true;rows[7].group=5
     rows[9].group,rows[9].allowed,rows[9].reason=3,true,nil
-    refresh();view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 已交付 1");eq(view.rows[1].questId,9)
+    refresh("已接 6/7 · 待接 1 · 已交 1");view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 已交付 1");eq(view.rows[1].questId,9)
     view.nextPage:Click();eq(checkedRow().text.color[2],U.colors.muted[2])
-    s.completionKnown=false;refresh();eq(view.pickups.value,"正在核对副本任务…")
+    s.completionKnown=false;refresh("正在核对副本任务…");eq(view.pickups.value,"正在核对副本任务…")
     B.finish()
 end)
 test("副本分层与野外任务分图，点位打开任务或对应首领装备",function()
@@ -917,7 +917,7 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     eq(pickup.badgeLabel.value,"本内")
     eq(pickup.icon.point[1],"RIGHT");eq(pickup.icon.point[2],pickup.title);eq(pickup.icon.point[3],"LEFT");eq(pickup.icon.point[5],0)
     eq(pickup.badge.point[1],"LEFT");eq(pickup.badge.point[2],pickup.title);eq(pickup.badge.point[3],"RIGHT");eq(pickup.badge.point[5],0)
-    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 本内待接 2 · 可交付 1 · 已交付 1")
+    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 待接 2 · 已交 1")
     B.state.quests[1].objectives[1].numFulfilled=4;U:RenderTracker()
     eq(T.rows[4].objectives[1].count.value,"4/6");eq(reads,1)
     local timers,oldTimer={},C_Timer
@@ -932,7 +932,7 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     B.state.quests={[1]={ready=true,title="收集零件"}};B.state.revision=(B.state.revision or 0)+1
     U:RenderTracker();eq(T.model.feedback,"任务完成 · 收集零件（本内可交）")
     eq(T.rows[1].status,"可交付");assert(T.rows[1].progress.value:find("技师",1,true))
-    eq(T.queueLabel.value,"已接 1/1 · 当前可接已接齐 · 可交付 1")
+    eq(T.queueLabel.value,"已接 1/1 · 待接 0 · 已交 0")
     timers[1]();assert(T.model.feedback)
     U:DungeonTurnedIn(1);B.state.quests={};U:RenderTracker();eq(T.model.feedback,"已交付 · 收集零件")
     timers[#timers]();U:RenderTracker();eq(T.model.feedback,nil)
