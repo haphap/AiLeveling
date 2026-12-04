@@ -102,18 +102,23 @@ function B:Create(parent)
     self.list:HookScript("OnVerticalScroll",function(_,offset) self:DrawRows(offset) end)
     self.questHeader=CreateFrame("Frame",nil,self.frame)
     enableDetailLinks(self.questHeader)
+    self.headerRule=self.questHeader:CreateTexture(nil,"ARTWORK")
+    self.headerRule:SetPoint("BOTTOMLEFT");self.headerRule:SetPoint("BOTTOMRIGHT");self.headerRule:SetHeight(1)
+    self.headerRule:SetColorTexture(unpack(colors.line))
     self.info=CreateFrame("ScrollFrame",nil,self.frame,"UIPanelScrollFrameTemplate")
     self.info:SetPoint("TOPLEFT",434,-14);self.info:SetSize(326,368)
     self.infoChild=CreateFrame("Frame",nil,self.info);self.infoChild:SetSize(330,382);self.info:SetScrollChild(self.infoChild)
     enableDetailLinks(self.infoChild)
     self.title=A.UI:Text(self.infoChild,"title",colors.white);self.title:SetPoint("TOPLEFT");self.title:SetWidth(326)
     self.detail=A.UI:Text(self.infoChild,"body",colors.white);self.detail:SetWidth(326)
-    self.goals=CreateFrame("Frame",nil,self.infoChild)
+    self.goalsWrap=CreateFrame("Frame",nil,self.infoChild)
+    self.goalsCard=A.UI:CardSurface(self.goalsWrap,colors.card,colors.cardBorder)
+    self.goalsWrap:Hide()
+    self.goals=CreateFrame("Frame",nil,self.goalsWrap)
     self.goalHeading=A.UI:Text(self.infoChild,"caption",colors.muted);self.goalHeading:SetText("目标进度")
     self.buttons={}
     for i=1,5 do
-        local create=i==1 and A.UI.Button or A.UI.ListButton
-        local b=create(A.UI,self.infoChild,"",330,function() local f=self.buttons[i].run;if f then f() end end,"body")
+        local b=A.UI:ListButton(self.infoChild,"",330,function() local f=self.buttons[i].run;if f then f() end end,"guideLabel")
         b.text:SetWordWrap(true)
         self.buttons[i]=b
     end
@@ -499,6 +504,8 @@ local function markRow(row,selected)
     row.baseColor=selected and colors.selected or colors.panel
     row:SetBackdropColor(unpack(row.baseColor))
     row.marker:SetShown(selected)
+    if row.selectRim then row.selectRim:SetShown(selected) end
+    if row.line then row.line:SetShown(not selected) end
 end
 
 function B:DrawRows(offset)
@@ -518,7 +525,9 @@ function B:DrawRows(offset)
             row.sub=A.UI:Text(row,"guideNote",colors.muted);row.sub:SetMaxLines(1)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("BOTTOMLEFT",metrics.indent+metrics.gap,0);row.line:SetPoint("BOTTOMRIGHT",-8,0);row.line:SetHeight(1)
             row.line:SetColorTexture(unpack(colors.line))
-            row.marker=row:CreateTexture(nil,"ARTWORK");row.marker:SetPoint("TOPLEFT");row.marker:SetPoint("BOTTOMLEFT");row.marker:SetWidth(2)
+            row.selectRim=A.UI:Hairline(row,colors.cardBorder)
+            row.selectRim:SetShown(false)
+            row.marker=row:CreateTexture(nil,"ARTWORK");row.marker:SetPoint("TOPLEFT");row.marker:SetPoint("BOTTOMLEFT");row.marker:SetWidth(2.5)
             row:RegisterForClicks("LeftButtonUp","RightButtonUp")
             row:SetScript("OnClick",function(f,button)
                 if button=="RightButton" and f.entry.questId then A.UI:TrackerMenu(f);return end
@@ -569,25 +578,21 @@ end
 
 function B:Action(index,label,run,enabled)
     local b=self.buttons[index];b.text:SetText(label);b.run=run;b:SetEnabled(enabled~=false);b:Show()
-    b.baseColor=index==1 and enabled~=false and colors.primary or colors.button;b:SetBackdropColor(unpack(b.baseColor))
-    b.text:SetTextColor(unpack(enabled==false and colors.muted or index==1 and colors.ink or colors.white))
+    local variant=index==1 and "primary" or index==5 and "ghost" or "secondary"
+    A.UI:StyleButton(b,variant,enabled~=false)
 end
 
 function B:PlaceActions(y,rightAligned)
     local x,bottom=0,y
-    for i,button in ipairs(self.buttons) do
+    for _,button in ipairs(self.buttons) do
         if button:IsShown() then
             button.text:SetWidth(0)
-            local w=math.min(self.info:GetWidth(),math.ceil(button.text:GetStringWidth())+24)
-            button.text:SetWidth(w-24)
+            local w=math.min(self.info:GetWidth(),math.ceil(button.text:GetStringWidth())+26)
+            button.text:SetWidth(w-20)
             if x>0 and x+w>self.info:GetWidth() then x=0;y=bottom end
             button:ClearAllPoints()
             if rightAligned then button:SetPoint("TOPRIGHT",-x,-y) else button:SetPoint("TOPLEFT",x,-y) end
-            button:SetSize(w,math.max(metrics.button,math.ceil(button.text:GetStringHeight())+8))
-            if i>1 then
-                button.baseColor=colors.panel;button:SetBackdropColor(unpack(colors.panel))
-                button.text:SetTextColor(unpack(button:IsEnabled() and colors.blue or colors.muted))
-            end
+            button:SetSize(w,math.max(metrics.button,math.ceil(button.text:GetStringHeight())+10))
             x=x+w+metrics.gap;bottom=math.max(bottom,y+button:GetHeight()+metrics.gap)
         end
     end
@@ -624,11 +629,16 @@ end
 local function newProgressChart(self,parent,states,labels,onFilter)
     local chart=CreateFrame("Frame",nil,parent)
     chart.states=states
-    chart.labels,chart.values,chart.segments,chart.legend={},{},{},{}
+    chart.cards,chart.labels,chart.values,chart.segments,chart.legend={},{},{},{},{}
     for i,label in ipairs(labels) do
-        chart.labels[i]=A.UI:Text(chart,"guideLabel",colors.muted);chart.labels[i]:SetText(label)
-        chart.values[i]=A.UI:Text(chart,"guideMetric",i==3 and colors.gold or colors.white)
+        local box=CreateFrame("Frame",nil,chart)
+        A.UI:CardSurface(box,colors.card,colors.cardBorder)
+        chart.cards[i]=box
+        chart.labels[i]=A.UI:Text(box,"guideNote",colors.muted);chart.labels[i]:SetText(label)
+        chart.values[i]=A.UI:Text(box,"guideMetric",i==3 and colors.gold or colors.white)
     end
+    chart.barTrack=chart:CreateTexture(nil,"BACKGROUND")
+    chart.barTrack:SetColorTexture(1,1,1,0.08)
     for i,status in ipairs(states) do
         local key=status.key
         local segment=chart:CreateTexture(nil,"ARTWORK");segment:SetColorTexture(unpack(status.tint))
@@ -657,17 +667,23 @@ end
 local function drawProgressChart(chart,top,width,counts,total,values,note)
     local scale=A.UI:FontScale()
     local gap=metrics.gap*scale
+    local padX,padY=10*scale,7*scale
+    local cardWidth=math.floor((width-2*gap)/3)
     chart:SetPoint("TOPLEFT",0,-top);chart:SetWidth(width);chart:Show()
     local bottom=0
     for i,value in ipairs(values) do
-        local label,number=chart.labels[i],chart.values[i]
-        label:SetPoint("TOPLEFT",(i-1)*width/3,0)
-        number:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-metrics.tight*scale)
-        number:SetWidth(width/3-gap);number:SetText(value)
-        bottom=math.max(bottom,label:GetStringHeight()+metrics.tight*scale+number:GetStringHeight())
+        local box,label,number=chart.cards[i],chart.labels[i],chart.values[i]
+        label:ClearAllPoints();label:SetPoint("TOPLEFT",padX,-padY);label:SetWidth(cardWidth-2*padX)
+        number:ClearAllPoints();number:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-metrics.tight*scale)
+        number:SetWidth(cardWidth-2*padX);number:SetText(value)
+        bottom=math.max(bottom,2*padY+label:GetStringHeight()+metrics.tight*scale+number:GetStringHeight())
+    end
+    for i,box in ipairs(chart.cards) do
+        box:ClearAllPoints();box:SetPoint("TOPLEFT",(i-1)*(cardWidth+gap),0);box:SetSize(cardWidth,bottom)
     end
     local barY=bottom+gap
-    local barHeight=7*scale
+    local barHeight=6*scale
+    chart.barTrack:ClearAllPoints();chart.barTrack:SetPoint("TOPLEFT",0,-barY);chart.barTrack:SetSize(width,barHeight)
     local offset=0
     for i,status in ipairs(chart.states) do
         local count=counts[status.key]
@@ -770,7 +786,7 @@ function B:Detail()
     for _,section in ipairs(self.regionSections or {}) do section:Hide() end
     self.info:SetHeight(self.frame:GetHeight()-18);self.detail:Show()
     if self.dungeonDetail then self.dungeonDetail:Hide() end
-    self.goals:Hide();self.goalHeading:Hide();if self.meta then self.meta:Hide() end
+    self.goals:Hide();self.goalsWrap:Hide();self.goalHeading:Hide();if self.meta then self.meta:Hide() end
     local e=self.selected
     local quest=e and e.choice
     local parent=quest and self.questHeader or self.infoChild
@@ -779,7 +795,7 @@ function B:Detail()
         for _,button in ipairs(self.buttons) do button:SetParent(parent) end
     end
     self.questHeader:SetShown(quest and true or false)
-    self.info:ClearAllPoints();self.info:SetPoint("TOPLEFT",self.questHeader,quest and "BOTTOMLEFT" or "TOPLEFT")
+    self.info:ClearAllPoints();self.info:SetPoint("TOPLEFT",self.questHeader,quest and "BOTTOMLEFT" or "TOPLEFT",0,quest and -metrics.gap or 0)
     self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT")
     self.title:SetWidth(self.info:GetWidth()-28)
     self.title:SetText(e and e.title or "")
@@ -902,10 +918,15 @@ function B:Detail()
         end
         if active and active.objectives and #active.objectives>0 then
             self.goalHeading:ClearAllPoints();self.goalHeading:SetPoint("TOPLEFT",0,-detailTop);self.goalHeading:Show()
-            detailTop=detailTop+self.goalHeading:GetStringHeight()+metrics.gap
-            self.goals:ClearAllPoints();self.goals:SetPoint("TOPLEFT",0,-detailTop);self.goals:SetWidth(self.info:GetWidth())
-            local h=A.UI:DetailObjectives(self.goals,e.choice,active.objectives,self.info:GetWidth())
-            self.goals:SetHeight(h);self.goals:Show();detailTop=detailTop+h+metrics.gap
+            detailTop=detailTop+self.goalHeading:GetStringHeight()+metrics.tight
+            local pad=10*A.UI:FontScale()
+            local wrapWidth=self.info:GetWidth()
+            self.goalsWrap:ClearAllPoints();self.goalsWrap:SetPoint("TOPLEFT",0,-detailTop);self.goalsWrap:SetWidth(wrapWidth)
+            self.goals:ClearAllPoints();self.goals:SetPoint("TOPLEFT",pad,-pad);self.goals:SetWidth(wrapWidth-2*pad)
+            local h=A.UI:DetailObjectives(self.goals,e.choice,active.objectives,wrapWidth-2*pad)
+            self.goals:SetHeight(h);self.goals:Show()
+            self.goalsWrap:SetHeight(math.max(1,h-4*A.UI:FontScale())+2*pad);self.goalsWrap:Show()
+            detailTop=detailTop+self.goalsWrap:GetHeight()+metrics.padding
         end
         for _,stage in ipairs(e.choice.stages or {}) do
             if not (active and active.objectives and active.objectives[stage.objectiveIndex or 0]) and stage.purchase and (not stage.need or stage.need<=0 or (stage.have or 0)<stage.need) then

@@ -3,16 +3,21 @@ A.UI = {fonts={},daylightFonts={},shells={}}
 local UI = A.UI
 local backgroundAlpha=0.40 -- 60% transparent
 UI.colors={
-    bg={0.078,0.094,0.145,backgroundAlpha},
-    panel={0,0,0,0}, button={0.095,0.102,0.145,backgroundAlpha},
-    primary={0.91,0.72,0.41,1}, primaryHover={1,0.82,0.52,1}, ink={0.085,0.075,0.10},
-    hover={0.22,0.24,0.32,backgroundAlpha}, selected={0.19,0.22,0.30,backgroundAlpha},
-    rowHover={0.31,0.36,0.49,backgroundAlpha}, hud={0.086,0.102,0.153,backgroundAlpha},
-    navigation={0.086,0.102,0.153,backgroundAlpha},
-    white={247/255,248/255,253/255}, muted={195/255,202/255,221/255},
-    quest={1,0.84,0.45}, gold={0.96,0.78,0.43}, green={0.52,0.91,0.65}, blue={0.59,0.80,1}, purple={0.81,0.65,1},
-    focus={0.40,0.69,0.96}, red={0.95,0.61,0.61},
-    line={0.68,0.72,0.81,0.20}, border={0.55,0.59,0.69,0.28},
+    bg={0.051,0.067,0.102,backgroundAlpha},
+    panel={0,0,0,0}, button={0.12,0.15,0.22,backgroundAlpha}, buttonBorder={1,1,1,0.14},
+    primary={0.93,0.76,0.41,1}, primaryHover={0.98,0.84,0.52,1}, primaryBorder={1,0.91,0.68,0.55}, ink={0.085,0.070,0.045},
+    hover={0.20,0.24,0.34,backgroundAlpha}, selected={0.16,0.20,0.29,backgroundAlpha},
+    rowHover={0.22,0.27,0.38,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
+    hud={0.051,0.067,0.102,backgroundAlpha},
+    navigation={0.051,0.067,0.102,backgroundAlpha},
+    card={1,1,1,0.045}, cardBorder={1,1,1,0.085},
+    cardActive={0.95,0.79,0.42,0.085}, cardActiveBorder={0.95,0.79,0.42,0.26},
+    input={0.028,0.038,0.062,0.76}, inputBorder={1,1,1,0.15},
+    pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
+    white={244/255,246/255,252/255}, muted={152/255,165/255,189/255},
+    quest={1,0.84,0.45}, gold={0.95,0.79,0.42}, green={0.43,0.91,0.66}, blue={0.49,0.77,0.98}, purple={0.81,0.65,1},
+    focus={0.40,0.72,0.98}, red={0.95,0.58,0.58},
+    line={1,1,1,0.10}, border={1,1,1,0.12}, sheen={1,1,1,0.06},
     gearText={0.765,0.793,0.868},
 }
 local colors=UI.colors
@@ -229,6 +234,48 @@ local function background(key)
     return backgroundTints[settings.backgroundStyle],(100-percent)/100
 end
 
+function UI:Hairline(frame,borderColor,sheen)
+    local edges={}
+    local function edge(layer)
+        local t=frame:CreateTexture(nil,layer or "BORDER",nil,-3)
+        edges[#edges+1]=t
+        return t
+    end
+    local top,bottom,left,right=edge(),edge(),edge(),edge()
+    top:SetPoint("TOPLEFT");top:SetPoint("TOPRIGHT");top:SetHeight(1)
+    bottom:SetPoint("BOTTOMLEFT");bottom:SetPoint("BOTTOMRIGHT");bottom:SetHeight(1)
+    left:SetPoint("TOPLEFT",0,-1);left:SetPoint("BOTTOMLEFT",0,1);left:SetWidth(1)
+    right:SetPoint("TOPRIGHT",0,-1);right:SetPoint("BOTTOMRIGHT",0,1);right:SetWidth(1)
+    local highlight
+    if sheen then
+        highlight=frame:CreateTexture(nil,"BORDER",nil,-4)
+        highlight:SetPoint("TOPLEFT",1,-1);highlight:SetPoint("TOPRIGHT",-1,-1);highlight:SetHeight(1)
+        highlight:SetColorTexture(unpack(colors.sheen))
+    end
+    local handle={edges=edges,highlight=highlight}
+    function handle:SetColor(r,g,b,a)
+        for _,t in ipairs(edges) do t:SetColorTexture(r,g,b,a or 1) end
+    end
+    function handle:SetShown(shown)
+        for _,t in ipairs(edges) do t:SetShown(shown) end
+        if highlight then highlight:SetShown(shown) end
+    end
+    handle:SetColor(unpack(borderColor or colors.border))
+    return handle
+end
+
+function UI:CardSurface(frame,fillColor,borderColor)
+    local fill=frame:CreateTexture(nil,"BACKGROUND",nil,-6)
+    fill:SetAllPoints()
+    fill:SetColorTexture(unpack(fillColor or colors.card))
+    local rim=self:Hairline(frame,borderColor or colors.cardBorder)
+    local card={fill=fill,rim=rim}
+    function card:SetFill(r,g,b,a) fill:SetColorTexture(r,g,b,a or 1) end
+    function card:SetBorder(r,g,b,a) rim:SetColor(r,g,b,a) end
+    function card:SetShown(shown) fill:SetShown(shown);rim:SetShown(shown) end
+    return card
+end
+
 function UI:BindBackground(frame,base,key,setColor)
     setColor=setColor or frame.SetBackdropColor
     local function paint()
@@ -243,6 +290,7 @@ end
 function UI:PanelBackground(frame,base,key)
     local fill=roundedFill(frame,metrics.radius)
     self:BindBackground(fill,base,key,tintFill)
+    self:Hairline(frame,colors.border,true)
     return fill
 end
 
@@ -331,15 +379,17 @@ local function daylightControlFill(frame)
 end
 
 function UI:Input(parent,opts,color)
-    color=color or colors.button
     if self.daylight then
         local input=self.daylight.Input(parent,opts)
-        daylightControlFill(input):SetColorTexture(unpack(color))
+        daylightControlFill(input):SetColorTexture(unpack(color or colors.button))
         return input
     end
     local input=CreateFrame("EditBox",nil,parent,"BackdropTemplate")
-    self:Rounded(input,metrics.controlRadius,colors.border)
-    input:SetBackdropColor(unpack(color))
+    local card=self:CardSurface(input,color or colors.input,colors.inputBorder)
+    input.SetBackdropColor=function(_,...) card:SetFill(...) end
+    input.inputCard=card
+    input:HookScript("OnEditFocusGained",function() card:SetBorder(colors.gold[1],colors.gold[2],colors.gold[3],0.55) end)
+    input:HookScript("OnEditFocusLost",function() card:SetBorder(unpack(colors.inputBorder)) end)
     local inset=opts.search and 10 or 6
     input:SetTextInsets(inset,inset,0,0)
     if opts.numeric then input:SetNumeric(true) end
@@ -397,9 +447,52 @@ function UI:ListButton(parent,label,width,callback,role)
     b.baseColor=colors.panel;b:SetBackdropColor(unpack(colors.panel))
     b.text=self:Text(b,role or "body");b.text:SetPoint("CENTER");b.text:SetText(label)
     b:SetScript("OnClick",callback)
-    b:SetScript("OnEnter",function() b:SetBackdropColor(unpack(b.baseColor==colors.primary and colors.primaryHover or colors.rowHover)) end)
-    b:SetScript("OnLeave",function() b:SetBackdropColor(unpack(b.baseColor)) end)
+    b:SetScript("OnEnter",function()
+        if b.hoverColor then b:SetBackdropColor(unpack(b.hoverColor))
+        else b:SetBackdropColor(unpack(b.baseColor==colors.primary and colors.primaryHover or b.baseColor==colors.button and colors.hover or colors.rowHover)) end
+        if b.hoverTextColor and b:IsEnabled() then b.text:SetTextColor(unpack(b.hoverTextColor)) end
+    end)
+    b:SetScript("OnLeave",function()
+        b:SetBackdropColor(unpack(b.baseColor))
+        if b.restTextColor and b:IsEnabled() then b.text:SetTextColor(unpack(b.restTextColor)) end
+    end)
     return b
+end
+
+function UI:StyleButton(b,variant,enabled)
+    enabled=enabled~=false
+    b.hoverColor,b.hoverTextColor,b.restTextColor=nil,nil,nil
+    if not b.rim and (variant=="primary" or variant=="secondary") then
+        b.rim=self:Hairline(b,colors.buttonBorder)
+    end
+    if not enabled then
+        b.baseColor=colors.card
+        b:SetBackdropColor(unpack(b.baseColor))
+        b.text:SetTextColor(unpack(colors.muted))
+        if b.rim then b.rim:SetColor(unpack(colors.cardBorder));b.rim:SetShown(variant~="ghost") end
+        return
+    end
+    if variant=="primary" then
+        b.baseColor=colors.primary
+        b:SetBackdropColor(unpack(colors.primary))
+        b.text:SetTextColor(unpack(colors.ink))
+        b.restTextColor=colors.ink
+        if b.rim then b.rim:SetColor(unpack(colors.primaryBorder));b.rim:SetShown(true) end
+    elseif variant=="secondary" then
+        b.baseColor=colors.button
+        b:SetBackdropColor(unpack(colors.button))
+        b.text:SetTextColor(unpack(colors.white))
+        b.restTextColor=colors.white
+        if b.rim then b.rim:SetColor(unpack(colors.buttonBorder));b.rim:SetShown(true) end
+    elseif variant=="ghost" then
+        b.baseColor=colors.panel
+        b.hoverColor=colors.ghostHover
+        b.restTextColor=colors.muted
+        b.hoverTextColor=colors.red
+        b:SetBackdropColor(unpack(colors.panel))
+        b.text:SetTextColor(unpack(colors.muted))
+        if b.rim then b.rim:SetShown(false) end
+    end
 end
 
 function UI:MarkChoice(button,active)
@@ -522,13 +615,15 @@ function UI:Create()
     local close=self:ListButton(self.details,"×",26,function() self.details:Hide() end,"guideName")
     close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
     self.tabs = {}
-    local side=CreateFrame("Frame",nil,self.details);side:SetSize(76,584)
-    side:SetPoint("TOPLEFT",8,-8)
+    local side=CreateFrame("Frame",nil,self.details);side:SetSize(84,598)
+    side:SetPoint("TOPLEFT",1,-1)
+    local sideFill=side:CreateTexture(nil,"BACKGROUND",nil,-6)
+    sideFill:SetAllPoints();sideFill:SetColorTexture(0,0,0,0.22)
     local divider=self.details:CreateTexture(nil,"BACKGROUND")
-    divider:SetPoint("TOPLEFT",88,-14);divider:SetPoint("BOTTOMLEFT",88,14);divider:SetWidth(1)
+    divider:SetPoint("TOPLEFT",86,-1);divider:SetPoint("BOTTOMLEFT",86,1);divider:SetWidth(1)
     divider:SetColorTexture(unpack(colors.line))
     self.detailMark=side:CreateTexture(nil,"ARTWORK")
-    self.detailMark:SetTexture(media.."compass.tga");self.detailMark:SetSize(26,26);self.detailMark:SetPoint("TOP",0,-10)
+    self.detailMark:SetTexture(media.."compass.tga");self.detailMark:SetSize(24,24);self.detailMark:SetPoint("TOP",0,-14)
     local pages={
         {1,"练级任务","compass"}, {9,"职业任务","class"}, {10,"练级区域","location"},
         {8,"专业任务","profession"}, {11,"坐骑任务","mount"}, {4,"地下城","entry"},
@@ -538,20 +633,20 @@ function UI:Create()
         local id,label,icon,heading=unpack(page)
         local b=self:ListButton(side,label,76,function() self:SelectTab(id) end,"caption")
         b.heading=heading or label
-        b:SetPoint("TOPLEFT",0,-44-(n-1)*47);b:SetHeight(46)
-        b.icon=self:Text(b,"body");b.icon:SetPoint("TOP",0,-3)
+        b:SetPoint("TOPLEFT",4,-50-(n-1)*47);b:SetHeight(44)
+        b.icon=self:Text(b,"body");b.icon:SetPoint("TOP",0,-4)
         b.icon:SetText(self:Icon(icon,14))
         b.text:ClearAllPoints();b.text:SetPoint("TOP",b.icon,"BOTTOM",0,-2)
         self.tabs[id]=b
     end
-    self.tabMark=side:CreateTexture(nil,"ARTWORK");self.tabMark:SetWidth(2)
+    self.tabMark=side:CreateTexture(nil,"ARTWORK");self.tabMark:SetWidth(2.5)
     self.detailHeading=self:Text(self.details,"title",colors.white)
     self.detailHeading:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.detailHeading:SetText("练级任务")
     self.detailRule=self.details:CreateTexture(nil,"ARTWORK")
     self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"BOTTOMLEFT",0,-metrics.tight)
     self.detailRule:SetHeight(1);self.detailRule:SetColorTexture(unpack(colors.line))
     local underline=self.details:CreateTexture(nil,"ARTWORK",nil,1)
-    underline:SetPoint("LEFT",self.detailRule,"LEFT");underline:SetSize(42,2);underline:SetColorTexture(unpack(colors.gold))
+    underline:SetPoint("LEFT",self.detailRule,"LEFT");underline:SetSize(48,2);underline:SetColorTexture(unpack(colors.gold))
     self.scroll = CreateFrame("ScrollFrame", nil, self.details, "UIPanelScrollFrameTemplate")
     self.scroll:SetPoint("TOPLEFT", 18, -96); self.scroll:SetPoint("BOTTOMRIGHT", -36, 18)
     self.scrollChild = CreateFrame("Frame", nil, self.scroll)
