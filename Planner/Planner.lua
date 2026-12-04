@@ -596,6 +596,7 @@ function P.Build(state, data, options)
         result.regionPlan and result.regionPlan.choices or result.taskChoices
     if state.inInstance and not (batch or state.locked or state.gearTarget) and A.Dungeon.InstanceHandins then
         local d=A.Dungeon.Catalog()["reference:"..tostring(state.instanceId)]
+        choices=A.Dungeon.PendingRunChoices and A.Dungeon.PendingRunChoices(choices) or choices
         local ranked=d and A.Dungeon.FirstRunChoices and A.Dungeon.FirstRunChoices(choices,d,state,true)
         choices=ranked or A.Dungeon.InstanceHandins(choices,state,data) or choices
     end

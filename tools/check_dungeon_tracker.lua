@@ -343,6 +343,19 @@ s.questProgressRevision=(s.questProgressRevision or 0)+1
 ui=hud:DungeonTrackerModel(s)
 assert(inside==hud.tracker.instanceRoster.inside and ui.instruction:find("7/8",1,true),ui.instruction)
 print("PASS live partial item credit refreshes the next cue without rebuilding the dungeon roster")
+local goal=s.quests[trinkets].objectives[1]
+goal.numFulfilled,goal.finished=8,true
+s.quests[trinkets].ready=true
+s.quests[95791]={title="德雷德莱斯船长",objectives={{type="monster",text=db.Npc.Get(260353,"name"),numRequired=3,numFulfilled=3,finished=true},
+    {type="monster",text=db.Npc.Get(260042,"name"),numRequired=1,numFulfilled=0}}}
+s.revision=s.revision+1
+ui=hud:DungeonTrackerModel(s,{kind="objective",questId=trinkets})
+local handin
+for _,row in ipairs(ui.rows) do if row.questId==trinkets then handin=row end end
+assert(handin and handin.kind=="turnin" and handin.group~="focus" and not s.completed[trinkets])
+assert(ui.instruction:find("船长",1,true) and not ui.instruction:find("7/8",1,true),ui.instruction)
+print("PASS Drowned City: eight artifacts awaiting hand-in; continue to the captain")
+
 
 -- Quest starters change from boss, to corpse, to the player's inventory.
 do

@@ -289,27 +289,49 @@ function D.RunEntrance(d,state,action,data)
 end
 
 -- Use the same ranks for the tracker, the group itinerary and its next action.
--- Unmapped steps retain their existing order, including pickup/turn-in precedence.
+-- While objectives remain, defer live hand-ins. Preserve walk order within each group.
 function D.SortRunSteps(steps,d,state)
-    local order={}
+    local order,handins={},{}
+    local pending=false
     for i,step in ipairs(steps) do
         order[step]=i
         local action=step.action or step
         step.routeCue=D.RunCue(d,state,action)
+        handins[step]=action.kind=="turnin" and (state.quests[action.questId] or {}).ready==true
+        if action.kind=="objective" and not (action.expected or action.related or action.blocked) then pending=true end
     end
     table.sort(steps,function(a,b)
+        if pending and handins[a]~=handins[b] then return handins[b] end
         local x,y=a.routeCue and a.routeCue.rank or math.huge,b.routeCue and b.routeCue.rank or math.huge
         if x~=y then return x<y end
         return order[a]<order[b]
     end)
 end
 
+local function availableRunAction(choice,localOnly)
+    local action=choice.executionAction or choice.actions[1]
+    if (not localOnly or choice.currentInstance) and not (action.expected or choice.itemShortage or choice.lowValue or
+        choice.revisitLevel or choice.entryBlocked or choice.acceptBlocked or choice.requireCheck) then return action end
+end
+
+-- Queue hand-ins until the remaining accepted objectives in this instance are done.
+function D.PendingRunChoices(choices)
+    local work,hasObjective={},false
+    for _,choice in ipairs(choices) do
+        local action=availableRunAction(choice,true)
+        if action and (action.kind=="objective" or action.kind=="accept") then
+            work[#work+1]=choice
+            if action.kind=="objective" then hasObjective=true end
+        end
+    end
+    return hasObjective and work or nil
+end
+
 function D.FirstRunChoices(choices,d,state,localOnly)
     local best,result
     for _,choice in ipairs(choices) do
-        local action=choice.executionAction or choice.actions[1]
-        if (not localOnly or choice.currentInstance) and not (choice.itemShortage or choice.lowValue or choice.revisitLevel or
-            choice.entryBlocked or choice.acceptBlocked or choice.requireCheck or action.expected) then
+        local action=availableRunAction(choice,localOnly)
+        if action then
             local cue=D.RunCue(d,state,action)
             if cue and cue.rank then
                 if not best or cue.rank<best then best,result=cue.rank,{} end

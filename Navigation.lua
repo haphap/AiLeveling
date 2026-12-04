@@ -19,6 +19,8 @@ function N.StaleAction(action,state,plan)
         if goal and goal.questId==action.questId then action=goal end
     end
     local active=(state.quests or {})[action.questId]
+    if state.inInstance and (state.instanceType=="party" or state.instanceType=="raid") and
+        active and active.ready and action.kind=="objective" then return true end
     if action.kind=="turnin" and A.State and A.State.confirmed and A.State.confirmed[action.questId] then return true end
     if action.kind=="accept" then
         local loot=action.position and action.position.pickupLoot

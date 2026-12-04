@@ -2104,14 +2104,15 @@ function UI:RenderTracker(along)
             local switchable=group=="objective" and T.instanceRoster and T.instanceRoster.dungeon and A.Dungeon.ContinueTask~=nil
             row.track:SetShown(switchable==true)
             row.trackHint:SetShown(switchable==true and item.number==1)
-            row.badge:SetShown(group=="focus" or group=="accept")
+            local ready=item.kind=="turnin"
+            row.badge:SetShown(ready or group=="focus" or group=="accept")
             if row.badge:IsShown() then
                 local accept=group=="accept"
-                local tint=accept and palette.gold or palette.blue
+                local tint=ready and palette.green or accept and palette.gold or palette.blue
                 row.badgeRim:SetColor(tint[1],tint[2],tint[3],0.30)
-                row.badgeLabel:SetText(accept and "本内" or item.status)
-                row.badgeLabel:SetTextColor(unpack(accept and palette.gold or palette.blue))
-                row.badge:SetBackdropColor(unpack(accept and palette.pillGold or palette.pillActive))
+                row.badgeLabel:SetText(ready and "待交付" or accept and "本内" or item.status)
+                row.badgeLabel:SetTextColor(unpack(tint))
+                row.badge:SetBackdropColor(unpack(ready and palette.pillReady or accept and palette.pillGold or palette.pillActive))
             end
             row.title:SetText(title)
         elseif row.groupCard then row.groupCard:Hide();row.badge:Hide();row.track:Hide();row.trackHint:Hide() end
@@ -3082,6 +3083,7 @@ function UI:DungeonTrackerModel(state,action)
     local statuses={accept="未接取",objective="进行中",turnin="可交付"}
     local seen={}
     local focus=not A.char.paused and not state.dead and (A.Navigation.manual or A.Navigation.planInstance==state.instanceId and state.instanceId) and action
+    if focus and focus.kind=="objective" and (state.quests[focus.questId] or {}).ready then focus=nil end
     local function add(step,fallbackHint,inside)
         local id=step.questId
         if not id or seen[id] or not statuses[step.kind] then return end

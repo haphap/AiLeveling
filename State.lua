@@ -319,6 +319,43 @@ function State.RouteFocus(s,stop)
     end
 end
 
+-- Item credit can arrive in the bags before the quest log updates its counters.
+local function dungeonBagObjectives(q,s)
+    local identities
+    for index,o in ipairs(q.objectives) do
+        if o.type=="item" and (not o.targetKind or o.targetKind=="item") and not o.finished and
+            type(o.numRequired)=="number" and o.numRequired>0 and (tonumber(o.numFulfilled) or 0)<o.numRequired then
+            local id=o.targetId
+            if not id and A.indexReady and A.Data.ObjectiveIdentities then
+                if not identities then
+                    local quest=A.Data:GetQuest(q.id,s)
+                    identities=quest and A.Data:ObjectiveIdentities(quest,s) or {}
+                end
+                local match=identities[index]
+                id=match and match.kind=="item" and match.id
+            end
+            if id and (s.bags[id] or 0)>=o.numRequired then
+                local copy={}
+                for k,v in pairs(o) do copy[k]=v end
+                copy.numFulfilled,copy.finished=o.numRequired,true
+                q.objectives[index]=copy
+            end
+        end
+    end
+end
+
+local function dungeonReady(id,allDone,count,state)
+    local api=C_QuestLog
+    if api.IsFailed and api.IsFailed(id) then return false end
+    local complete=api.IsComplete and api.IsComplete(id)
+    if not complete then
+        if not allDone or api.GetNumQuestObjectives and api.GetNumQuestObjectives(id)~=count then return false end
+        if A.Data.HasUnlistedObjectives and (not A.indexReady or A.Data:HasUnlistedObjectives(id,state,count)) then return false end
+    end
+    local cost=api.GetRequiredMoney and api.GetRequiredMoney(id) or 0
+    return cost<=0 or GetMoney and GetMoney()>=cost or false
+end
+
 function State:Refresh(force, manual)
     local previous, fingerprint = A.state, {}
     local restart=force
@@ -387,6 +424,8 @@ function State:Refresh(force, manual)
     s.questCount=questCount or 0
     s.questLimit=C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept()
     local questHeader
+    local inDungeon=s.inInstance and (s.instanceType=="party" or s.instanceType=="raid")
+    local dungeonAdvanced=false
     for i = 1, entries do
         local info = C_QuestLog.GetInfo(i)
         if info and info.isHeader then
@@ -395,8 +434,7 @@ function State:Refresh(force, manual)
         if info and not info.isHeader and info.questID and info.questID > 0 then
             local id = info.questID
             local nativeObjectives=C_QuestLog.GetQuestObjectives(id) or {}
-            local objectives={}
-            local q = { id = id, title = questTitle(id,info.title), level = info.level, objectives = objectives,
+            local q = { id = id, title = questTitle(id,info.title), level = info.level, objectives = {},
                 ready = C_QuestLog.ReadyForTurnIn(id) == true, logIndex = i, header = questHeader }
             if GetQuestLogSpecialItemInfo then
                 local link = GetQuestLogSpecialItemInfo(i)
@@ -410,37 +448,48 @@ function State:Refresh(force, manual)
                 end
             end
             s.quests[id] = q
-            local old=previous.quests[id]
-            if old and old.title~=q.title then A.dirty=true end
-            if not old or old.ready~=q.ready or old.header~=questHeader then restart=true end
+            for index,objective in ipairs(nativeObjectives) do q.objectives[index]=objective end
             if not questCount then s.questCount=s.questCount+1 end
-            local parts = { tostring(id), tostring(q.ready), tostring(q.level), tostring(q.itemId), tostring(q.rewardXP), questHeader or "" }
-            for index,o in ipairs(nativeObjectives) do
-                objectives[index]=o
-                local before=old and (old.objectives or {})[index]
-                local done=o.finished or (type(o.numRequired)=="number" and o.numRequired>0 and
-                    type(o.numFulfilled)=="number" and o.numFulfilled>=o.numRequired) or false
-                if done and not o.finished then
-                    local copy={};for k,v in pairs(o) do copy[k]=v end
-                    copy.finished=true;objectives[index]=copy
-                end
-                if not before or (before.finished==true)~=done or before.type~=o.type or before.targetId~=o.targetId or
-                    before.numRequired~=o.numRequired then restart=true end
-                if not before or before.numFulfilled~=o.numFulfilled or before.text~=o.text then
-                    A.dirty=true
-                    s.questProgressRevision=(previous.questProgressRevision or 0)+1
-                end
-                local label=o.text and o.text:gsub("%d+%s*/%s*%d+", "#/#"):gsub("%d+[.,]?%d*%s*%%","#%%")
-                parts[#parts+1]=table.concat({tostring(done),tostring(o.numRequired),tostring(o.type),
-                    tostring(label),tostring(o.targetKind),tostring(o.targetId)}, ":")
-            end
-            fingerprint[#fingerprint + 1] = table.concat(parts, ":")
         end
+    end
+    self:SnapshotBags(s,fingerprint)
+    for id,q in pairs(s.quests) do
+        local old=previous.quests[id]
+        if old and old.title~=q.title then A.dirty=true end
+        local parts = { tostring(id), "", tostring(q.level), tostring(q.itemId), tostring(q.rewardXP), q.header or "" }
+        local resolve=inDungeon or old and old.dungeonReady
+        if resolve and not q.ready then dungeonBagObjectives(q,s) end
+        local allDone=#q.objectives>0
+        for index,o in ipairs(q.objectives) do
+            local before=old and (old.objectives or {})[index]
+            local done=o.finished or (type(o.numRequired)=="number" and o.numRequired>0 and
+                type(o.numFulfilled)=="number" and o.numFulfilled>=o.numRequired) or false
+            if not done then allDone=false end
+            if done and not o.finished then
+                local copy={};for k,v in pairs(o) do copy[k]=v end
+                copy.finished=true;q.objectives[index]=copy
+            end
+            if not before or (before.finished==true)~=done or before.type~=o.type or before.targetId~=o.targetId or
+                before.numRequired~=o.numRequired then restart=true end
+            if not before or before.numFulfilled~=o.numFulfilled or before.text~=o.text then
+                A.dirty=true
+                s.questProgressRevision=(previous.questProgressRevision or 0)+1
+            end
+            local label=o.text and o.text:gsub("%d+%s*/%s*%d+", "#/#"):gsub("%d+[.,]?%d*%s*%%","#%%")
+            parts[#parts+1]=table.concat({tostring(done),tostring(o.numRequired),tostring(o.type),
+                tostring(label),tostring(o.targetKind),tostring(o.targetId)}, ":")
+        end
+        if resolve and not q.ready and dungeonReady(id,allDone,#q.objectives,s) then
+            q.dungeonReady,q.ready=true,true
+        end
+        parts[2]=tostring(q.ready)
+        if not old or old.ready~=q.ready or old.header~=q.header then restart=true end
+        if inDungeon and old and not old.ready and q.ready then dungeonAdvanced=true end
+        fingerprint[#fingerprint+1]=table.concat(parts,":")
     end
     for id in pairs(previous.quests) do if not s.quests[id] then restart=true end end
     if A.Selection then fingerprint[#fingerprint+1]=A.Selection:Snapshot(s) end
     if A.Chains then fingerprint[#fingerprint+1]=A.Chains:Snapshot(s) end
-    self:SnapshotBags(s,fingerprint)
     for slot = 1, 19 do
         local id = GetInventoryItemID("player", slot)
         if id then
@@ -510,7 +559,7 @@ function State:Refresh(force, manual)
             previous.inInstance~=s.inInstance or previous.instanceId~=s.instanceId or
             (previous.freeSlots==0)~=(s.freeSlots==0) or previous.ignoreRepair~=s.ignoreRepair or
             (previous.durability and previous.durability<0.2)~=(s.durability and s.durability<0.2)
-        if A.indexReady then A:Replan(restart,force and manual~=false) end
+        if A.indexReady then A:Replan(restart,dungeonAdvanced or force and manual~=false) end
         A.Navigation:RefreshPins()
         A.dirty = true
     end

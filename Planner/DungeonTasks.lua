@@ -396,7 +396,7 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
 end
 
 function D.CanContinueTask(row)
-    return row~=nil and (row.allowed and (row.position~=nil or row.areaId~=nil or row.pickupItem and row.pickupItem.held) or row.preparation~=nil)
+    return row~=nil and (row.allowed and (row.position~=nil or row.areaId~=nil or row.insideObjectives~=nil or row.pickupItem and row.pickupItem.held) or row.preparation~=nil)
 end
 
 local function belongsInTrip(row,state)
@@ -553,6 +553,20 @@ function D:ContinueTask(d,id,currentOnly)
             if not row.allowed and not row.preparation then return false,row.reason end
             if not D.CanContinueTask(row) then return false,"请先查看任务说明确认目的地" end
             local paused=A.char.paused;A.char.paused=false
+            if currentOnly and A.state.inInstance and A.state.instanceId==d.instanceId and row.group==2 and
+                (row.insideObjectives or D.TaskInstance(row.position,A.state,A.Data,row.areaId)==d) then
+                local step={kind="objective",questId=id,title=row.title,position=row.position,areaId=row.areaId,
+                    objectiveIndex=row.objectiveIndex,text="按副本任务目标继续。"}
+                local localGoal=row.insideObjectives
+                if localGoal then
+                    step.position,step.areaId,step.objectiveIndex=localGoal.point,localGoal.area,localGoal.first
+                end
+                local cue=D.RunCue and D.RunCue(d,A.state,step)
+                if cue and cue.text then step.text=cue.text end
+                if A.Navigation:Navigate(step) then return true end
+                A.char.paused=paused
+                return false,"当前目标已变化，请查看最新任务步骤"
+            end
             local ok,why=A.Selection:LockQuest(id)
             if not ok then A.char.paused=paused end
             return ok,why
@@ -934,6 +948,7 @@ function D.TaskBatchFrontier(plan,choices)
 end
 
 function D.TaskBatchStage(choices,state,data)
+    if state.inInstance and D.PendingRunChoices then choices=D.PendingRunChoices(choices) or choices end
     local preferred,here,pickups,preparation={},{},{},{}
     local handins,insideHandins,unfinished={},{},false
     local groups={}

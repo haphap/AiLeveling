@@ -931,7 +931,8 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     B.Dungeon.Tasks=function() return {{id=1,title="收集零件",allowed=true,group=1,position={entityName="技师"}}} end
     B.state.quests={[1]={ready=true,title="收集零件"}};B.state.revision=(B.state.revision or 0)+1
     U:RenderTracker();eq(T.model.feedback,"任务完成 · 收集零件（本内可交）")
-    eq(T.rows[1].status,"可交付");assert(T.rows[1].progress.value:find("技师",1,true))
+    eq(T.rows[1].status,"可交付");eq(T.rows[1].badgeLabel.value,"待交付");assert(T.rows[1].badge:IsShown())
+    assert(T.rows[1].progress.value:find("技师",1,true))
     eq(T.queueLabel.value,"已接 1/1 · 待接 0 · 已交 0")
     timers[1]();assert(T.model.feedback)
     U:DungeonTurnedIn(1);B.state.quests={};U:RenderTracker();eq(T.model.feedback,"已交付 · 收集零件")

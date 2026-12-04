@@ -65,6 +65,44 @@ run("本次副本的野外交付跨过读图逐项接续，普通任务和新接
     B.Selection:Automatic();s.inInstance=false;B.Dungeon:TaskBatchSnapshot(s,previous)
     eq(B.char.taskBatch,nil)
 end)
+run("副本内点选收集任务后达标，保留整组并导航下一项，最后再交",function()
+    local B,s,data,q,d=fixture()
+    d.id="reference:42";B.DungeonCatalog.entries[d.id]=d
+    s.completed[3]=true
+    s.inInstance,s.instanceType,s.instanceId,s.position=true,"party",42,{map=2,x=0.1,y=0.3}
+    s.quests[1]={objectives={{text="材料",type="item",numRequired=8,numFulfilled=7}}}
+    s.quests[2]={objectives={{text="首领",type="monster",numRequired=1,numFulfilled=0}}}
+    local target=data.Target
+    data.Target=function(self,quest,state)
+        local point=target(self,quest,state)
+        if quest.id==1 then point.map=2 end -- Its recipient is right beside the player.
+        return point
+    end
+    assert(B.Dungeon:StartTaskBatch(d.id))
+    assert(loadfile("Navigation.lua"))("AiLeveling",B)
+    local nav=B.Navigation
+    nav.Distance=F.Navigation.Distance
+    nav.RefreshPins=function() end;nav.Update=function() end
+    B.QuestAssist={Update=function() end}
+    assert(B.Dungeon:ContinueTask(d,1,true));assert(nav.manual)
+    eq(nav:Current().questId,1);assert(B.char.taskBatch);eq(B.char.locked,nil)
+    s.quests[1].objectives[1]={text="材料",type="item",numFulfilled=8,numRequired=8,finished=true}
+    s.quests[1].ready=true;s.revision=s.revision+1
+    assert(nav.StaleAction({kind="objective",questId=1,targetId=81,itemGain=2},s,{revision=s.revision,itemStock={[81]=8}}))
+    local p=plan(s,data,B.settings,B);B.plan=p;nav:SetPlan(p)
+    eq(nav:Current().kind,"objective");eq(nav:Current().questId,2)
+    eq(nav.manual,nil);eq(s.completed[1],nil);assert(s.taskBatch.baselines[1])
+    local function questGroup()
+        for _,row in ipairs(B.Dungeon.Tasks(d,s,data)) do if row.id==1 then return row.group end end
+    end
+    eq(questGroup(),1)
+    local batch=s.taskBatch;s.taskBatch=nil
+    p=plan(s,data,B.settings,B);eq(p.fallback.kind,"objective");eq(p.fallback.questId,2)
+    s.taskBatch=batch;s.quests[2].ready=true;s.revision=s.revision+1
+    p=plan(s,data,B.settings,B);eq(p.fallback.kind,"turnin");eq(p.fallback.questId,1)
+    s.quests[1]=nil;s.completed[1]=true;B.State:Refresh()
+    p=plan(s,data,B.settings,B);eq(p.fallback.kind,"dungeonLeave");eq(p.fallback.questId,2)
+end)
 run("接齐本外任务才提醒返程炉石，绑定和入本后收起",function()
     local B,s,data,quests=fixture()
     assert(loadfile("Services.lua"))("AiLeveling",B)

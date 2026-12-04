@@ -861,6 +861,14 @@ local function dungeonAreas(q,state)
         catalog.objectiveAreas and catalog.objectiveAreas[q.id]
 end
 
+-- Some scripted quests have a final trigger or server criteria beyond the visible counters.
+function D:HasUnlistedObjectives(id,state,count)
+    local q=self:GetQuest(id,state)
+    local facts=q and q.taskFacts
+    return self.db.Quest.Get(id,"triggerEnd")~=nil or
+        facts and (facts.complex or #(facts.objectives or {})>count)
+end
+
 function D:DeliveryOnly(q,state)
     local active=state.quests[q.id]
     if active and #(active.objectives or {})>0 or math.floor((q.specialFlags or 0)/2)%2==1 or
