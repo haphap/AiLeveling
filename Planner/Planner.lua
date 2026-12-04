@@ -61,8 +61,8 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
             return
         end
         local position,unavailable,pickupItem=data:Target(q,state)
-        local areaId,objectiveIndex
-        if not position and data.UnmappedTargetArea then areaId,objectiveIndex=data:UnmappedTargetArea(q,state) end
+        local areaId,objectiveIndex=pickupItem and pickupItem.areaId
+        if not position and not areaId and data.UnmappedTargetArea then areaId,objectiveIndex=data:UnmappedTargetArea(q,state) end
         local instance=A.Dungeon and A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(position,state,data,areaId) or
             A.Dungeon and A.Dungeon.TaskPvP and A.Dungeon.TaskPvP(position,state,data,areaId)
         local held=pickupItem and pickupItem.held
@@ -71,6 +71,7 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
             areaId=areaId,objectiveIndex=position and position.objectiveIndex or objectiveIndex,
             text=({accept="前往任务发布者，查看并接取任务。",objective="按任务日志继续完成目标。",turnin="目标已完成，前往任务交付者。"})[kind]}
         if pickupItem then
+            action.pickupItem=pickupItem
             action.text=pickupItem.text
             action.startItemId=held and pickupItem.id or nil
         elseif kind=="accept" and position and position.startItemId then

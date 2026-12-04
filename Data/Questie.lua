@@ -805,7 +805,16 @@ function D:Target(q, state, pickupMap)
     if best then return best end
     if (sourceCount>0 or offeredOnly) and unavailable==sourceCount then return nil,true end
     -- The journal category and a starter item's drop area are not the quest giver's position.
-    if not active then return nil,nil,pickupItem end
+    if not active then
+        if pickupItem and #sources[3]==1 and A.Dungeon and A.Dungeon.StarterDrop then
+            local cue,point,area=A.Dungeon.StarterDrop(pickupItem.id,state,self.db)
+            if cue then
+                pickupItem.cue,pickupItem.text,pickupItem.areaId=cue,cue.text,area
+                return point,nil,pickupItem
+            end
+        end
+        return nil,nil,pickupItem
+    end
     if self:UnmappedTargetArea(q,state) then return end
     local point=self:QuestAreaTarget(q,state)
     if point then

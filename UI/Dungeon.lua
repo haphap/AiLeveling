@@ -13,7 +13,7 @@ function UI:TaskDirection(row)
         local q=A.Data:GetQuest(id)
         local unavailable
         if q then point,unavailable,item=A.Data:Target(q,A.state) end
-        area=not point and q and A.Data.UnmappedTargetArea and A.Data:UnmappedTargetArea(q,A.state)
+        area=item and item.areaId or not point and q and A.Data.UnmappedTargetArea and A.Data:UnmappedTargetArea(q,A.state)
         if unavailable then return "前置任务接取点暂不可用" end
     end
     local active=A.state.quests[id]
@@ -25,6 +25,8 @@ function UI:TaskDirection(row)
     local label
     if destination and destination.startItemId then
         label="使用「"..(destination.label or "任务物品").."」接取"
+    elseif kind=="accept" and item and item.cue and action.kind=="accept" then
+        label=item.text
     elseif destination and destination.sourceKind=="patrol" then
         label=destination.travelHint
     elseif destination then

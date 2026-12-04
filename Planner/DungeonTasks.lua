@@ -245,7 +245,8 @@ local function taskRow(id,relation,state,data,localObjectives,deferGear)
             status=="turnedIn" and not q.repeatable and 5 or allowed and 3 or 4
         local point,unavailable,pickupItem,areaId,objectiveIndex
         if allowed then point,unavailable,pickupItem=data:Target(q,state) end
-        if allowed and not point and not unavailable and data.UnmappedTargetArea then
+        areaId=pickupItem and pickupItem.areaId
+        if allowed and not areaId and not point and not unavailable and data.UnmappedTargetArea then
             local area,index=data:UnmappedTargetArea(q,state)
             if D.TaskInstance(nil,state,data,area) then areaId,objectiveIndex=area,index end
         end
@@ -341,18 +342,25 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
     for id,active in pairs(state.quests) do
         if active.header and active.header==d.title then refs[id]=refs[id] or "category" end
         -- One quest can span several maps; its nearest objective alone cannot establish dungeon membership.
-        if state.inInstance and state.instanceId==d.instanceId and not active.ready and
-            #(active.objectives or {})>1 and data.ObjectiveTargets then
+        local goals=active.objectives or {}
+        if state.inInstance and state.instanceId==d.instanceId and not active.ready and data.ObjectiveTargets and
+            (#goals>1 or goals[1] and (goals[1].type=="item" or goals[1].targetKind=="item")) then
             local q=data:GetQuest(id,state) or {id=id,title=active.title}
             local points={}
             for _,point in ipairs(data:ObjectiveTargets(q,state)) do
                 if point.objectiveIndex then points[point.objectiveIndex]=point end
             end
-            for index,objective in ipairs(active.objectives) do
+            for index,objective in ipairs(goals) do
                 if not objective.finished then
                     local point=points[index]
                     local area=not point and data.UnmappedTargetArea and data:UnmappedTargetArea(q,state,index)
-                    if D.TaskInstance(point,state,data,area)==d then
+                    local localGoal=D.TaskInstance(point,state,data,area)==d
+                    -- A quest filed under an outdoor zone can have an unlocated boss drop.
+                    if not localGoal and (not point or point.approximate or point.areaOnly) and D.WalkCue then
+                        local loot=D.WalkCue(d,state,{kind="objective",questId=id,objectiveIndex=index})
+                        if loot and loot.lootEncounter then point,area,localGoal=nil,d.areas[1],true end
+                    end
+                    if localGoal then
                         local hits=localObjectives[id] or {}
                         hits[index]=true
                         local cue=D.RunCue and D.RunCue(d,state,{kind="objective",questId=id,position=point,objectiveIndex=index})

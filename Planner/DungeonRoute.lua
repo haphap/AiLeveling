@@ -202,12 +202,15 @@ end
 
 function D.RunCue(d,state,step)
     if not d or not step or not step.questId then return end
+    local item=step.kind=="accept" and step.pickupItem
+    if item and item.held then return {text=item.text} end
+    if item and item.cue and item.cue.instance==d.instanceId then return item.cue end
     local cue=d.instanceId==349 and maraudon(state,step)
     if cue then return cue end
     local guide=guideCue(d,state,step)
     cue=D.WalkCue and D.WalkCue(d,state,step)
     if cue and guide then
-        if not cue.lootPending and guide.text then
+        if not cue.lootPending and not cue.interaction and guide.text then
             cue.text=guide.text
             if cue.count and not cue.text:find(cue.count,1,true) then cue.text=cue.text.." · "..cue.count end
         end
@@ -378,8 +381,8 @@ function D.RunOverview(d,state,rows,data)
         if row.allowed and row.group<=3 and not (state.skipped or {})[id] and not (state.chainDeferred or {})[id] then
             relevant[id]=true
             local kind=({"turnin","objective","accept"})[row.group]
-            local action={kind=kind,questId=id,title=row.title,position=row.position,objectiveIndex=row.objectiveIndex}
-            local here=D.TaskInstance(row.position,state,data,row.areaId)==d or row.insideObjectives~=nil
+            local action={kind=kind,questId=id,title=row.title,position=row.position,objectiveIndex=row.objectiveIndex,pickupItem=row.pickupItem}
+            local here=D.TaskInstance(row.position,state,data,row.areaId)==d or row.insideObjectives~=nil or row.pickupItem and row.pickupItem.held
             local cue=D.RunCue(d,state,action)
             if here or kind~="turnin" then needsVisit=true end
             if here then noteWing(cue,action) end

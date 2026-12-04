@@ -85,7 +85,12 @@ assert(rows[s.faction=="Alliance" and 7065 or 7064].group=="outsideAccept")
 assert(rows[7066].group=="accept" and roster.encounters[12238] and roster.afterKill[429])
 assert(rows[7044].group=="objective" and rows[7044].progress:find("诺克赛恩") and rows[7044].progress:find("维利塔恩"))
 assert(roster.encounters[12236] and roster.encounters[13282])
+-- Both corpses must work even if the group clears purple before orange.
+assert(roster.afterKill[422] and roster.afterKill[424])
 goals[1].finished=true
+s.questProgressRevision=(s.questProgressRevision or 0)+1
+hud:DungeonTrackerModel(s)
+assert(roster.afterKill[422] and not roster.afterKill[424] and not roster.encounters[12236])
 rows,roster=render()
 assert(rows[7044].progress=="诺克赛恩掉落魔棒" and not roster.encounters[12236])
 s.quests[7044].ready=true
@@ -338,3 +343,85 @@ s.questProgressRevision=(s.questProgressRevision or 0)+1
 ui=hud:DungeonTrackerModel(s)
 assert(inside==hud.tracker.instanceRoster.inside and ui.instruction:find("7/8",1,true),ui.instruction)
 print("PASS live partial item credit refreshes the next cue without rebuilding the dungeon roster")
+
+-- Quest starters change from boss, to corpse, to the player's inventory.
+do
+    local starters={{36,373,2874,639,2747},{43,6981,10441,3654,592},{47,6522,17008,4421,2778},
+        {109,3373,10454,5709,3584},{229,5089,12780,9568,275},{2998,95664,270866,260326,3482},{2998,95810,270865,260326,3482}}
+    s.quests,s.bags,s.completed,s.taskBatch,s.level={},{},{},nil,60
+    s.inInstance,s.instanceDifficultyId=true,1
+    local verified=0
+    for _,link in ipairs(starters) do
+        local map,id,item,npc,encounter=unpack(link)
+        s.instanceId=map
+        D.encounterVisit=nil
+        local q=A.Data:GetQuest(id,s)
+        local point,issue,pickup=A.Data:Target(q,s)
+        assert(not issue and pickup and pickup.cue and pickup.cue.npc==npc and pickup.cue.encounter==encounter,id)
+        local d=D.Catalog()["reference:"..map]
+        assert(D.TaskInstance(point,s,A.Data,pickup.areaId)==d)
+        if A.Eligibility.Check(q,s,A.Data) then
+            local rows,roster=render()
+            assert(rows[id] and rows[id].group=="accept" and roster.encounters[npc] and roster.afterKill[encounter],id)
+            D.encounterVisit={instanceId=map,difficulty=1,count=1,kills={[encounter]=true}}
+            rows,roster=render()
+            assert(rows[id].progress:find("已被击败",1,true) and roster.afterKill[encounter],id)
+            s.bags[item]=1
+            rows,roster=render()
+            assert(rows[id].progress:find("使用",1,true) and not rows[id].progress:find("击败",1,true))
+            local function stillNotified()
+                for _,warning in ipairs(roster.afterKill[encounter] or {}) do
+                    if warning.step.questId==id then return true end
+                end
+            end
+            assert(not stillNotified())
+            s.quests[id]={title=q.title,ready=true}
+            rows,roster=render()
+            assert(not stillNotified() and rows[id] and rows[id].group~="accept")
+            s.quests[id],s.completed[id],s.bags[item]=nil,true,nil
+            rows=render()
+            assert(not rows[id])
+            verified=verified+1
+        end
+    end
+    assert(verified>=3)
+    assert(not D.StarterDrop(8623,s,db))
+    D.encounterVisit=nil
+    print("PASS seven unique starter links; "..verified.." eligible pickups through hand-in, including corpse and bag transitions ("..s.faction..")")
+end
+
+-- Cross-instance objectives recorded under an outdoor quest category remain local
+-- even when the client and database provide no floor pin for this stage.
+do
+    local id=96075
+    local q=A.Data:GetQuest(id,s)
+    s.completed,s.bags={},{}
+    s.quests={[id]={title=q.title,objectives={
+        {type="item",targetKind="item",targetId=272019},{type="item",targetKind="item",targetId=272018},
+        {type="item",targetKind="item",targetId=272017}}}}
+    local oldTargets,oldArea=A.Data.ObjectiveTargets,A.Data.UnmappedTargetArea
+    function A.Data:ObjectiveTargets(quest,...)
+        if quest.id==id then return {} end
+        return oldTargets(self,quest,...)
+    end
+    function A.Data:UnmappedTargetArea(quest,...)
+        if quest.id~=id then return oldArea(self,quest,...) end
+    end
+    s.instanceId=230
+    local _,roster=render()
+    assert(roster.byQuest[id] and roster.afterKill[2790] and not roster.afterKill[275])
+    s.instanceId=229
+    _,roster=render()
+    assert(roster.byQuest[id] and roster.afterKill[275] and roster.afterKill[3069] and not roster.afterKill[2790])
+    s.quests[id].objectives[2].finished=true
+    s.questProgressRevision=s.questProgressRevision+1
+    hud:DungeonTrackerModel(s)
+    for _,entry in ipairs(roster.afterKill[275] or {}) do assert(entry.step.questId~=id) end
+    assert(roster.afterKill[3069] and roster.byQuest[id].objectiveIndex==3)
+    A.Data.ObjectiveTargets,A.Data.UnmappedTargetArea=oldTargets,oldArea
+    s.quests={[2770]={objectives={{type="item",targetId=8707}}}}
+    s.instanceId=209
+    local cue=D.RunCue(D.Catalog()["reference:209"],s,{kind="objective",questId=2770,objectiveIndex=1})
+    assert(cue.text:find("敲锣",1,true))
+    print("PASS cross-instance credit without pins, and Zul'Farrak summoning instructions")
+end

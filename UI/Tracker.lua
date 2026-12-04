@@ -2666,13 +2666,13 @@ local runHints={
 }
 
 -- Bind alerts to actual units for this quest stage, including item drops with no map pin.
-local function dungeonEncounters(inside,state,hints)
+local function dungeonEncounters(inside,state,hints,dungeon)
     local byNpc,afterKill={},{}
     local order=0
     for _,step in ipairs(inside) do
         local id,kind=step.questId,step.kind
         local guide=hints and hints[id] or {}
-        step.runHint=step.runHint or guide[kind]
+        step.runHint=step.dungeonStep and step.dungeonStep.text or guide[kind]
         local function entry(index,hint)
             order=order+1
             local label=({accept="接取",turnin="交付",objective="完成"})[kind]
@@ -2684,6 +2684,16 @@ local function dungeonEncounters(inside,state,hints)
             if not npc then return end
             byNpc[npc]=byNpc[npc] or {}
             byNpc[npc][#byNpc[npc]+1]=entry(index,hint)
+        end
+        local registered={}
+        local function after(encounter,index,hint)
+            if not encounter then return end
+            local key=encounter..":"..(index or 0)
+            if registered[key] or not index and registered[encounter] then return end
+            registered[key],registered[encounter]=true,true
+            local list=afterKill[encounter] or {}
+            list[#list+1]=entry(index,hint)
+            afterKill[encounter]=list
         end
         local p=step.position
         if step.dungeonStep then
@@ -2708,6 +2718,11 @@ local function dungeonEncounters(inside,state,hints)
                         elseif goal.kind=="killcredit" then
                             for _,npc in ipairs(goal.npcIds or {}) do add(npc,i,o.text) end
                         elseif goal.kind=="item" then
+                            if dungeon and A.Dungeon.WalkCue then
+                                local cue=A.Dungeon.WalkCue(dungeon,state,{kind="objective",questId=id,objectiveIndex=i,
+                                    targetKind="item",targetId=goal.id,position=i==step.objectiveIndex and p or nil})
+                                if cue then after(cue.lootEncounter,i,cue.lootText) end
+                            end
                             if guide.items and guide.items[goal.id] then sources[#sources+1]=guide.items[goal.id] end
                             for _,npc in ipairs(A.Data.db.Item.Get(goal.id,"npcDrops") or {}) do add(npc,i,o.text) end
                             for _,object in ipairs(A.Data.db.Item.Get(goal.id,"objectDrops") or {}) do add("object:"..object,i,o.text) end
@@ -2717,19 +2732,20 @@ local function dungeonEncounters(inside,state,hints)
                 if #sources>0 then step.runHint=table.concat(sources,"；") end
             end
             local cue=step.routeCue
-            if cue and cue.lootEncounter then
-                local list=afterKill[cue.lootEncounter] or {}
-                list[#list+1]=entry(step.objectiveIndex,cue.lootText)
-                afterKill[cue.lootEncounter]=list
+            local selected=active and (active.objectives or {})[step.objectiveIndex]
+            if cue and cue.lootEncounter and (not selected or not selected.finished) then
+                after(cue.lootEncounter,step.objectiveIndex,cue.lootText)
             end
         else
             local npc=p and p.entityKind=="npc" and p.entityId or step.targetKind=="npc" and step.targetId
             add(npc,nil,step.runHint or step.text)
             if kind=="accept" and guide.afterEncounter then
                 add(guide.boss,nil,step.runHint)
-                local list=afterKill[guide.afterEncounter] or {}
-                list[#list+1]=entry(nil,step.runHint)
-                afterKill[guide.afterEncounter]=list
+                after(guide.afterEncounter,nil,step.runHint)
+            elseif kind=="accept" and step.pickupItem and step.pickupItem.cue then
+                local cue=step.pickupItem.cue
+                add(cue.npc,nil,cue.text)
+                after(cue.lootEncounter,nil,cue.lootText)
             end
         end
     end
@@ -2793,7 +2809,7 @@ local function dungeonGuideSteps(d,state)
             local here=instance==d or item and item.held
             if detail then here=detail.area==2100 or detail.inventory end
             local action={kind=kind,questId=row.id,title=row.title,questLevel=row.questLevel,position=point,areaId=area,
-                objectiveIndex=index,insideObjectives=hits,text=item and item.text}
+                objectiveIndex=index,insideObjectives=hits,pickupItem=item,text=item and item.text}
             local group=other
             if here then
                 group=inside
@@ -2820,7 +2836,7 @@ local function dungeonGuideSteps(d,state)
         end
     end
     if A.Dungeon.SortRunSteps then A.Dungeon.SortRunSteps(inside,d,state) end
-    return inside,other,UI.DungeonPickupSummary(rows,state,d),dungeonEncounters(inside,state,runHints[d.instanceId])
+    return inside,other,UI.DungeonPickupSummary(rows,state,d),dungeonEncounters(inside,state,runHints[d.instanceId],d)
 end
 
 local function questStepHint(action)
@@ -2910,17 +2926,27 @@ function UI:DungeonTrackerModel(state,action)
     end
     local encounter=A.Dungeon.encounterVisit
     local kills=encounter and encounter.instanceId==visit and encounter.count or 0
-    if not roster.inside or roster.dungeon~=dungeon or roster.revision~=state.revision or roster.indexReady~=A.indexReady or roster.kills~=kills then
+    local rebuild=not roster.inside or roster.dungeon~=dungeon or roster.revision~=state.revision or roster.indexReady~=A.indexReady or roster.kills~=kills
+    local progressChanged=roster.progressRevision~=state.questProgressRevision
+    if not rebuild and progressChanged then
+        for _,step in ipairs(roster.inside) do
+            local quest=step.kind=="objective" and state.quests[step.questId]
+            local goal=quest and (quest.objectives or {})[step.objectiveIndex]
+            if goal and goal.finished then rebuild=true;break end
+        end
+    end
+    if rebuild then
         if dungeon and A.indexReady then
             roster.inside,roster.other,roster.pickups,roster.encounters,roster.afterKill=dungeonGuideSteps(dungeon,state)
         else roster.inside,roster.other,roster.pickups,roster.encounters,roster.afterKill={},{},nil,nil,nil end
         roster.dungeon,roster.revision,roster.indexReady,roster.kills=dungeon,state.revision,A.indexReady,kills
         roster.byQuest={}
         for _,step in ipairs(roster.inside) do roster.byQuest[step.questId]=step end
-    elseif roster.progressRevision~=state.questProgressRevision and dungeon and A.Dungeon.RunCue then
+    elseif progressChanged and dungeon and A.Dungeon.RunCue then
         for _,step in ipairs(roster.inside) do
             if step.kind=="objective" then step.routeCue=A.Dungeon.RunCue(dungeon,state,step) end
         end
+        roster.encounters,roster.afterKill=dungeonEncounters(roster.inside,state,runHints[dungeon.instanceId],dungeon)
     end
     roster.progressRevision=state.questProgressRevision
     local model={dungeonName=state.instanceName or dungeon and dungeon.title or "地下城",dungeonId=dungeon and dungeon.id,
