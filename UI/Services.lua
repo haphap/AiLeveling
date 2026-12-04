@@ -12,8 +12,9 @@ function U:Create(parent)
         tab:SetPoint("TOPLEFT",(i-1)*144,0);self.tabs[kind]=tab
     end
     self.previous=A.UI:Button(self.frame,"上一项",84,function() self:Move(-1) end);self.previous:SetPoint("TOPLEFT",0,-38)
-    self.label=A.UI:Text(self.frame,"caption");self.label:SetPoint("TOPLEFT",94,-44);self.label:SetWidth(82)
+    self.label=A.UI:Text(self.frame,"caption");self.label:SetPoint("LEFT",self.previous,"RIGHT",A.UI.metrics.gap,0);self.label:SetJustifyH("CENTER")
     self.next=A.UI:Button(self.frame,"下一项",84,function() self:Move(1) end);self.next:SetPoint("TOPLEFT",166,-38)
+    self.label:SetPoint("RIGHT",self.next,"LEFT",-A.UI.metrics.gap,0)
     self.choose=A.UI:Button(self.frame,"安排此服务",196,function()
         local ok,why=A.Services:Pick(self.preview,self.revision)
         self.message=ok and "已安排服务。" or why;A.UI:SelectTab(7)

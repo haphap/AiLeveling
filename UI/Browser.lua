@@ -438,49 +438,6 @@ function B:Refresh(mode,reuse,opening)
     local modeChanged=self.mode~=mode
     if modeChanged then self.message=nil;self.statusFilter="all" end
     local hasStatusFilters=mode~=4 and mode~=10
-    if modeChanged or self.layoutScale~=scale then
-        self.layoutScale=scale
-        local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or mode==1 and 328 or 256
-        local split=listWidth+20
-        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,A.UI.details:GetHeight()-2*metrics.guidePadding)
-        local searchY=math.ceil(A.UI.detailHeading:GetStringHeight())+metrics.guidePadding
-        local searchHeight=math.max(metrics.button,math.ceil(metrics.hit*scale))
-        self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",0,-searchY);self.search:SetSize(listWidth,searchHeight)
-        self.searchHint:ClearAllPoints();self.searchHint:SetPoint("LEFT",self.search,"LEFT",A.UI.daylight and 26 or 10,0)
-        self.searchHint:SetText(({[4]="搜索地下城名称",[10]="搜索区域名称"})[mode] or "搜索任务名称或编号")
-        local filterY=searchY+searchHeight+metrics.gap
-        local filterH=math.ceil(22*scale)
-        local chipW=math.floor((listWidth-3*4)/4)
-        for i,btn in ipairs(self.statusFilters) do
-            btn:SetShown(hasStatusFilters)
-            if hasStatusFilters then
-                btn:ClearAllPoints();btn:SetPoint("TOPLEFT",(i-1)*(chipW+4),-filterY);btn:SetSize(chipW,filterH)
-            end
-        end
-        local summaryY=hasStatusFilters and (filterY+filterH+metrics.gap) or filterY
-        self.summary:ClearAllPoints();self.summary:SetPoint("TOPLEFT",0,-summaryY)
-        self.summary:SetWidth(listWidth);self.summary:SetJustifyH("LEFT")
-        if mode==1 then
-            self.summary:ClearAllPoints();self.summary:SetPoint("TOPRIGHT",self.frame,"TOPLEFT",listWidth,0)
-            self.summary:SetWidth(listWidth*0.55);self.summary:SetJustifyH("RIGHT")
-            A.UI.detailRule:SetWidth(listWidth)
-        end
-        self.levelFilter:SetShown(mode==4)
-        local listY=summaryY+math.ceil(metrics.hit*scale)
-        if mode==1 then listY=summaryY end
-        if mode==4 then
-            self.levelFilter:ClearAllPoints();self.levelFilter:SetPoint("TOPLEFT",0,-listY)
-            self.levelFilter:SetSize(listWidth,searchHeight);listY=listY+searchHeight+metrics.tight
-        end
-        self.list:ClearAllPoints();self.list:SetPoint("TOPLEFT",0,-listY)
-        self.list:SetSize(listWidth,self.frame:GetHeight()-listY);self.child:SetWidth(listWidth)
-        self.divider:ClearAllPoints();self.divider:SetPoint("TOPLEFT",split,0);self.divider:SetPoint("BOTTOMLEFT",split,0)
-        self.questHeader:ClearAllPoints();self.questHeader:SetPoint("TOPLEFT",split+metrics.guidePadding,0)
-        local right=self.frame:GetWidth()-split-metrics.guidePadding-24
-        self.questHeader:SetWidth(right);self.info:SetWidth(right);self.infoChild:SetWidth(right)
-        self.title:SetWidth(right-28);self.detail:SetWidth(right)
-        if modeChanged then self.list:SetVerticalScroll(0);self.info:SetVerticalScroll(0) end
-    end
     for _,btn in ipairs(self.statusFilters) do
         if hasStatusFilters then A.UI:MarkChoice(btn,self.statusFilter==btn.filterKey) end
     end
@@ -549,6 +506,51 @@ function B:Refresh(mode,reuse,opening)
         summary="没有匹配的"..(({[4]="地下城",[10]="练级区域"})[mode] or "任务")
     end
     self.summary:SetText(summary)
+    local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or mode==1 and 328 or 256
+    self.summary:SetWidth(mode==1 and listWidth*.55 or listWidth)
+    local headingHeight=math.max(A.UI.detailHeading:GetStringHeight(),mode==1 and self.summary:GetStringHeight() or 0)
+    A.UI:LayoutDetailRule(listWidth,headingHeight)
+    if modeChanged or self.layoutScale~=scale or self.layoutHeadingHeight~=headingHeight then
+        self.layoutScale,self.layoutHeadingHeight=scale,headingHeight
+        local split=listWidth+20
+        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,A.UI.details:GetHeight()-2*metrics.guidePadding)
+        local searchY=math.ceil(headingHeight)+metrics.guidePadding
+        local searchHeight=math.max(metrics.button,math.ceil(metrics.hit*scale))
+        self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",0,-searchY);self.search:SetSize(listWidth,searchHeight)
+        self.searchHint:ClearAllPoints();self.searchHint:SetPoint("LEFT",self.search,"LEFT",A.UI.daylight and 26 or 10,0)
+        self.searchHint:SetText(({[4]="搜索地下城名称",[10]="搜索区域名称"})[mode] or "搜索任务名称或编号")
+        local filterY=searchY+searchHeight+metrics.gap
+        local filterH=math.ceil(22*scale)
+        local chipW=math.floor((listWidth-3*4)/4)
+        for i,btn in ipairs(self.statusFilters) do
+            btn:SetShown(hasStatusFilters)
+            if hasStatusFilters then
+                btn:ClearAllPoints();btn:SetPoint("TOPLEFT",(i-1)*(chipW+4),-filterY);btn:SetSize(chipW,filterH)
+            end
+        end
+        local summaryY=hasStatusFilters and (filterY+filterH+metrics.gap) or filterY
+        self.summary:ClearAllPoints();self.summary:SetPoint("TOPLEFT",0,-summaryY)
+        self.summary:SetJustifyH("LEFT")
+        if mode==1 then
+            self.summary:ClearAllPoints();self.summary:SetPoint("TOPRIGHT",self.frame,"TOPLEFT",listWidth,0)
+            self.summary:SetJustifyH("RIGHT")
+        end
+        self.levelFilter:SetShown(mode==4)
+        local listY=summaryY+math.ceil(metrics.hit*scale)
+        if mode==1 then listY=summaryY end
+        if mode==4 then
+            self.levelFilter:ClearAllPoints();self.levelFilter:SetPoint("TOPLEFT",0,-listY)
+            self.levelFilter:SetSize(listWidth,searchHeight);listY=listY+searchHeight+metrics.tight
+        end
+        self.list:ClearAllPoints();self.list:SetPoint("TOPLEFT",0,-listY)
+        self.list:SetSize(listWidth,self.frame:GetHeight()-listY);self.child:SetWidth(listWidth)
+        self.divider:ClearAllPoints();self.divider:SetPoint("TOPLEFT",split,0);self.divider:SetPoint("BOTTOMLEFT",split,0)
+        self.questHeader:ClearAllPoints();self.questHeader:SetPoint("TOPLEFT",split+metrics.guidePadding,0)
+        local right=self.frame:GetWidth()-split-metrics.guidePadding-24
+        self.questHeader:SetWidth(right);self.info:SetWidth(right);self.infoChild:SetWidth(right)
+        self.title:SetWidth(right-28);self.detail:SetWidth(right)
+        if modeChanged then self.list:SetVerticalScroll(0);self.info:SetVerticalScroll(0) end
+    end
     self.filtered=rows
     self.rowPitch=math.ceil((self.mode==1 and 62 or metrics.hit+18+metrics.tight)*scale)
     local height=math.max(1,#rows*self.rowPitch)
@@ -659,13 +661,13 @@ function B:DrawRows(offset)
             local showMeasure=self.mode==1 and measure~="" and not entry.reason and not choice.unlock and not choice.revisitLevel
             row.score:SetShown(showMeasure)
             if showMeasure then
-                row.score:SetText(measure);row.score:SetPoint("TOPRIGHT",-pad,-top-math.max(18*scale,row.text:GetStringHeight()+2*scale))
+                row.score:SetText(measure);row.score:SetPoint("TOPRIGHT",-pad,-top-row.text:GetStringHeight()-metrics.tight*scale)
                 local stage=choice.executionAction or (choice.actions or {})[1]
                 local point=stage and (stage.recipient or stage.position)
                 local place=point and (point.zoneName or point.entityName) or ""
                 row.sub:SetText((entry.current and color(gold,"推荐先做") or "")..(entry.current and place~="" and " · " or "")..place)
             end
-            row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-2*scale);row.sub:SetWidth(math.max(1,width-inset-pad-(showMeasure and row.score:GetStringWidth()+metrics.gap or 0)))
+            row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-metrics.tight*scale);row.sub:SetWidth(math.max(1,width-inset-pad-(showMeasure and row.score:GetStringWidth()+metrics.gap*scale or 0)))
             row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",pad,0);row.line:SetPoint("BOTTOMRIGHT",-pad,0)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*pitch);row:SetSize(width,pitch)
             row.marker:SetColorTexture(unpack(entry.questId and colors.gold or colors.accent))
@@ -1725,7 +1727,8 @@ function B:DungeonQuestList(view,e,width)
         local icon=task.group==5 and "done" or A.UI.QuestIcon(task.group==1 and "turnin" or task.group==2 and "objective" or "accept",nil,active and active.objectives)
         row.icon:SetText(A.UI:Icon(icon,14))
         row.status:ClearAllPoints()
-        if stacked then row.status:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-2)
+        local titleGap=metrics.tight*A.UI:FontScale()
+        if stacked then row.status:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-titleGap)
         else row.status:SetPoint("TOPRIGHT",-8,-metrics.gap) end
         row.status:SetJustifyH(stacked and "LEFT" or "RIGHT")
         row.status:SetWidth(stacked and width-36 or statusWidth);row.status:SetText(i>=insideFirst and i<insideFirst+#inside and "副本内接" or A.UI.DungeonPickupStatus(task,A.state))
@@ -1743,7 +1746,7 @@ function B:DungeonQuestList(view,e,width)
         row.meta:SetShown(expanded)
         if expanded then row.meta:SetWidth(width-32);row.meta:SetText(table.concat(meta," · ")) end
         local titleHeight,statusHeight=row.text:GetStringHeight(),row.status:GetStringHeight()
-        local h=(stacked and titleHeight+2+statusHeight or math.max(titleHeight,statusHeight))+metrics.gap+metrics.tight
+        local h=(stacked and titleHeight+titleGap+statusHeight or math.max(titleHeight,statusHeight))+metrics.gap+metrics.tight
         row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",24,-h)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
         if expanded then

@@ -694,9 +694,9 @@ function UI:Create()
     local brandTitle=self:Text(side,"guideAction",colors.gold)
     brandTitle:SetPoint("TOPLEFT",50,-13);brandTitle:SetText("AILeveling")
     local brandSub=self:Text(side,"guideNote",colors.muted)
-    brandSub:SetPoint("TOPLEFT",50,-30);brandSub:SetText("少跑路 · 多经验")
+    brandSub:SetPoint("TOPLEFT",brandTitle,"BOTTOMLEFT",0,-metrics.tight);brandSub:SetText("少跑路 · 多经验")
     local brandRule=side:CreateTexture(nil,"ARTWORK")
-    brandRule:SetPoint("TOPLEFT",12,-54);brandRule:SetPoint("TOPRIGHT",-12,-54);brandRule:SetHeight(1)
+    brandRule:SetPoint("TOPLEFT",brandSub,"BOTTOMLEFT",-38,-metrics.gap);brandRule:SetSize(side:GetWidth()-24,1)
     brandRule:SetColorTexture(unpack(colors.line))
     local pages={
         {1,"练级任务","compass"}, {4,"地下城","entry"}, {9,"职业任务","class"}, {10,"练级区域","location"},
@@ -707,8 +707,13 @@ function UI:Create()
         local id,label,icon,heading=unpack(page)
         local b=self:ListButton(side,label,152,function() self:SelectTab(id) end,"guideBody")
         b.heading=heading or label
-        local groupGap=(n>=3 and 6 or 0)+(n>=7 and 6 or 0)
-        b:SetPoint("TOPLEFT",8,-64-(n-1)*38-groupGap);b:SetHeight(34)
+        if n==1 then
+            b:SetPoint("TOPLEFT",brandRule,"BOTTOMLEFT",-4,-metrics.gap)
+        else
+            local groupGap=(n==3 or n==7) and 6 or 0
+            b:SetPoint("TOPLEFT",self.tabs[pages[n-1][1]],"BOTTOMLEFT",0,-metrics.tight-groupGap)
+        end
+        b:SetHeight(34)
         b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetPoint("LEFT",12,0);b.icon:SetSize(16,16)
         self.PanelIcon(b.icon,icon,colors.muted)
         b.text:ClearAllPoints();b.text:SetPoint("LEFT",34,0);b.text:SetJustifyH("LEFT")
@@ -733,7 +738,6 @@ function UI:Create()
     self.detailHeading=self:Text(self.details,"title",colors.white)
     self.detailHeading:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.detailHeading:SetText("练级任务")
     self.detailRule=self.details:CreateTexture(nil,"ARTWORK")
-    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"BOTTOMLEFT",0,-metrics.tight)
     self.detailRule:SetHeight(1);self.detailRule:SetColorTexture(unpack(colors.line))
     local underline=self.details:CreateTexture(nil,"ARTWORK",nil,1)
     underline:SetPoint("LEFT",self.detailRule,"LEFT");underline:SetSize(48,2);underline:SetColorTexture(unpack(colors.gold))
@@ -814,12 +818,17 @@ function UI:SizeReport()
     self.scrollChild:SetHeight(height);self.copyBox:SetHeight(height)
 end
 
+function UI:LayoutDetailRule(width,height)
+    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"TOPLEFT",0,-(height or self.detailHeading:GetStringHeight())-metrics.tight)
+    self.detailRule:SetWidth(width)
+end
+
 function UI:ShowText(text,heading)
     self.details:Show(); self.Settings.frame:Hide(); self.scroll:Show()
     self.details:SetSize(1000,600);self.sidebar:SetHeight(600)
     self.Browser.frame:Hide()
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
-    self.detailHeading:SetText(heading or "报告");self.detailRule:SetWidth(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
+    self.detailHeading:SetText(heading or "报告");self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
     self.Chains.frame:Hide()
     self.Services.frame:Hide()
     self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding)
@@ -863,7 +872,7 @@ function UI:SelectTab(index,reuse)
     self.tabMark:SetColorTexture(unpack(colors.gold))
     self.detailHeading:SetText(selected.heading)
     local browse=index==1 or index==4 or index>=8
-    self.detailRule:SetWidth(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
+    if not browse then self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding) end
     local height=index==1 and math.max(600,math.min(660,UIParent:GetHeight()-36)) or 600
     self.details:SetSize(1000,height);self.sidebar:SetHeight(height)
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(1000-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
@@ -878,7 +887,6 @@ function UI:SelectTab(index,reuse)
     self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding-(index==7 and 84 or 0))
     if browse then
         self.Browser:Refresh(index,reuse,not reuse)
-        self.detailRule:SetWidth(self.Browser.list:GetWidth())
         return
     end
     if index == 5 then self.Settings:Refresh(); return end

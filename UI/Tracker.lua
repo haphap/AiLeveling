@@ -2198,16 +2198,17 @@ function UI:LayoutTracker()
         T.menu:SetPoint("TOPRIGHT",-(spacing.hit+spacing.tight)*scale,2)
         T.collapse:SetPoint("TOPRIGHT",0,2)
         T.toolbarY=0
-        T.location:SetPoint("TOPLEFT",locationInset,0);T.location:SetWidth(width-locationInset)
-        local subY=math.max(18*scale,T.location:GetStringHeight()+2*scale)
+        T.location:SetPoint("TOPLEFT",locationInset,0);T.location:SetWidth(math.max(1,headerRoom-locationInset))
+        local textGap=spacing.tight*scale
+        local subY=math.max(T.location:GetStringHeight(),T.menu:GetHeight()-2)+textGap
         local showArea=(T.area:GetText() or "")~="" and T.area:GetText()~=chapterPlace
-        T.chapter:SetPoint("TOPLEFT",locationInset,-subY);T.chapter:SetWidth(math.max(1,width-locationInset-84*scale))
+        T.chapter:SetPoint("TOPLEFT",locationInset,-subY);T.chapter:SetWidth(math.max(1,width-locationInset-84*scale-textGap))
         T.experience:SetPoint("TOPRIGHT",0,-subY);T.experience:SetWidth(84*scale);T.experience:SetJustifyH("RIGHT");T.experience:Show()
-        local headerBottom=subY+math.max(14*scale,T.chapter:GetStringHeight())
+        local headerBottom=subY+math.max(T.experience:GetStringHeight(),T.chapter:GetStringHeight())
         T.area:SetShown(showArea)
         if showArea then
-            T.area:SetPoint("TOPLEFT",locationInset,-headerBottom-2*scale);T.area:SetWidth(width-locationInset)
-            headerBottom=headerBottom+T.area:GetStringHeight()+2*scale
+            T.area:SetPoint("TOPLEFT",locationInset,-headerBottom-textGap);T.area:SetWidth(width-locationInset)
+            headerBottom=headerBottom+T.area:GetStringHeight()+textGap
         end
         headerBottom=headerBottom+8*scale
         T.divider:SetPoint("TOPLEFT",0,-headerBottom)
@@ -3202,6 +3203,7 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         y=y+math.max(spacing.icon*scale,T.navTitle:GetStringHeight())
         T.navETA:SetShown(showETA)
         if eta then
+            y=y+spacing.tight*scale
             T.navETA:SetWidth(textWidth);place(T.navETA,left,y);y=y+T.navETA:GetStringHeight()
         end
         T.navDetail:SetText(detail or "");T.navDetail:SetShown(detail~=nil and detail~="")

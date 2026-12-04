@@ -102,7 +102,7 @@ local function widget()
     return w
 end
 local function uiFixture(quests)
-    local B=fixture(quests or linked(5))
+    local B=fixture(quests or linked(5));B.settings={fontScale=1}
     assert(loadfile("UI/Main.lua"))("AiLeveling",B);B.UI.RegisterFont=nil
     B.UI.Text=function() return widget() end;B.UI.Input=function() return widget() end
     B.UI.Button=function(_,parent,label,width,callback)
@@ -119,6 +119,9 @@ local function done(B) CreateFrame=B.savedCreateFrame end
 test("原生图形任务链入口显示节点关系并沿点击聚焦返回",function()
     local B=uiFixture();local U=B.UI.Chains
     eq(U.focus,1);eq(#U.cards,5);assert(#U.lines>=4);eq(U.input.maxLetters,10)
+    local graph=U.graph
+    B.settings.fontScale=1.2;U:Refresh()
+    eq(U.graph,graph);eq(U.drawnScale,1.2)
     local second
     for _,card in ipairs(U.cards) do if card.questId==2 then second=card end end
     assert(second);second.callback();eq(U.focus,2);eq(U.history[1],1)

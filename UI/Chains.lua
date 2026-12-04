@@ -78,24 +78,24 @@ function UI:Create(parent)
     end)
     self.restore:SetPoint("TOPLEFT",494,0)
     self.header=A.UI:Text(self.frame,"body")
-    self.header:SetPoint("TOPLEFT",0,-34);self.header:SetPoint("TOPRIGHT",-30,-34);self.header:SetHeight(36);self.header:SetMaxLines(2)
+    self.header:SetPoint("TOPLEFT",0,-34);self.header:SetPoint("TOPRIGHT",-30,-34);self.header:SetMaxLines(2)
     self.viewport=CreateFrame("ScrollFrame",nil,self.frame,"UIPanelScrollFrameTemplate")
-    self.viewport:SetPoint("TOPLEFT",0,-72);self.viewport:SetPoint("TOPRIGHT",-30,-72);self.viewport:SetHeight(190)
+    self.viewport:SetPoint("TOPLEFT",self.header,"BOTTOMLEFT",0,-A.UI.metrics.gap);self.viewport:SetPoint("TOPRIGHT",self.header,"BOTTOMRIGHT",0,-A.UI.metrics.gap);self.viewport:SetHeight(190)
     self.canvas=CreateFrame("Frame",nil,self.viewport);self.canvas:SetSize(536,190);self.viewport:SetScrollChild(self.canvas)
-    self.left=A.UI:Button(self.frame,"<",44,function() self:Pan(-1) end);self.left:SetPoint("TOPLEFT",0,-270)
-    self.right=A.UI:Button(self.frame,">",44,function() self:Pan(1) end);self.right:SetPoint("TOPLEFT",50,-270)
+    self.left=A.UI:Button(self.frame,"<",44,function() self:Pan(-1) end);self.left:SetPoint("TOPLEFT",self.viewport,"BOTTOMLEFT",0,-A.UI.metrics.gap)
+    self.right=A.UI:Button(self.frame,">",44,function() self:Pan(1) end);self.right:SetPoint("TOPLEFT",self.viewport,"BOTTOMLEFT",50,-A.UI.metrics.gap)
     self.related=A.UI:Button(self.frame,"关联任务",380,function()
         local entries=self.graph and self.graph.related or {}
         if #entries>0 then self.relatedIndex=(self.relatedIndex or 1)%#entries+1;self:Refresh() end
     end)
-    self.related:SetPoint("TOPLEFT",102,-270);self.related.text:SetWidth(368);self.related.text:SetMaxLines(1)
+    self.related:SetPoint("TOPLEFT",self.viewport,"BOTTOMLEFT",102,-A.UI.metrics.gap);self.related.text:SetWidth(368);self.related.text:SetMaxLines(1)
     self.visit=A.UI:Button(self.frame,"查看",80,function()
         local entry=self.graph and self.graph.related[self.relatedIndex or 1]
         if entry then self:Focus(entry.id) end
     end)
-    self.visit:SetPoint("TOPLEFT",490,-270)
+    self.visit:SetPoint("TOPLEFT",self.viewport,"BOTTOMLEFT",490,-A.UI.metrics.gap)
     self.infoScroll=CreateFrame("ScrollFrame",nil,self.frame,"UIPanelScrollFrameTemplate")
-    self.infoScroll:SetPoint("TOPLEFT",0,-306);self.infoScroll:SetPoint("BOTTOMRIGHT",-30,0)
+    self.infoScroll:SetPoint("TOPLEFT",self.left,"BOTTOMLEFT",0,-A.UI.metrics.gap);self.infoScroll:SetPoint("BOTTOMRIGHT",-30,0)
     self.infoChild=CreateFrame("Frame",nil,self.infoScroll);self.viewWidth=1000-A.UI.metrics.detailInset-18-30
     self.infoChild:SetSize(self.viewWidth,80);self.infoScroll:SetScrollChild(self.infoChild)
     self.info=A.UI:Text(self.infoChild,"caption");self.info:SetPoint("TOPLEFT");self.info:SetWidth(self.viewWidth)
@@ -115,7 +115,9 @@ function UI:Pan(direction)
 end
 
 function UI:Draw(graph)
-    self.canvas:SetSize(graph.width,graph.height)
+    local scale=math.max(1,A.UI:FontScale())
+    self.drawnScale=scale
+    self.canvas:SetSize(graph.width,graph.height*scale)
     for _,card in ipairs(self.cards) do card:Hide() end
     for _,line in ipairs(self.lines) do
         for _,part in ipairs(line.parts) do part:Hide() end
@@ -125,9 +127,8 @@ function UI:Draw(graph)
         local card=self.cards[i]
         if not card then
             card=A.UI:Button(self.canvas,"",164,function() self:Focus(self.cards[i].questId) end)
-            card:SetSize(164,64)
             card.text:ClearAllPoints();card.text:SetPoint("TOPLEFT",6,-6);card.text:SetWidth(152);card.text:SetMaxLines(1)
-            card.title=A.UI:Text(card,"caption");card.title:SetPoint("TOPLEFT",6,-25);card.title:SetWidth(152);card.title:SetMaxLines(2)
+            card.title=A.UI:Text(card,"caption");card.title:SetPoint("TOPLEFT",card.text,"BOTTOMLEFT",0,-A.UI.metrics.tight);card.title:SetWidth(152);card.title:SetMaxLines(2)
             card:HookScript("OnEnter",function(f)
                 GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(questName(f.node))
                 GameTooltip:AddLine(status[f.node.status] or f.node.status,1,1,1)
@@ -138,7 +139,8 @@ function UI:Draw(graph)
             self.cards[i]=card
         end
         card.questId,card.node=node.id,node
-        card:ClearAllPoints();card:SetPoint("TOPLEFT",self.canvas,"TOPLEFT",node.x,-node.y)
+        card:SetSize(164,64*scale)
+        card:ClearAllPoints();card:SetPoint("TOPLEFT",self.canvas,"TOPLEFT",node.x,-node.y*scale)
         card.text:SetText("#"..node.id.." · "..(node.deferredRoot and "整链暂缓" or node.skipped=="ignored" and "已忽略" or node.skipped and "已暂缓" or status[node.status]))
         card.title:SetText(questName(node))
         card.baseColor=node.id==self.focus and A.UI.colors.selected or A.UI.colors.button
@@ -161,7 +163,7 @@ function UI:Draw(graph)
         local sx,tx=from.x+(right and 164 or 0),to.x+(right and 0 or 164)
         local mx=(sx+tx)/2
         if from.x==to.x then sx,tx=from.x+164,to.x+164;mx=sx+18 end
-        local sy,ty=from.y+32,to.y+32
+        local sy,ty=(from.y+32)*scale,(to.y+32)*scale
         local segments={{sx,sy,mx,sy},{mx,sy,mx,ty},{mx,ty,tx,ty}}
         for j,s in ipairs(segments) do
             local part=line.parts[j]
@@ -179,7 +181,7 @@ function UI:Draw(graph)
     local recenter=self.drawnFocus~=self.focus or self.drawnIndex~=A.Data.chainIndex
     self.offset=clamp(recenter and (focus and focus.x+82-self.viewWidth/2 or 0) or (self.offset or 0),graph.width-self.viewWidth)
     self.viewport:SetHorizontalScroll(self.offset)
-    self.viewport:SetVerticalScroll(clamp(recenter and (focus and focus.y-50 or 0) or self.viewport:GetVerticalScroll(),graph.height-190))
+    self.viewport:SetVerticalScroll(clamp(recenter and (focus and focus.y*scale-50 or 0) or self.viewport:GetVerticalScroll(),graph.height*scale-190))
     self.drawnFocus,self.drawnIndex=self.focus,A.Data.chainIndex
 end
 
@@ -228,6 +230,8 @@ function UI:Refresh()
     if A.ready and self.focus and key~=self.graphKey then
         self.graph=A.Chains.Graph(self.focus,A.Data,A.state)
         self.graphKey=key;self:Draw(self.graph)
+    elseif self.graph and self.drawnScale~=math.max(1,A.UI:FontScale()) then
+        self:Draw(self.graph)
     end
     local node=self.graph and self.graph.byId[self.focus]
     self.header:SetText(node and ("#"..node.id.." · "..questName(node).."\n"..(status[node.status] or node.status).."；单击节点聚焦，滚轮上下浏览") or "选择任务后查看前置、后续与互斥关系")

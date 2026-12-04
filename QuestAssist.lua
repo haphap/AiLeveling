@@ -260,14 +260,16 @@ function Q:LayoutTargetList(mark)
     local paged=#choices>rowsPerPage
     local inset=A.UI.metrics.guidePadding*scale
     local labelLeft=inset+A.UI.metrics.guideIndent*scale
-    list:SetSize(width,height*count+(paged and 16*scale or 0));list:Show()
+    local pageGap=A.UI.metrics.tight*scale
+    if paged then list.page:SetText(string.format("%d–%d / %d · 滚轮翻页",first,first+count-1,#choices)) end
+    local pageHeight=paged and list.page:GetStringHeight()+2*pageGap or 0
+    list:SetSize(width,height*count+pageHeight);list:Show()
     list.rule:ClearAllPoints()
     list.rule:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset,0)
     list.rule:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
     list.rule:Show();A.UI:ClampNavigation()
-    list.page:ClearAllPoints();list.page:SetPoint("BOTTOMRIGHT",-inset,3*scale)
+    list.page:ClearAllPoints();list.page:SetPoint("BOTTOMRIGHT",-inset,pageGap)
     list.page:SetShown(paged)
-    if paged then list.page:SetText(string.format("%d–%d / %d · 滚轮翻页",first,first+count-1,#choices)) end
     for i=1,math.max(count,#list.rows) do
         local npc=i<=count and choices[first+i-1]
         local row=list.rows[i] or createTargetRow(self,i)
