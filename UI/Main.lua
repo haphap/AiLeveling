@@ -12,12 +12,12 @@ UI.colors={
     navigation={0.051,0.067,0.102,backgroundAlpha},
     card={1,1,1,0.045}, cardBorder={1,1,1,0.085},
     cardActive={0.95,0.79,0.42,0.085}, cardActiveBorder={0.95,0.79,0.42,0.26},
-    input={0.028,0.038,0.062,0.76}, inputBorder={1,1,1,0.15},
+    inputBorder={1,1,1,0.15},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
     white={244/255,246/255,252/255}, muted={152/255,165/255,189/255},
     quest={1,0.84,0.45}, gold={0.95,0.79,0.42}, green={0.43,0.91,0.66}, blue={0.49,0.77,0.98}, purple={0.81,0.65,1},
     focus={0.40,0.72,0.98}, red={0.95,0.58,0.58},
-    line={1,1,1,0.10}, border={1,1,1,0.12}, sheen={1,1,1,0.06},
+    line={1,1,1,0.10}, border={1,1,1,0.12},
     gearText={0.765,0.793,0.868},
 }
 local colors=UI.colors
@@ -234,7 +234,7 @@ local function background(key)
     return backgroundTints[settings.backgroundStyle],(100-percent)/100
 end
 
-function UI:Hairline(frame,borderColor,sheen)
+function UI:Hairline(frame,borderColor)
     local edges={}
     local function edge(layer)
         local t=frame:CreateTexture(nil,layer or "BORDER",nil,-3)
@@ -246,19 +246,12 @@ function UI:Hairline(frame,borderColor,sheen)
     bottom:SetPoint("BOTTOMLEFT");bottom:SetPoint("BOTTOMRIGHT");bottom:SetHeight(1)
     left:SetPoint("TOPLEFT",0,-1);left:SetPoint("BOTTOMLEFT",0,1);left:SetWidth(1)
     right:SetPoint("TOPRIGHT",0,-1);right:SetPoint("BOTTOMRIGHT",0,1);right:SetWidth(1)
-    local highlight
-    if sheen then
-        highlight=frame:CreateTexture(nil,"BORDER",nil,-4)
-        highlight:SetPoint("TOPLEFT",1,-1);highlight:SetPoint("TOPRIGHT",-1,-1);highlight:SetHeight(1)
-        highlight:SetColorTexture(unpack(colors.sheen))
-    end
-    local handle={edges=edges,highlight=highlight}
+    local handle={edges=edges}
     function handle:SetColor(r,g,b,a)
         for _,t in ipairs(edges) do t:SetColorTexture(r,g,b,a or 1) end
     end
     function handle:SetShown(shown)
         for _,t in ipairs(edges) do t:SetShown(shown) end
-        if highlight then highlight:SetShown(shown) end
     end
     handle:SetColor(unpack(borderColor or colors.border))
     return handle
@@ -290,7 +283,6 @@ end
 function UI:PanelBackground(frame,base,key)
     local fill=roundedFill(frame,metrics.radius)
     self:BindBackground(fill,base,key,tintFill)
-    self:Hairline(frame,colors.border,true)
     return fill
 end
 
@@ -379,13 +371,14 @@ local function daylightControlFill(frame)
 end
 
 function UI:Input(parent,opts,color)
+    color=color or colors.button
     if self.daylight then
         local input=self.daylight.Input(parent,opts)
-        daylightControlFill(input):SetColorTexture(unpack(color or colors.button))
+        daylightControlFill(input):SetColorTexture(unpack(color))
         return input
     end
     local input=CreateFrame("EditBox",nil,parent,"BackdropTemplate")
-    local card=self:CardSurface(input,color or colors.input,colors.inputBorder)
+    local card=self:CardSurface(input,color,colors.inputBorder)
     input.SetBackdropColor=function(_,...) card:SetFill(...) end
     input.inputCard=card
     input:HookScript("OnEditFocusGained",function() card:SetBorder(colors.gold[1],colors.gold[2],colors.gold[3],0.55) end)
@@ -618,7 +611,10 @@ function UI:Create()
     local side=CreateFrame("Frame",nil,self.details);side:SetSize(84,598)
     side:SetPoint("TOPLEFT",1,-1)
     local sideFill=side:CreateTexture(nil,"BACKGROUND",nil,-6)
-    sideFill:SetAllPoints();sideFill:SetColorTexture(0,0,0,0.22)
+    sideFill:SetAllPoints();side.fill=sideFill
+    self:BindBackground(sideFill,{0,0,0},"detailTransparency",function(texture,_,_,_,alpha)
+        texture:SetColorTexture(0,0,0,alpha*0.35)
+    end)
     local divider=self.details:CreateTexture(nil,"BACKGROUND")
     divider:SetPoint("TOPLEFT",86,-1);divider:SetPoint("BOTTOMLEFT",86,1);divider:SetWidth(1)
     divider:SetColorTexture(unpack(colors.line))

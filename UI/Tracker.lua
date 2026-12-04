@@ -1152,6 +1152,11 @@ function UI:CreateTracker()
     T.card=CreateFrame("Frame",nil,T.content)
     T.activeCard=CreateFrame("Frame",nil,T.card)
     T.activeCardSurface=self:CardSurface(T.activeCard,palette.cardActive,palette.cardActiveBorder)
+    self:BindBackground(T.activeCardSurface,palette.cardActive,"trackerTransparency",function(card,_,_,_,alpha)
+        local ratio=math.min(1,alpha/0.4)
+        card:SetFill(palette.cardActive[1],palette.cardActive[2],palette.cardActive[3],palette.cardActive[4]*ratio)
+        card:SetBorder(palette.cardActiveBorder[1],palette.cardActiveBorder[2],palette.cardActiveBorder[3],palette.cardActiveBorder[4]*ratio)
+    end)
     T.activeCard:Hide()
     T.focusLabel=text(T.card,"guideAction",palette.gold)
     T.focusLabel:SetText("当前追踪")
@@ -1870,7 +1875,10 @@ function UI:RenderTracker(along)
                 row.focusMark=row:CreateTexture(nil,"ARTWORK");row.focusMark:SetColorTexture(unpack(palette.focus))
             end
             if not row.focusBg then
-                row.focusBg=row:CreateTexture(nil,"BACKGROUND",nil,-4);row.focusBg:SetColorTexture(unpack(palette.cardActive))
+                row.focusBg=row:CreateTexture(nil,"BACKGROUND",nil,-4)
+                self:BindBackground(row.focusBg,palette.cardActive,"trackerTransparency",function(texture,_,_,_,alpha)
+                    texture:SetColorTexture(palette.cardActive[1],palette.cardActive[2],palette.cardActive[3],palette.cardActive[4]*math.min(1,alpha/0.4))
+                end)
             end
             row.focusMark:Show();row.focusBg:Show()
         else
