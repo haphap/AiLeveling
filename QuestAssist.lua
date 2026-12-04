@@ -257,26 +257,25 @@ function Q:LayoutTargetList(mark)
     local visible=list:IsShown()
     if visible and list:GetWidth()==width and list.key==self.targetActiveKey and list.first==first and list.scaleUsed==scale and list.mark==mark then return end
     list.key,list.first,list.scaleUsed,list.mark=self.targetActiveKey,first,scale,mark
-    local height=32*scale
+    local gap=A.UI.metrics.gap*scale
+    local y=list.rule:GetHeight()
     local paged=#choices>rowsPerPage
     local inset=A.UI.metrics.guidePadding*scale
     local labelLeft=inset+A.UI.metrics.guideIndent*scale
     local pageGap=A.UI.metrics.tight*scale
     if paged then list.page:SetText(string.format("%d–%d / %d · 滚轮翻页",first,first+count-1,#choices)) end
     local pageHeight=paged and list.page:GetStringHeight()+2*pageGap or 0
-    list:SetSize(width,height*count+pageHeight);list:Show()
     list.rule:ClearAllPoints()
     list.rule:SetPoint("TOPLEFT",list,"TOPLEFT",inset,0)
     list.rule:SetPoint("TOPRIGHT",list,"TOPRIGHT",-inset,0)
-    A.UI:ClampNavigation()
     list.page:ClearAllPoints();list.page:SetPoint("BOTTOMRIGHT",-inset,pageGap)
     list.page:SetShown(paged)
     for i=1,math.max(count,#list.rows) do
         local npc=i<=count and choices[first+i-1]
         local row=list.rows[i] or createTargetRow(self,i)
         if npc then
-            row:SetSize(width,height)
-            row:ClearAllPoints();row:SetPoint("TOPLEFT",list,"TOPLEFT",0,-(i-1)*height)
+            row:SetWidth(width)
+            row:ClearAllPoints();row:SetPoint("TOPLEFT",list,"TOPLEFT",0,-y)
             row.fallback:SetSize(22*scale,22*scale)
             row.fallback:ClearAllPoints();row.fallback:SetPoint("LEFT",row,"LEFT",inset-3*scale,0)
             row.label:ClearAllPoints();row.label:SetPoint("LEFT",row,"LEFT",labelLeft,0)
@@ -288,6 +287,10 @@ function Q:LayoutTargetList(mark)
             row.label:SetPoint("RIGHT",row,"RIGHT",-inset-(marked and row.marker:GetStringWidth()+inset or 0),0)
             row.npcName,row.mark=npc.name,marked
             row.label:SetText(npc.name)
+            local textHeight=math.max(row.label:GetStringHeight(),marked and row.marker:GetStringHeight() or 0)
+            local height=math.max(32*scale,textHeight+2*gap)
+            row:SetHeight(height)
+            y=y+height
             row:SetAttribute("macrotext1",macro)
             row:Show()
             if row.npcId~=npc.id or not visible then
@@ -300,6 +303,8 @@ function Q:LayoutTargetList(mark)
             row.npcId=nil
         end
     end
+    list:SetSize(width,y+pageHeight);list:Show()
+    A.UI:ClampNavigation()
 end
 
 function Q:ApplyTarget()

@@ -21,6 +21,9 @@ local function widget(kind,parent)
         local relative,relativePoint,x,y
         if type(a)=="table" then relative,relativePoint,x,y=a,b,c,d
         else relative,relativePoint,x,y=self.parent,point,a,b end
+        for i,anchor in ipairs(self.points) do
+            if anchor.point==point then table.remove(self.points,i);break end
+        end
         self.points[#self.points+1]={point=point,relative=relative,rpoint=relativePoint or point,x=x or 0,y=y or 0}
     end
     function w:ClearAllPoints() self.points={} end
@@ -615,14 +618,34 @@ if arg[1]=="assist" then
             assert(math.abs(above-below)<0.01,("下一步上下间距 %.2f / %.2f"):format(above,below))
         end
     end
-elseif arg[1]=="tracker" then
+elseif arg[1]=="tracker" and not A.UI.folded then
     local tracker=A.UI.tracker
     local expected=A.UI.metrics.padding*A.UI:FontScale()
     assert(math.abs(verticalGap(tracker.activeCardBody,tracker.camp)-expected)<0.01)
     assert(math.abs(verticalGap(tracker.camp,tracker.gear)-expected)<0.01)
 end
+local minimum=A.UI.metrics.gap*A.UI:FontScale()
+local function checkRuleGap(upper,lower)
+    assert(verticalGap(upper,lower)>=minimum-0.01,
+        ("分隔线与文字净距 %.2f，要求 %.2f"):format(verticalGap(upper,lower),minimum))
+end
+if arg[1]=="assist" then
+    local targets=A.QuestAssist.targetList
+    checkRuleGap(targets.rule,targets.rows[1].label)
+    if targets.rows[1].marker:IsShown() then checkRuleGap(targets.rule,targets.rows[1].marker) end
+end
 local tracker=A.UI.tracker
 if tracker then
+    for i,row in ipairs(tracker.rows) do
+        if row:IsShown() and row.groupRule and row.groupRule:IsShown() then
+            checkRuleGap(row.title,row.groupRule)
+            if row.progress:IsShown() then checkRuleGap(row.progress,row.groupRule) end
+            for _,goal in ipairs(row.objectives) do
+                if goal:IsShown() then checkRuleGap(goal.text,row.groupRule) end
+            end
+            checkRuleGap(row.groupRule,tracker.rows[i+1].title)
+        end
+    end
     for rule,label in pairs({[tracker.queueRule]=tracker.queueLabel,[tracker.alongRule]=tracker.alongLabel}) do
         if rule:IsShown() then
             assert(math.abs(verticalGap(rule,label)-A.UI.metrics.gap*A.UI:FontScale())<0.01)
@@ -631,6 +654,7 @@ if tracker then
 end
 local browser=A.UI.Browser
 if A.previewTab and browser.frame:IsShown() then
+    checkRuleGap(A.UI.brandSub,A.UI.brandRule)
     for _,row in ipairs(browser.rows) do
         if row:IsShown() and row.line:IsShown() and row.sub:GetText()~="" then
             local above=box(row.text).y-box(row).y

@@ -817,7 +817,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     assert(not view.tabs.quests:IsShown() and not view.questScroll:IsShown() and not view.pager:IsShown())
     atlas.resize:Click();eq(atlas.canvas:GetWidth(),split);assert(view.tabs.quests:IsShown() and view.pager:IsShown())
     view.tabs.loot:Click();eq(scored,1);assert(view.loot:IsShown() and not view.questScroll:IsShown())
-    view.loot.source:Click();B.menu["第二位  ·  1 件"].callback()
+    view.loot.source:Click();B.menu["第二位 · 1 件"].callback()
     assert(view.loot.items:GetText():find("item:102",1,true))
     view.tabs.route:Click()
     assert(view.questScroll:IsShown() and view.pickups:GetText():find("入口") and not view.loot:IsShown())

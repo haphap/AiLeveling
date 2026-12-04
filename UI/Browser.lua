@@ -476,7 +476,7 @@ function B:Refresh(mode,reuse,opening)
         rows=filtered
     end
     if mode==4 then
-        self.levelFilter.text:SetText(self.levelOnly and "适级副本  ·  查看全部 >" or "全部副本  ·  只看适级 >")
+        self.levelFilter.text:SetText(self.levelOnly and "适级副本 · 查看全部 >" or "全部副本 · 只看适级 >")
         if self.levelOnly then
             local matched={}
             for _,entry in ipairs(rows) do if entry.levelGap==0 then matched[#matched+1]=entry end end
@@ -653,7 +653,7 @@ function B:DrawRows(offset)
             local timing=choice and (choice.executionTiming or choice.timing)
             local xp=choice and choice.remainingXP
             local measure=xp and color(gold,"+"..xp) or ""
-            if timing and timing.seconds then measure=measure..(xp and "  ·  " or "")..A.UI.ClockText(timing.seconds) end
+            if timing and timing.seconds then measure=measure..(xp and " · " or "")..A.UI.ClockText(timing.seconds) end
             local showMeasure=self.mode==1 and measure~="" and not entry.reason and not choice.unlock and not choice.revisitLevel
             row.score:SetShown(showMeasure)
             if showMeasure then
@@ -827,7 +827,7 @@ function B:RegionChart(zone,top,stats,filter)
     if stats.unknown>0 then notes[#notes+1]=stats.unknown.." 项经验待确认" end
     if #stats.closed>0 then notes[#notes+1]=#stats.closed.." 项已关闭，不计入进度" end
     if stats.hasAlternatives then notes[#notes+1]="含互斥备选奖励" end
-    return drawProgressChart(chart,top,self.info:GetWidth(),counts,stats.total,values,table.concat(notes,"  ·  "))
+    return drawProgressChart(chart,top,self.info:GetWidth(),counts,stats.total,values,table.concat(notes," · "))
 end
 
 local dungeonStates={
@@ -1306,7 +1306,7 @@ local function dungeonItemDetails(link,tooltipIDs,lines)
             if stat or effect or equipPrefix or line.type==types.ItemEnchantmentPermanent then
                 local right=line.rightText
                 if (not canaccessvalue or canaccessvalue(right)) and type(right)=="string" and right~="" then
-                    text=text.."  ·  "..right
+                    text=text.." · "..right
                 end
                 lines[#lines+1]=text
             end
@@ -1322,7 +1322,7 @@ function B:DungeonLoot(view,groups,x,top,width,maxHeight)
         side.source=A.UI:ListButton(side,"",1,function(button)
             A.UI:Menu(button,function(_,menu)
                 for i,g in ipairs(side.groups) do
-                    menu:CreateButton(lootSourceName(g).."  ·  "..#g.items.." 件",function()
+                    menu:CreateButton(lootSourceName(g).." · "..#g.items.." 件",function()
                         view.boss=i;self:DungeonDetail(self.selected)
                     end)
                 end
@@ -1341,7 +1341,7 @@ function B:DungeonLoot(view,groups,x,top,width,maxHeight)
     if group then
         side.source:SetEnabled(#groups>1);side.source:SetPoint("TOPLEFT",0,-y)
         side.source:SetWidth(width);side.source.text:SetWidth(width-8);side.source.text:SetWordWrap(true)
-        side.source.text:SetText(lootSourceName(group).."  ·  "..#group.items.." 件"..(#groups>1 and "  ▼" or ""))
+        side.source.text:SetText(lootSourceName(group).." · "..#group.items.." 件"..(#groups>1 and "  ▼" or ""))
         side.source:SetHeight(math.max(metrics.button,side.source.text:GetStringHeight()+6))
         y=y+side.source:GetHeight()+metrics.gap
     end
@@ -1506,7 +1506,7 @@ function B:DungeonDetail(e)
     local entry=e.dungeon.entrances and e.dungeon.entrances[1]
     local mapId=entry and A.Data.maps and A.Data.maps[entry[1]]
     local map=mapId and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapId)
-    view.levels:SetText(e.levels..(minimum and "  ·  "..minimum.."级可进入" or "")..(map and map.name and "  ·  "..map.name or ""))
+    view.levels:SetText(e.levels..(minimum and " · "..minimum.."级可进入" or "")..(map and map.name and " · "..map.name or ""))
     view.levels:ClearAllPoints();view.levels:SetPoint("TOPLEFT");view.levels:SetWidth(width)
     local y=view.levels:GetStringHeight()+metrics.gap
     local headerWidth=math.max(self.title:GetStringWidth(),view.levels:GetStringWidth())
@@ -1535,7 +1535,7 @@ function B:DungeonDetail(e)
     for _,task in ipairs(e.steps or e.tasks) do
         if not chart.filter or chart.filter==task.group then listCount=listCount+1 end
     end
-    local note="收录 "..total.." 项任务  ·  "..(chart.filter and "筛选后" or "当前清单").." "..listCount.." 项"
+    local note="收录 "..total.." 项任务 · "..(chart.filter and "筛选后" or "当前清单").." "..listCount.." 项"
     y=drawProgressChart(chart,y,width,counts,total,values,known and note or "正在核对副本任务…")
     local hint=not A.state.inInstance and A.state.instanceEntryError or current and
         (batch.returning and "任务已交齐，离开副本后继续练级。" or batch.waiting and "等队时做附近任务；集合后点击「出发去副本」。")

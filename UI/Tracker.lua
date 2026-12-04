@@ -37,7 +37,7 @@ local function metrics(choice,xpOnly)
         elseif seconds>=60 then time=string.format("%d分%02d秒",math.floor(seconds/60),seconds%60)
         else time=string.format("%d秒",seconds) end
     end
-    return reward.."  ·  路程 "..time
+    return reward.." · 路程 "..time
 end
 
 local function placeLabel(name)
@@ -1455,7 +1455,7 @@ local function renderObjectives(owner,parent,pool,objectives,sharedIndex,detail)
 end
 
 local function layoutObjectives(pool,width,scale)
-    local y=0
+    local y,contentBottom=0,0
     for _,row in ipairs(pool) do
         if row:IsShown() then
             local countWidth=(row.count:GetText() or "")~="" and math.ceil(row.count:GetStringWidth())+6*scale or 0
@@ -1477,11 +1477,12 @@ local function layoutObjectives(pool,width,scale)
             row.purchaseText:ClearAllPoints();row.purchaseText:SetPoint("TOPLEFT",20*scale,-height)
             row.purchaseText:SetWidth(width-20*scale)
             if row.purchaseText:IsShown() then height=height+row.purchaseText:GetStringHeight()+spacing.tight*scale end
+            contentBottom=y+height
             height=height+(UI.daylight and 3 or 6)*scale
             row:SetHeight(height);y=y+height
         end
     end
-    return y
+    return y,contentBottom
 end
 
 function UI:DetailObjectives(frame,choice,goals,width)
@@ -1829,7 +1830,7 @@ function UI:RenderTracker(along)
     local rate=guide and stats and (stats.sessionSeconds or 0)>0 and (stats.sessionXP or 0)>0 and
         stats.sessionXP*3600/stats.sessionSeconds
     local remaining=(state.maxXP or 0)-(state.xp or 0)
-    T.pace:SetText(rate and (("%.0f 经验/小时"):format(rate)..(remaining>0 and ("  ·  约 %d 分钟升级"):format(math.ceil(remaining*60/rate)) or "")) or "")
+    T.pace:SetText(rate and (("%.0f 经验/小时"):format(rate)..(remaining>0 and (" · 约 %d 分钟升级"):format(math.ceil(remaining*60/rate)) or "")) or "")
     T.currentMark:SetColorTexture(unpack(palette.focus))
     local hasActiveStep=not model.dungeonName and (model.questId~=nil or (model.title or "")~="")
     T.currentMark:SetShown(hasActiveStep)
@@ -2210,10 +2211,10 @@ function UI:LayoutTracker()
             T.area:SetPoint("TOPLEFT",locationInset,-headerBottom-textGap);T.area:SetWidth(width-locationInset)
             headerBottom=headerBottom+T.area:GetStringHeight()+textGap
         end
-        headerBottom=headerBottom+8*scale
+        headerBottom=headerBottom+gap
         T.divider:SetPoint("TOPLEFT",0,-headerBottom)
         T.headerLine:SetSize(math.min(width,64*scale),2)
-        cardTop=headerBottom+10*scale
+        cardTop=headerBottom+T.headerLine:GetHeight()+gap
     else
         T.menu:SetPoint("TOPRIGHT",-(spacing.hit+spacing.tight)*scale,2)
         T.collapse:SetPoint("TOPRIGHT",0,2)
@@ -2226,9 +2227,16 @@ function UI:LayoutTracker()
         T.experience:SetPoint("TOPRIGHT",headerRoom-width,-3*scale);T.experience:SetJustifyH("RIGHT")
         local countWidth=math.ceil(T.experience:GetStringWidth())
         T.experience:SetWidth(math.max(1,countWidth));T.experience:SetShown(not dungeonSummary and used+gap+countWidth<=headerRoom)
-        cardTop=math.max(36*scale,T.location:GetStringHeight()+spacing.padding*scale)
-        T.divider:SetPoint("TOPLEFT",0,-cardTop+7)
+        local headerHeight=math.max(T.location:GetStringHeight(),T.menu:GetHeight()-2,
+            showArea and 3*scale+T.area:GetStringHeight() or 0,
+            T.experience:IsShown() and 3*scale+T.experience:GetStringHeight() or 0)
+        T.divider:SetPoint("TOPLEFT",0,-headerHeight-gap)
         T.headerLine:SetSize(T.model and T.model.dungeonName and width or 48*scale,2)
+        if dungeonSummary then
+            cardTop=math.max(36*scale,T.location:GetStringHeight()+spacing.padding*scale)
+        else
+            cardTop=headerHeight+gap+T.headerLine:GetHeight()+gap
+        end
     end
     local function layoutRow(row,y,lead,padRight)
         row:SetWidth(width)
@@ -2241,7 +2249,7 @@ function UI:LayoutTracker()
         local grouped=row.groupCard and row.groupCard:IsShown()
         local inset=(focused or grouped) and 10*scale or 0
         local rightPad=padRight or inset
-        local rowTop=top+((grouped or focused) and 7*scale or 0)
+        local rowTop=top+(grouped and gap or focused and 7*scale or 0)
         local textX=lead or indent+inset
         local avail=math.max(1,width-textX-rightPad)
         row.icon:SetShown(not lead)
@@ -2256,12 +2264,16 @@ function UI:LayoutTracker()
         row.title:SetWidth(titleWidth);row.title:SetMaxLines(2)
         local height=rowTop+math.max(16*scale,row.title:GetStringHeight())+spacing.tight*scale
         row.objectiveFrame:ClearAllPoints();row.objectiveFrame:SetPoint("TOPLEFT",textX,-height);row.objectiveFrame:SetWidth(avail)
-        local goals=layoutObjectives(row.objectives,avail,scale)
+        local goals,lastGoalBottom=layoutObjectives(row.objectives,avail,scale)
+        local contentBottom=goals>0 and height+lastGoalBottom or height-spacing.tight*scale
         row.objectiveFrame:SetHeight(math.max(1,goals));row.objectiveFrame:SetShown(goals>0)
         height=height+goals
         row.progress:SetShown(not row.atStop and (row.progress:GetText() or "")~="")
         row.progress:ClearAllPoints();row.progress:SetPoint("TOPLEFT",textX,-height);row.progress:SetWidth(avail);row.progress:SetMaxLines(row.dungeonAction and row.dungeonAction.runHint and 0 or 2)
-        if row.progress:IsShown() then height=height+row.progress:GetStringHeight()+4 end
+        if row.progress:IsShown() then
+            contentBottom=height+row.progress:GetStringHeight()
+            height=contentBottom+spacing.tight*scale
+        end
         if focused then
             height=height+4*scale
             local cardH=height-top
@@ -2271,11 +2283,12 @@ function UI:LayoutTracker()
             end
         end
         if grouped then
-            height=height+4*scale
+            local ruleHeight=row.groupRule:IsShown() and row.groupRule:GetHeight() or 0
+            height=math.max(height,contentBottom+gap+ruleHeight)
             row.groupCard:SetPoint("TOPLEFT",0,-top);row.groupCard:SetSize(width,height-top)
         end
         if row.groupRule and row.groupRule:IsShown() then
-            row.groupRule:SetPoint("TOPLEFT",inset,-height+1);row.groupRule:SetWidth(width-2*inset)
+            row.groupRule:SetPoint("TOPLEFT",inset,-height+row.groupRule:GetHeight());row.groupRule:SetWidth(width-2*inset)
         else height=height+(lead and 0 or gap) end
         if row.track and row.track:IsShown() then
             row.track:SetPoint("TOPRIGHT",0,-top);row.track:SetSize(math.min(58*scale,width/4),height-top)

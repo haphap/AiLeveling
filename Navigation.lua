@@ -617,7 +617,7 @@ local function showPinTip(pin)
     end
     if pos.travelHint then GameTooltip:AddLine(pos.travelHint,1,1,1,true) end
     local hint=pin.phaseActions and #pin.phaseActions>1 and "左键选择任务" or isAreaTarget(primary) and "左键查看任务范围并导航" or "左键导航"
-    GameTooltip:AddLine(hint..(N.manual and "  ·  右键返回原行程" or ""),0.9,0.77,0.57)
+    GameTooltip:AddLine(hint..(N.manual and " · 右键返回原行程" or ""),0.9,0.77,0.57)
     GameTooltip:Show()
 end
 

@@ -697,7 +697,8 @@ function UI:Create()
     local brandSub=self:Text(side,"guideNote",colors.muted)
     brandSub:SetPoint("TOPLEFT",brandTitle,"BOTTOMLEFT",0,-metrics.tight);brandSub:SetText("少跑路 · 多经验")
     local brandRule=side:CreateTexture(nil,"ARTWORK")
-    brandRule:SetPoint("TOPLEFT",brandSub,"BOTTOMLEFT",-38,-metrics.gap);brandRule:SetSize(side:GetWidth()-24,1)
+    self.brandSub,self.brandRule=brandSub,brandRule
+    brandRule:SetSize(side:GetWidth()-24,1)
     brandRule:SetColorTexture(unpack(colors.line))
     local pages={
         {1,"练级任务","compass"}, {4,"地下城","entry"}, {9,"职业任务","class"}, {10,"练级区域","location"},
@@ -708,9 +709,7 @@ function UI:Create()
         local id,label,icon,heading=unpack(page)
         local b=self:ListButton(side,label,152,function() self:SelectTab(id) end,"guideBody")
         b.heading=heading or label
-        if n==1 then
-            b:SetPoint("TOPLEFT",brandRule,"BOTTOMLEFT",-4,-metrics.gap)
-        else
+        if n>1 then
             local groupGap=(n==3 or n==7) and 6 or 0
             b:SetPoint("TOPLEFT",self.tabs[pages[n-1][1]],"BOTTOMLEFT",0,-metrics.tight-groupGap)
         end
@@ -741,7 +740,7 @@ function UI:Create()
     self.detailRule=self.details:CreateTexture(nil,"ARTWORK")
     self.detailRule:SetHeight(1);self.detailRule:SetColorTexture(unpack(colors.line))
     local underline=self.details:CreateTexture(nil,"ARTWORK",nil,1)
-    underline:SetPoint("LEFT",self.detailRule,"LEFT");underline:SetSize(48,2);underline:SetColorTexture(unpack(colors.gold))
+    underline:SetPoint("TOPLEFT",self.detailRule,"TOPLEFT");underline:SetSize(48,2);underline:SetColorTexture(unpack(colors.gold))
     self.scroll = CreateFrame("ScrollFrame", nil, self.details, "UIPanelScrollFrameTemplate")
     self.scroll:SetPoint("TOPLEFT", 18, -96); self.scroll:SetPoint("BOTTOMRIGHT", -36, 18)
     self.scrollChild = CreateFrame("Frame", nil, self.scroll)
@@ -796,6 +795,7 @@ function UI:ApplyStyle()
     if A.settings.lockWindow then self.frame:StopMovingOrSizing();self.details:StopMovingOrSizing() end
     if self.navFrame then
         self.tracker.navScale=nil
+        if A.QuestAssist and A.QuestAssist.targetList then A.QuestAssist.targetList.scaleUsed=nil end
         self:PlaceNavigation()
         self.tracker.navBearing:SetAlpha(A.settings.alpha)
         self.nav:SetAlpha(A.settings.alpha)
@@ -820,8 +820,11 @@ function UI:SizeReport()
 end
 
 function UI:LayoutDetailRule(width,height)
+    local gap=metrics.gap*self:FontScale()
+    self.brandRule:SetPoint("TOPLEFT",self.brandSub,"BOTTOMLEFT",-38,-gap)
+    self.tabs[1]:SetPoint("TOPLEFT",self.brandRule,"BOTTOMLEFT",-4,-gap)
     local headingHeight=height or math.max(self.detailHeading:GetStringHeight(),self.detailClose:GetHeight())
-    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"TOPLEFT",0,-headingHeight-metrics.gap*self:FontScale())
+    self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"TOPLEFT",0,-headingHeight-gap)
     self.detailRule:SetWidth(width)
 end
 
