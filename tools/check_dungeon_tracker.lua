@@ -73,3 +73,63 @@ s.quests[7066]={title="生命之种",ready=true}
 rows,roster=render()
 assert(rows[7066].group=="outside" and rows[7066].progress:find("守护者雷姆洛斯") and not roster.afterKill[429])
 print(s.faction..": Maraudon HUD: both scepter drops, remaining drop, Celebras turn-in and ritual pickup, post-Princess Seed of Life pickup cleared on acceptance.")
+
+-- The amulet is the sole log objective; its five individual drops only change the bags.
+s.quests={[7067]={title="贱民的指引",objectives={{type="item",targetId=17758,numRequired=1}}}}
+s.bags={}
+local outside,inside=405,2100
+local function verifyStep(id,area,needle)
+    local step=assert(A.Data:DungeonObjectiveStep(id,s))
+    assert(step.area==area and step.text:find(needle,1,true),step.text)
+    local q=A.Data:GetQuest(id,s)
+    local point=A.Data:Target(q,s)
+    if area then
+        local actual=point and point.sourceAreaId or A.Data:UnmappedTargetArea(q,s,step.index)
+        assert(actual==area,"wrong area for "..q.title..": "..tostring(actual))
+    end
+    return step
+end
+verifyStep(7067,outside,"无名预言者")
+rows=render();assert(rows[7067].group=="beforePortal")
+s.bags[17757]=1
+s.inInstance=false
+verifyStep(7067,outside,"第一可汗")
+s.inInstance=true
+verifyStep(7067,inside,"紫门内")
+rows,roster=render()
+assert(rows[7067].group=="objective" and roster.encounters[13739] and roster.encounters[12243])
+s.bags[17765]=1
+rows,roster=render()
+assert(not rows[7067].progress:find("第五可汗") and not roster.encounters[13738])
+for i=17761,17763 do s.bags[i]=1 end
+verifyStep(7067,inside,"第四可汗（紫门内）")
+rows,roster=render()
+assert(roster.encounters[13739] and rows[7067].progress:find("第四可汗") and not rows[7067].progress:find("第一可汗"))
+s.bags[17764]=1
+assert(verifyStep(7067,nil,"合成联合坠饰").inventory)
+local previousLog=C_QuestLog
+C_QuestLog={GetNextWaypoint=function() return 1443,.5,.5 end}
+assert(not s.position and not A.Data:Target(A.Data:GetQuest(7067,s),s))
+C_QuestLog=previousLog
+rows,roster=render()
+assert(not roster.encounters[12242] and rows[7067].progress:find("五颗宝石已齐"))
+s.quests[7067].ready=true
+rows=render();assert(rows[7067].group=="outside")
+
+local plantQuest=s.faction=="Alliance" and 7041 or 7029
+local water={type="item",targetId=17696,numRequired=1,numFulfilled=0,text="装满水的天蓝水瓶"}
+local plants={type="monster",numRequired=8,numFulfilled=0,text="已治愈的维利斯塔姆藤蔓"}
+s.quests={[plantQuest]={title="维利塔恩的污染",objectives={water,plants}}}
+verifyStep(plantQuest,outside,"橙色水晶池")
+rows,roster=render();assert(rows[plantQuest].group=="beforePortal" and not roster.encounters[13696])
+s.bags[17696]=1
+s.inInstance=false;verifyStep(plantQuest,outside,"还差 8 株")
+s.inInstance=true;verifyStep(plantQuest,inside,"还差 8 株")
+water.finished,plants.numFulfilled=true,6
+rows,roster=render()
+assert(rows[plantQuest].progress:find("还差 2 株") and roster.encounters["object:178908"] and roster.encounters[13696])
+plants.finished,plants.numFulfilled=true,8
+s.quests[plantQuest].ready=true
+rows,roster=render()
+assert(rows[plantQuest].group=="outside" and not roster.encounters["object:178908"] and not roster.encounters[13696])
+print(s.faction..": prophet, five gem inventory stages, combination, empty and filled vial, vine credit and outdoor turn-ins.")

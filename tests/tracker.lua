@@ -57,6 +57,35 @@ test("副本任务按本内阶段排列并在遇到目标和击杀公主后提�
     UnitGUID,C_NamePlate,C_Map=oldGuid,oldPlates,oldMap
 end)
 
+test("在玛拉顿门外发现水池和可汗时提醒，拾取对应宝石后收起",function()
+    local B=ready()
+    local real={}
+    assert(loadfile("Data/Questie.lua"))("AiLeveling",real)
+    B.Data.DungeonObjectiveStep=real.Data.DungeonObjectiveStep
+    assert(loadfile("Merchant.lua"))("AiLeveling",B)
+    local U,T,s=B.UI,B.UI.tracker,B.state
+    s.position={map=1443,x=.29,y=.6}
+    s.quests={[7067]={title="贱民的指引",objectives={{type="item",targetId=17758}}},
+        [7041]={title="维利塔恩的污染",objectives={{type="item",targetId=17696},{type="monster",numRequired=8,numFulfilled=0}}}}
+    s.bags={[17757]=1}
+    local oldGuid,oldPlates=UnitGUID,C_NamePlate
+    local guid="GameObject-0-1-1-1-178907-A"
+    UnitGUID=function(unit) if unit=="softinteract" then return guid end end
+    C_NamePlate=nil
+    U:UpdateNearby({});assert(T.nearby.title:find("水晶池",1,true))
+    s.bags[17696]=1;s.revision=s.revision+1
+    guid="GameObject-0-1-1-1-178908-A"
+    U:UpdateNearby({});assert(T.nearby.title:find("还差 8 株",1,true))
+    guid="Creature-0-1-1-1-13741-A"
+    U:UpdateNearby({});assert(T.nearby.title:find("第二可汗",1,true))
+    s.bags[17762]=1;s.revision=s.revision+1
+    U:UpdateNearby({});eq(T.nearby:IsShown(),false)
+    guid="Creature-0-1-1-1-13742-A"
+    s.skipped={[7067]=true};s.revision=s.revision+1
+    U:UpdateNearby({});eq(T.nearby:IsShown(),false)
+    UnitGUID,C_NamePlate=oldGuid,oldPlates
+end)
+
 test("中央导航和任务栏的炉石完成勾选框只推进所显示的绑定步骤",function()
     local B=ready();local U,T=B.UI,B.UI.tracker
     assert(loadfile("Services.lua"))("AiLeveling",B)

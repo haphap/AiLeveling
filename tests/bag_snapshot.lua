@@ -27,8 +27,8 @@ local function fixture()
         GetItemFamily=function(id) return id==100 and 32 or 0 end}
     local B={requestedItems={},Data={requirements={startItems={[100]=true}}}}
     for _,path in ipairs({"State.lua","Planner/Supplies.lua","Planner/TaskQueue.lua","QuestAssist.lua"}) do assert(loadfile(path))("AiLeveling",B) end
-    local function snapshot()
-        local s={quests={}};local key={};B.State:SnapshotBags(s,key);B.Supplies:Snapshot(s)
+    local function snapshot(quests)
+        local s={quests=quests or {}};local key={};B.State:SnapshotBags(s,key);B.Supplies:Snapshot(s)
         table.sort(key);return s,table.concat(key,"|")
     end
     return B,containers,snapshot
@@ -55,6 +55,20 @@ test("专业包与隐藏钥匙链计数进入任务缺失判断且不读取银�
     c[0].items[1]={itemID=900,stackCount=5}
     c[0].items[2]={itemID=6948,stackCount=1};local hearth,hearthKey=snapshot();assert(hearthKey~=lootKey)
     eq(hearth.bags[6948],1)
+end)
+
+test("玛拉顿中间物品只在对应任务已接时触发刷新",function()
+    local B,c,snapshot=fixture()
+    local real={}
+    assert(loadfile("Data/Questie.lua"))("AiLeveling",real)
+    B.Data.DungeonStepItem=real.Data.DungeonStepItem
+    for _,pair in ipairs({{7067,17764},{7041,17696},{7029,17696}}) do
+        c[0].items[2]=nil
+        local _,before=snapshot()
+        c[0].items[2]={itemID=pair[2],stackCount=1}
+        local _,idle=snapshot();eq(idle,before)
+        local _,held=snapshot({[pair[1]]={}});assert(held~=before)
+    end
 end)
 
 test("缺少额外容器能力时兼容标准包并保留空容器",function()

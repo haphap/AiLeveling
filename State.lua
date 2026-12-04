@@ -275,7 +275,7 @@ function State:SnapshotBags(s,fingerprint)
     end
     local pickupItems=A.Data and A.Data.requirements and A.Data.requirements.pickupItems
     for id,count in pairs(s.bags) do
-        if id==6948 or indexed and indexed[id] then fingerprint[#fingerprint+1]="has:"..id end
+        if id==6948 or indexed and indexed[id] or A.Data and A.Data.DungeonStepItem and A.Data.DungeonStepItem(id,s.quests) then fingerprint[#fingerprint+1]="has:"..id end
         local thresholds=pickupItems and pickupItems[id]
         if thresholds then
             for need in pairs(thresholds) do
