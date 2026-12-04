@@ -846,14 +846,15 @@ local function watchHandinPins()
 end
 
 -- Native offers reset desaturation for their floor on every acquisition, including pooled pins.
+local lowOffers=setmetatable({},{__mode="k"})
 local function styleNativeOffer(_,pin)
     if pin.pinTemplate~="QuestOfferPinTemplate" then return end
-    pin.aiLevelingLowOffer=nil
+    lowOffers[pin]=nil
     if N.nativeOffersEnabled and pin.questIcon=="QuestNormal" and
         (pin.isHidden or C_QuestLog and C_QuestLog.IsQuestTrivial and C_QuestLog.IsQuestTrivial(pin.questID)) and
         not pin.Texture:IsDesaturated() then
         pin.Texture:SetDesaturated(true)
-        pin.aiLevelingLowOffer=true
+        lowOffers[pin]=true
     end
 end
 
@@ -869,9 +870,9 @@ local function syncNativeOffers()
     end
     for pin in map:EnumeratePinsByTemplate("QuestOfferPinTemplate") do
         if enabled then styleNativeOffer(map,pin)
-        elseif pin.aiLevelingLowOffer then
+        elseif lowOffers[pin] then
             pin.Texture:SetDesaturated(false)
-            pin.aiLevelingLowOffer=nil
+            lowOffers[pin]=nil
         end
     end
 end

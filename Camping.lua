@@ -13,11 +13,19 @@ local function history()
     return A.char.combatHistory
 end
 local function validRecord(key,row)
-    if type(key)~="string" or type(row)~="table" or type(row.n)~="number" or row.n<=0 then return false end
+    if type(key)~="string" or type(row)~="table" or #key>512 or type(row.n)~="number" or not (row.n>0 and row.n<math.huge) then return false end
     if key:sub(-6)==":visit" then
-        return type(row.xp)=="number" and row.xp>0 and type(row.seconds)=="number" and row.seconds>0
+        return type(row.xp)=="number" and row.xp>0 and row.xp<math.huge and type(row.seconds)=="number" and row.seconds>0 and row.seconds<=4*3600
     end
-    return type(row.mean)=="number" and row.mean>=0
+    return type(row.mean)=="number" and row.mean>=0 and row.mean<math.huge
+end
+function C.NormalizeHistory(char)
+    if char.restXPUnits~=1 and char.restXPUnits~=2 then char.restXPUnits=nil end
+    if type(char.combatEpoch)~="string" or not char.combatEpoch:match("^%d+:%d+$") then char.combatEpoch=nil end
+    if type(char.combatHistory)~="table" then char.combatHistory=nil;return end
+    for key,row in pairs(char.combatHistory) do
+        if not validRecord(key,row) then char.combatHistory[key]=nil end
+    end
 end
 local function learn(key,value,weight)
     local store=history()
@@ -77,10 +85,21 @@ local function currentKey(s)
     return C.Context(s,s.inInstance and s.instanceId)
 end
 
+local function aura(id)
+    return C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(id)
+end
+
+local function restState(raw,maxXP)
+    local bonus=raw and math.floor(raw/(A.char.restXPUnits==1 and 1 or 2))
+    local resting=IsResting and IsResting() or aura(1229451) or aura(1325299)
+    if not resting or not bonus or not maxXP or maxXP<=0 then return bonus,bonus or "?" end
+    -- Re-evaluate at the ordinary and advanced tent caps, and at the exact value when rest ends.
+    local band=bonus>=C.CampCap(maxXP,20) and 20 or bonus>=C.CampCap(maxXP,5) and 5 or bonus>0 and 1 or 0
+    return bonus,"rest:"..band
+end
+
 function C.Snapshot(s)
-    local raw=rawRest()
-    local rawUnits=A.char.restXPUnits==1 and 1 or 2
-    s.restedBonus=raw and math.floor(raw/rawUnits)
+    s.restedBonus,C.restKey=restState(rawRest(),s.maxXP)
     s.plannedDifficulty=GetDungeonDifficultyID and GetDungeonDifficultyID()
     local levels={}
     for i=1,s.groupSize do
@@ -107,7 +126,7 @@ function C.Snapshot(s)
     for key,row in pairs(type(A.char.combatHistory)=="table" and A.char.combatHistory or {}) do
         if validRecord(key,row) then s.combatHistory[key]=row end
     end
-    return table.concat({s.restedBonus or "?",s.partyLevels,s.tentPercent or 0,C.revision or 0},":")
+    return table.concat({C.restKey,s.partyLevels,s.tentPercent or 0,C.revision or 0},":")
 end
 
 local function endVisit()
@@ -144,10 +163,13 @@ local function drops(s)
     local old=C.drop
     if old then
         local count=(s.bags or {})[old.item] or 0
-        if count>old.have and old.kills>0 and (old.looted or 0)>0 and currentKey(s)==old.context then
+        if count<old.have then old.have=count end
+        if count>old.have and (old.kills>0 or old.partial) and (old.looted or 0)>0 and currentKey(s)==old.context then
             local gained=math.min(count-old.have,old.looted)
             learn(old.key,old.kills/gained,gained)
-            old.kills,old.have,old.looted=0,count,0
+            old.kills,old.have,old.looted=0,count,old.looted-gained
+            old.partial=old.looted>0
+            if not old.partial then old.sources=nil end
             C.revision=(C.revision or 0)+1
         end
     end
@@ -176,9 +198,6 @@ local function ready(id)
     local start,duration,enabled=get(id)
     return accessible(start) and accessible(duration) and type(start)=="number" and type(duration)=="number" and
         (enabled==true or enabled==1) and start+duration<=GetTime()
-end
-local function aura(id)
-    return C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(id)
 end
 function C.OwnTent(s)
     if PlayerHasToy and PlayerHasToy(advanced) and ready(advanced) then return 20 end
@@ -225,7 +244,7 @@ function C.Event(event,...)
         return
     elseif event=="UNIT_SPELLCAST_SUCCEEDED" then
         local unit,_,spell=...
-        if (spell==1325145 or spell==1307230) and (unit=="player" or unit and unit:match("^party[1-4]$")) then
+        if accessible(spell) and accessible(unit) and (spell==1325145 or spell==1307230) and (unit=="player" or unit and unit:match("^party[1-4]$")) then
             local map=C_Map.GetBestMapForUnit(unit)
             local pos=map and C_Map.GetPlayerMapPosition(map,unit)
             if pos then C.placed={unit=unit,guid=UnitGUID(unit),point={map=map,x=pos.x,y=pos.y},
@@ -234,7 +253,6 @@ function C.Event(event,...)
         return
     elseif event=="UPDATE_EXHAUSTION" then
         C.settleAt=GetTime()+0.35
-        A:RequestRefresh(true)
         return
     end
     if not s or not s.level or s.level>=60 or A.char.paused or A.settings.learn==false or s.group and s.group.raid then
@@ -263,7 +281,7 @@ function C.Event(event,...)
         end
         C.pull=nil
     elseif event=="LOOT_OPENED" and C.drop and GetLootSourceInfo and GetNumLootItems and GetLootSlotLink then
-        local observed=0
+        local observed={}
         for slot=1,GetNumLootItems() do
             local link=GetLootSlotLink(slot)
             if accessible(link) and type(link)=="string" and tonumber(link:match("item:(%d+)"))==C.drop.item then
@@ -271,11 +289,19 @@ function C.Event(event,...)
                 for i=1,#sources,2 do
                     local guid,n=sources[i],sources[i+1]
                     if accessible(guid) and type(guid)=="string" and A.Merchant.NpcId(guid)==C.drop.npc and
-                        accessible(n) and type(n)=="number" then observed=observed+n end
+                        accessible(n) and type(n)=="number" and n>0 then observed[guid]=(observed[guid] or 0)+n end
                 end
             end
         end
-        C.drop.looted=math.max(observed,C.drop.looted or 0)
+        local drop=C.drop
+        drop.sources=drop.sources or {}
+        for guid,quantity in pairs(observed) do
+            local previous=drop.sources[guid] or 0
+            if quantity>previous then
+                drop.looted=(drop.looted or 0)+quantity-previous
+                drop.sources[guid]=quantity
+            end
+        end
     elseif event=="CHAT_MSG_COMBAT_XP_GAIN" then
         local name,base,bonus=C.ReadKill(...)
         if not name then return end
@@ -313,11 +339,17 @@ function C.Tick()
                 end
             end
         end
+        local _,key=restState(raw,A.state.maxXP)
+        if key~=C.restKey then A:RequestRefresh(true) end
         C.lastRaw,C.pendingBonus,C.settleAt=raw,0,nil
     end
     if now<(C.nextTentCheck or 0) then return end
     C.nextTentCheck=now+2
     local s=A.state
+    if type(C.restKey)=="string" and C.restKey:sub(1,5)=="rest:" then
+        local _,key=restState(rawRest(),s.maxXP)
+        if key~=C.restKey then A:RequestRefresh(true) end
+    end
     if A.char.paused or A.settings.learn==false then C.site=nil end
     if A.settings.learn~=false and not A.char.paused and A.plan~=C.dropPlan then
         C.dropPlan=A.plan

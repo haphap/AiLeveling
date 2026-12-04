@@ -47,6 +47,8 @@ end
 
 function A:NormalizeCharacter(char)
     if self.LevelingTracker then self.LevelingTracker.Normalize(char) end
+    if self.State and self.State.NormalizeQuestText then self.State.NormalizeQuestText(char) end
+    if self.CombatXP and self.CombatXP.NormalizeHistory then self.CombatXP.NormalizeHistory(char) end
     char.ignoreRepair=char.ignoreRepair==true or nil
     if type(char.classReminderLevel)~="number" or char.classReminderLevel<1 or char.classReminderLevel>1000 then char.classReminderLevel=nil end
     if type(char.junk)~="table" then char.junk={} end
@@ -339,8 +341,7 @@ function A:Diagnostics()
         "任务日志: "..tostring(self.state and self.state.questCount).."/"..tostring(self.state and self.state.questLimit),
         "通用背包空格: "..tostring(self.state and self.state.freeSlots),
         "最低装备耐久: "..tostring(self.state and self.state.durability),
-        "原生飞行状态: "..tostring(self.state and self.state.onTaxi),
-        "实机验证: 待完成" }
+        "原生飞行状态: "..tostring(self.state and self.state.onTaxi) }
     local edge=self.Navigation and self.Navigation.edgePin
     lines[#lines+1]="AiLeveling 小地图方向箭头: "..(edge and edge.arrow:IsVisible() and "显示中" or "未显示")
     if self.Navigation and self.Navigation.WorldMarkerStatus then
@@ -430,6 +431,14 @@ local frame = CreateFrame("Frame")
 A.frame = frame
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(_, event, ...)
+    if event:sub(1,15)=="UNIT_SPELLCAST_" then
+        if A.ready and A.Hearth and A.Hearth:Event(event,...) then
+            A.dirty=true
+            A:RequestRefresh()
+        end
+        if A.ready and A.CombatXP and event=="UNIT_SPELLCAST_SUCCEEDED" then A.CombatXP.Event(event,...) end
+        return
+    end
     if A.ready and A.Party then A.Party:Event(event,...) end
     if A.ready and A.LevelingTracker and (event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_XP_UPDATE" and (...)=="player" or
         event=="PLAYER_FLAGS_CHANGED" and (...)=="player" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_DEAD" or
@@ -441,7 +450,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if A.ready and A.Dungeon and A.Dungeon.EncounterEvent then A.Dungeon:EncounterEvent(event,...) end
     if A.ready and A.CombatXP and (event=="UPDATE_EXHAUSTION" or event=="CHAT_MSG_COMBAT_XP_GAIN" or event=="LOOT_OPENED" or
         event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_ENTERING_WORLD" or
-        event=="ENCOUNTER_END" or event=="PLAYER_DEAD" or event=="PLAYER_LOGOUT" or event=="UNIT_SPELLCAST_SUCCEEDED") then
+        event=="ENCOUNTER_END" or event=="PLAYER_DEAD" or event=="PLAYER_LOGOUT") then
         A.CombatXP.Event(event,...)
     end
     if event == "ADDON_LOADED" then
@@ -463,13 +472,20 @@ frame:SetScript("OnEvent", function(_, event, ...)
         for _,name in ipairs({"TAXIMAP_OPENED","TAXIMAP_CLOSED","TAXI_NODE_STATUS_CHANGED","HEARTHSTONE_BOUND","UPDATE_INSTANCE_INFO","UI_ERROR_MESSAGE","UI_INFO_MESSAGE"}) do frame:RegisterEvent(name) end
         for _,name in ipairs({"TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","TRAINER_DESCRIPTION_UPDATE","TRAINER_SERVICE_INFO_NAME_UPDATE","CONFIRM_BINDER"}) do frame:RegisterEvent(name) end
         for _,name in ipairs({"ENCOUNTER_START","ENCOUNTER_END"}) do frame:RegisterEvent(name) end
-        for _,name in ipairs({"UNIT_SPELLCAST_START","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_FAILED_QUIET","UNIT_SPELLCAST_INTERRUPTED"}) do frame:RegisterEvent(name) end
+        for _,name in ipairs({"UNIT_SPELLCAST_START","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_FAILED_QUIET","UNIT_SPELLCAST_INTERRUPTED"}) do
+            frame:RegisterUnitEvent(name,"player")
+        end
+        local partyCasts=CreateFrame("Frame")
+        partyCasts:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED","party1","party2","party3","party4")
+        partyCasts:SetScript("OnEvent",function(_,event,...)
+            if A.ready and A.CombatXP then A.CombatXP.Event(event,...) end
+        end)
         if C_TooltipInfo and (C_TooltipInfo.GetHyperlink or C_TooltipInfo.GetTrainerService) then frame:RegisterEvent("TOOLTIP_DATA_UPDATE") end
         if C_Spell and C_Spell.GetSpellDescription then frame:RegisterEvent("SPELL_TEXT_UPDATE") end
         A.Instances:Request()
     elseif event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="PLAYER_UPDATE_RESTING" then
         local batch=A.state.taskBatch
-        if batch and not (batch.entered or A.state.inInstance) then A:RequestRefresh() end
+        if event=="PLAYER_UPDATE_RESTING" or batch and not (batch.entered or A.state.inInstance) then A:RequestRefresh() end
     elseif event=="MINIMAP_UPDATE_TRACKING" then
         A.Navigation:DrawPins()
     elseif event=="LOOT_OPENED" or event=="CHAT_MSG_COMBAT_XP_GAIN" or event=="UPDATE_EXHAUSTION" or event=="CHAT_MSG_ADDON" then
@@ -500,8 +516,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
         A:RequestRefresh()
     elseif event=="UNIT_SPEED" then
         if (...)=="player" then A.State.Movement(A.state) end
-    elseif event:sub(1,15)=="UNIT_SPELLCAST_" then
-        if hearthChanged then A:RequestRefresh() end
     elseif event == "PLAYER_REGEN_ENABLED" then
         A.UI:PlaceNavigation()
         A.QuestAssist:ApplyPending()
@@ -573,6 +587,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if A.ready and A.QuestAssist and A.QuestAssist.DialogEvent then A.QuestAssist:DialogEvent(event) end
 end)
 
+local jobOrder={"index","plan","quest:dialog","service:bind"}
 local tick = 0
 frame:SetScript("OnUpdate", function(_, elapsed)
     if not A.ready then return end
@@ -589,7 +604,7 @@ frame:SetScript("OnUpdate", function(_, elapsed)
     end
     local start = debugprofilestop()
     local budget=2
-    for _, key in ipairs({"index", "plan", "quest:dialog", "service:bind"}) do
+    for _, key in ipairs(jobOrder) do
         if key=="plan" then
             local busy=A.jobs.plan and (InCombatLockdown() or GetUnitSpeed and GetUnitSpeed("player")>0)
             if not A.jobs.plan then A.planningResumeAt=nil

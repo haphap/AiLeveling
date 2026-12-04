@@ -14,6 +14,39 @@ local function readableText(text)
     if (not canaccessvalue or canaccessvalue(text)) and type(text)=="string" and text:find("%S") then return text end
 end
 
+local questTextLimit=256
+local function trimQuestText(texts,limit)
+    local ids={}
+    for id in pairs(texts) do ids[#ids+1]=id end
+    if #ids<=limit then return end
+    table.sort(ids,function(a,b)
+        local left,right=texts[a].saved or 0,texts[b].saved or 0
+        if left==right then return a<b end
+        return left<right
+    end)
+    for i=1,#ids-limit do texts[ids[i]]=nil end
+end
+
+function State.NormalizeQuestText(char)
+    if type(char.questText)~="table" then char.questText={};return end
+    for locale,texts in pairs(char.questText) do
+        if type(locale)~="string" or not locale:match("^%l%l%u%u$") or type(texts)~="table" then
+            char.questText[locale]=nil
+        else
+            for id,entry in pairs(texts) do
+                if type(id)~="number" or id<1 or id>=2147483648 or id%1~=0 or type(entry)~="table" or
+                    not readableText(entry.description) then
+                    texts[id]=nil
+                else
+                    entry.objective=readableText(entry.objective)
+                    if type(entry.saved)~="number" or not (entry.saved>=0 and entry.saved<math.huge) then entry.saved=nil end
+                end
+            end
+            trimQuestText(texts,questTextLimit)
+        end
+    end
+end
+
 -- The offer contains the character's name and class in the client's current language.
 local function rememberQuestText(id,description,objective)
     description,objective=readableText(description),readableText(objective)
@@ -24,7 +57,9 @@ local function rememberQuestText(id,description,objective)
     A.char.questText[locale]=texts
     local entry=texts[id]
     if entry and entry.description==description and (not objective or entry.objective==objective) then return end
-    texts[id]={description=description,objective=objective or (entry and entry.objective)}
+    if not entry then trimQuestText(texts,questTextLimit-1) end
+    texts[id]={description=description,objective=objective or (entry and entry.objective),
+        saved=time and time() or 0}
     return true
 end
 
@@ -299,7 +334,7 @@ function State:Refresh(force, manual)
     s.classMask, s.raceMask = LibQuestieDB.Enum.classKeys[class], LibQuestieDB.Enum.raceMaskById[raceId]
     s.faction = UnitFactionGroup("player")
     s.quests, s.completed, s.bags, s.equipment, s.bagEntries = {}, {}, {}, {}, {}
-    s.skipped, s.locked, s.samples = A.char.skipped, A.char.locked, {}
+    s.locked, s.samples = A.char.locked, {}
     s.role, s.groupSize = A.settings.role, GetNumGroupMembers()
     s.damageStyle=A.settings.damageStyle or "auto"
     s.talentTree=A.Talents and A.Talents:MainTree()

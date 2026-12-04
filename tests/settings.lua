@@ -661,7 +661,7 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     local writes=Q.buttons[1].attributeWrites
     local width,height=Q.container:GetSize()
     B.combat(true)
-    B.frame.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED");Q.info.scripts.OnDragStop();eq(U.navDragging,true)
+    B.frame.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED");Q.info.scripts.OnDragStop();eq(U.navDragging,Q.info)
     B.settings.navigationPosition={"CENTER","CENTER",100,-60};U:PlaceNavigation(true)
     eq(anchor.point[4],25)
     U:SetNavigation(nil);eq(U.navFrame.shown,true);eq(U.tracker.navTitle.value,"任务物品")
@@ -672,6 +672,8 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     eq(Q.container.width,width);eq(Q.container.height,height);assert(Q.pending)
     B.combat(false);B.frame.scripts.OnEvent(nil,"PLAYER_REGEN_ENABLED");eq(Q.buttons[1].count.value,"")
     eq(U.navDragging,nil);eq(anchor.point[4],100)
+    local savedPosition=B.settings.navigationPosition
+    Q.info.scripts.OnDragStop();eq(B.settings.navigationPosition,savedPosition)
     B.settings.navigationPosition=nil;U:PlaceNavigation(true);eq(anchor.point[4],0);eq(anchor.point[5],-110)
     B.finish()
 end)
@@ -1050,6 +1052,17 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     B:TogglePause();R:Check("nameplate1");eq(#messages,3)
     B:TogglePause();eq(#messages,4);eq(R.button.shown,true)
     B.time(21);R.button.scripts.OnUpdate();eq(R.button.shown,false);eq(R.button.macrotext1,nil)
+    units.nameplate1,units.target=nil,nil
+    units.mouseover={guid="Creature-0-1-2-3-104-0005",name="路过的稀有",kind="rare"}
+    local mouse=units.mouseover
+    R.events.scripts.OnEvent(nil,"UPDATE_MOUSEOVER_UNIT")
+    units.mouseover=nil
+    R.events.scripts.OnEvent(nil,"UPDATE_MOUSEOVER_UNIT")
+    eq(R.button.shown,true);eq(R.button.macrotext1,"/targetexact 路过的稀有")
+    units.target=mouse
+    R.events.scripts.OnEvent(nil,"PLAYER_TARGET_CHANGED")
+    mouse.dead=true
+    R.events.scripts.OnEvent(nil,"UNIT_NAME_UPDATE","target");eq(R.button.shown,false)
     eq(B.action,actionBefore)
     eq(B.state.quests[1].ready,nil);eq(next(B.state.completed),nil)
     B.finish()

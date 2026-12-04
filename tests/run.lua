@@ -254,18 +254,32 @@ test("导航隐藏标记仍按距离推进到达",function()
     GetPlayerFacing=function() return 0 end
     B.Navigation:Update();eq(B.Navigation.index,3)
 end)
+local function eventFrames(scripts,events)
+    local frames={}
+    return function()
+        local f={scripts=#frames==0 and scripts or {},units={}}
+        function f:RegisterEvent(name) events[name]=true end
+        function f:RegisterUnitEvent(name,...) self.units[name]={...} end
+        function f:SetScript(name,fn) self.scripts[name]=fn end
+        frames[#frames+1]=f
+        return f
+    end,frames
+end
 test("原生难度变化事件已注册并触发状态重建",function()
     local create,slash,addons=CreateFrame,SlashCmdList,C_AddOns
     C_AddOns={GetAddOnMetadata=function(name,key) eq(name,"AiLeveling");eq(key,"Version");return "test-installed-version" end}
     local scripts,events,C={},{},{}
-    CreateFrame=function() return {RegisterEvent=function(_,name) events[name]=true end,
-        SetScript=function(_,name,fn) scripts[name]=fn end} end
+    local frames
+    CreateFrame,frames=eventFrames(scripts,events)
     SlashCmdList={}
     assert(loadfile("Core.lua"))("AiLeveling",C)
     eq(C.version,"test-installed-version")
     C.Initialize=function() C.ready=true end
     C.Instances={Request=function() end}
     scripts.OnEvent(nil,"ADDON_LOADED","AiLeveling")
+    eq(events.UNIT_SPELLCAST_SUCCEEDED,nil)
+    eq(table.concat(frames[1].units.UNIT_SPELLCAST_SUCCEEDED,","),"player")
+    eq(table.concat(frames[2].units.UNIT_SPELLCAST_SUCCEEDED,","),"party1,party2,party3,party4")
     eq(events.PLAYER_DIFFICULTY_CHANGED,true)
     eq(events.GOSSIP_SHOW,true);eq(events.QUEST_DETAIL,true)
     local refreshes=0;C.RequestRefresh=function() refreshes=refreshes+1 end
@@ -291,8 +305,8 @@ end)
 test("本轮装备提示更新合并刷新请求且由实际内容决定重算",function()
     local create,slash,tooltip,spell=CreateFrame,SlashCmdList,C_TooltipInfo,C_Spell
     local scripts,events,C={},{},{}
-    CreateFrame=function() return {RegisterEvent=function(_,name) events[name]=true end,
-        SetScript=function(_,name,fn) scripts[name]=fn end} end
+    local frames
+    CreateFrame,frames=eventFrames(scripts,events)
     SlashCmdList={};C_TooltipInfo={GetHyperlink=function() end};C_Spell={GetSpellDescription=function() end}
     assert(loadfile("Core.lua"))("AiLeveling",C)
     C.Initialize=function() C.ready=true end;C.Instances={Request=function() end}

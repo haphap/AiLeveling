@@ -3,6 +3,8 @@ A.WorldInteract={plates={}}
 local W=A.WorldInteract
 local unit="softinteract"
 local colors={quest={1,0.78,0.25},herb={0.35,0.9,0.5},ore={1,0.5,0.18},loot={0.35,0.7,1}}
+local blockedColor={0.5,0.5,0.5}
+local labels={quest="任务物件",herb="草药",ore="矿点",loot="可拾取物件"}
 local cursors={Quest="quest",QuestInteract="quest",QuestTurnIn="quest",QuestRepeatable="quest",
     Mine="ore",GatherHerbs="herb",Pickup="loot",LootAll="loot",PickLock="loot"}
 local profile={SoftTargetInteract="3",SoftTargetNameplateInteract="1",SoftTargetIconGameObject="1",
@@ -42,9 +44,9 @@ function W:Refresh()
     local other=read(C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded,"Lueur")
     local enabled=not self.leaving and A.settings.worldHighlight and not A.char.paused and not other
     if not enabled then
-        self.enabled=false;self.glow:Hide();self:Restore();return
+        self.enabled=false;self.events:Hide();self.glow:Hide();self:Restore();return
     end
-    if InCombatLockdown() then self.glow:Hide();return end
+    if InCombatLockdown() then self.events:Hide();self.glow:Hide();return end
     if not self.enabled then
         self:Restore()
         A.char.interactCVars=A.char.interactCVars or {}
@@ -81,7 +83,8 @@ function W:Update()
     local glow=self.glow
     if not glow then return end
     if not self.enabled or self.leaving or InCombatLockdown() or A.char.paused or
-        read(UnitIsGameObject,unit)~=true then glow:Hide();return end
+        read(UnitIsGameObject,unit)~=true then self.events:Hide();glow:Hide();return end
+    self.events:Show()
     local plate=read(C_NamePlate.GetNamePlateForUnit,unit)
     if not plate then
         local guid=read(UnitGUID,unit)
@@ -91,16 +94,24 @@ function W:Update()
             end
         end
     end
+    if not plate or read(plate.IsForbidden,plate)==true or read(plate.IsShown,plate)==false then glow:Hide();return end
     local category,blocked=self:Category()
-    if not plate or not category or not colors[category] then glow:Hide();return end
-    if read(plate.IsForbidden,plate)==true or read(plate.IsShown,plate)==false then glow:Hide();return end
+    if not colors[category] then glow:Hide();return end
     local range=read(UnitIsInInteractRange,unit)
     local status=range==false and "far" or blocked and "blocked" or range==true and "ready" or "unknown"
-    local color=status=="blocked" and {0.5,0.5,0.5} or colors[category]
-    glow:ClearAllPoints();glow:SetPoint("CENTER",plate,"CENTER",0,0)
+    local color=status=="blocked" and blockedColor or colors[category]
+    if self.plate~=plate then
+        self.plate=plate;glow:ClearAllPoints();glow:SetPoint("CENTER",plate,"CENTER",0,0)
+    end
     glow.ring:SetVertexColor(unpack(color))
-    glow.ring:SetAlpha(status=="ready" and (0.7+0.2*math.sin(GetTime()*4)) or status=="far" and 0.3 or 0.5)
-    local name=read(UnitName,unit) or ({quest="任务物件",herb="草药",ore="矿点",loot="可拾取物件"})[category]
+    if status=="ready" then
+        glow.ring:SetAlpha(1)
+        if not self.pulse:IsPlaying() then self.pulse:Play() end
+    else
+        if self.pulse:IsPlaying() then self.pulse:Stop() end
+        glow.ring:SetAlpha(status=="far" and 0.3 or 0.5)
+    end
+    local name=read(UnitName,unit) or labels[category]
     local key=status=="ready" and read(GetBindingKey,"INTERACTTARGET")
     glow.label:SetText(name..(key and ("  ["..key.."]") or ""))
     glow.label:SetTextColor(unpack(color));glow:Show()
@@ -115,6 +126,10 @@ function W:Initialize()
     glow:SetSize(64,64);glow:EnableMouse(false);glow:SetFrameStrata("BACKGROUND")
     glow.ring=glow:CreateTexture(nil,"OVERLAY");glow.ring:SetAllPoints()
     glow.ring:SetTexture("Interface\\Buttons\\UI-ActionButton-Border");glow.ring:SetBlendMode("ADD")
+    self.pulse=glow.ring:CreateAnimationGroup()
+    self.pulse:SetLooping("BOUNCE")
+    local alpha=self.pulse:CreateAnimation("Alpha")
+    alpha:SetFromAlpha(0.5);alpha:SetToAlpha(0.9);alpha:SetDuration(0.8);alpha:SetSmoothing("IN_OUT")
     glow.label=glow:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
     glow.label:SetPoint("TOP",glow,"BOTTOM",0,2);glow.label:SetWidth(240)
     glow.label:SetShadowColor(0,0,0,1);glow.label:SetShadowOffset(1,-1)
@@ -133,7 +148,7 @@ function W:Initialize()
     end
     f:SetScript("OnEvent",function(_,event,token)
         if event=="PLAYER_LOGOUT" then self.leaving=true;self:Refresh()
-        elseif event=="PLAYER_REGEN_DISABLED" then glow:Hide()
+        elseif event=="PLAYER_REGEN_DISABLED" then f:Hide();glow:Hide()
         elseif event=="NAME_PLATE_UNIT_ADDED" then self.plates[token]=true;self:Update()
         elseif event=="NAME_PLATE_UNIT_REMOVED" then self.plates[token]=nil;glow:Hide()
         elseif event=="PLAYER_ENTERING_WORLD" then self.plates={};self:Refresh()

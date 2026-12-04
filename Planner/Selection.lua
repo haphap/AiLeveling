@@ -13,6 +13,8 @@ function S:Snapshot(state)
             if type(level)=="number" and level<state.level then A.char.skipped[questId]=nil end
         end
     end
+    state.skipped={}
+    for questId,value in pairs(A.char.skipped) do state.skipped[questId]=value end
     local id=A.char.locked
     local q=id and A.Data:GetQuest(id)
     if id and (not q or not q.repeatable) and state.completed[id] and not state.quests[id] then self:Clear();state.locked=nil end
@@ -102,7 +104,9 @@ function S:Skip(id,ignore)
     local lock=A.char.locked
     if lock==id then self:Clear()
     elseif lock and A.plan and A.plan.preparingQuest and A.plan.preparingQuest.id==lock then
-        local frontier,closed=A.Chains.Preparation(lock,A.Data,A.state)
+        -- Include this click while evaluating the lock, without altering an in-flight snapshot.
+        local selection=setmetatable({skipped=A.char.skipped},{__index=A.state})
+        local frontier,closed=A.Chains.Preparation(lock,A.Data,selection)
         if closed and #frontier==0 then self:Clear() end
     end
     local manual=A.Navigation and A.Navigation.manual

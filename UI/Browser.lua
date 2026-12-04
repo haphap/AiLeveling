@@ -940,7 +940,7 @@ function B:Detail()
         if label then self:Action(2,label,function() preference(change) end) end
         if canIgnore then self:Action(5,"忽略此任务",function() preference(A.Selection.Skip,true) end) end
         self:Action(4,"查看任务链",function() A.UI.Chains:Focus(e.questId) end)
-        if A.char.locked or A.char.regionTarget or A.char.itinerary or A.char.taskBatch or A.char.gearTarget or A.Navigation.manual or A.char.serviceStop or A.char.paused then
+        if A.char.locked or A.char.regionTarget or A.char.taskBatch or A.char.gearTarget or A.Navigation.manual or A.char.serviceStop or A.char.paused then
             self:Action(3,"恢复练级导航",function() A.Selection:Automatic();self:Refresh(self.mode) end)
         end
         local headerHeight=self:PlaceActions(headerTop)+metrics.gap

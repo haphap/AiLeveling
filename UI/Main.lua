@@ -415,17 +415,17 @@ function UI:Movable(handle,key,frame,button)
     handle:SetScript("OnDragStart",function()
         if not A.settings.lockWindow and (frame~=self.navAnchor or not InCombatLockdown()) then
             if key=="position" then A.settings.trackerDocked=false end
-            if frame==self.navAnchor then self.navDragging=true end
+            if frame==self.navAnchor then self.navDragging=handle end
             frame:StartMoving()
-            moving=true
+            moving=frame~=self.navAnchor
         end
     end)
     local function finish(save)
-        if not moving then return end
         if frame==self.navAnchor then
+            if self.navDragging~=handle then return end
             if InCombatLockdown() then return end
             self.navDragging=nil
-        end
+        elseif not moving then return end
         moving=nil
         frame:StopMovingOrSizing()
         if save==false then return end

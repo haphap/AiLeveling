@@ -24,6 +24,7 @@ local function fixture()
             for _,k in ipairs({"SetAllPoints","SetTexture","SetBlendMode","SetVertexColor"}) do t[k]=function() assert(not env.combat) end end
             function t:Show() assert(not env.combat);self.shown=true end
             function t:Hide() assert(not env.combat);self.shown=false end
+            self.testHighlight=t
             return t
         end
         return f
@@ -51,17 +52,17 @@ local function fixture()
 end
 test("原生及Daylight背包按真实槽位高亮全部所需物品且隐藏堆叠不重复",function()
     local B,e=fixture();local q=B.QuestAssist;q:Highlight()
-    eq(#q.highlights,2);eq(e.created,2);assert(e.buttons[2].AiLevelingHighlight.shown)
-    eq(e.buttons[3].AiLevelingHighlight,nil)
+    eq(#q.highlights,2);eq(e.created,2);assert(e.buttons[2].testHighlight.shown)
+    eq(e.buttons[3].testHighlight,nil)
     ContainerFrameCombinedBags=nil;e.buttons[1]:Hide();q:Highlight();eq(#q.highlights,1)
-    eq(e.buttons[1].AiLevelingHighlight.shown,false)
+    eq(e.buttons[1].testHighlight.shown,false)
     DaylightUIBag.kind="viewer";q:Highlight();eq(#q.highlights,0)
 end)
 test("背包整理与开关延后合并刷新且复用光圈不改物品按钮",function()
     local B,e=fixture();ContainerFrameCombinedBags=nil;local q=B.QuestAssist;q:Highlight();eq(e.hookCount,3)
     e.ids["0:1"]=999;e.ids["0:3"]=101
     DaylightUIBag.set.Sync();DaylightUIBag.set.Sync();eq(#e.later,1)
-    e.flush();eq(e.buttons[1].AiLevelingHighlight.shown,false);assert(e.buttons[3].AiLevelingHighlight.shown)
+    e.flush();eq(e.buttons[1].testHighlight.shown,false);assert(e.buttons[3].testHighlight.shown)
     eq(e.created,3);q:Highlight();eq(e.created,3);eq(e.hookCount,3)
     DaylightUIBag:Hide();e.flush();eq(#q.highlights,0)
     DaylightUIBag:Show();e.flush();eq(#q.highlights,2)

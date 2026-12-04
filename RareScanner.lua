@@ -31,8 +31,16 @@ end
 function R:Apply()
     if InCombatLockdown() then return end
     local row=self.pending
-    if not self:Enabled() or not row or GetTime()>=row.expires or
-        read(UnitGUID,row.unit)~=row.guid or not self:ReadUnit(row.unit) then
+    local invalid
+    if row then
+        local guid=read(UnitGUID,row.unit)
+        if guid==row.guid then
+            invalid=not self:ReadUnit(row.unit)
+        else
+            invalid=row.unit~="mouseover" and row.unit~="target"
+        end
+    end
+    if not self:Enabled() or not row or GetTime()>=row.expires or invalid then
         self.pending=nil
         if self.button then self.button:SetAttribute("macrotext1",nil);self.button:Hide() end
         return
@@ -56,7 +64,7 @@ function R:Apply()
             end
         end)
         f:SetScript("OnUpdate",function()
-            if self.pending and GetTime()>=self.pending.expires then self:Apply() end
+            if self.pending and GetTime()>=self.pending.expires and not InCombatLockdown() then self:Apply() end
         end)
     end
     local f=self.button
@@ -69,6 +77,10 @@ end
 
 function R:Check(unit)
     if not self:Enabled() then return end
+    if self.pending and read(UnitGUID,unit)==self.pending.guid and read(UnitIsDeadOrGhost,unit)==true then
+        self.pending=nil
+        return
+    end
     local row=self:ReadUnit(unit)
     if not row then return end
     if self.seen[row.guid] then

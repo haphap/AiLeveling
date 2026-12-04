@@ -107,23 +107,23 @@
       "client_verified": false,
       "local_source_files": [
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Bags.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Bags.lua",
           "sha256": "5e4a6f30b79bf63fcba610006bc6bb844db92b1690e34e71ce8a7a29c937148f"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Window.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Window.lua",
           "sha256": "474270e952795a5ed3efba10214e6479ca148f903b37cf604b7d887b46b0c015"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Items.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Items.lua",
           "sha256": "c0fb5b9903b252a6b26f61299d205fc51fcaa325a34deaabf77d22657f1ac529"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Module.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Module.lua",
           "sha256": "81c5a12e831988fdbade375669c8e6045ada40203a457aab37518562bdbe6fe7"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/DaylightUI_Bags.toc",
+          "path": "Interface/AddOns/DaylightUI_Bags/DaylightUI_Bags.toc",
           "sha256": "231825ae9ab45e9fb4d163848bef8cc030882041ddc86989040691b3d37be51c"
         }
       ]

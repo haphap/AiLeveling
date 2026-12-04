@@ -173,6 +173,33 @@ test("国服原文区分击杀、休息、小队奖励和交付，使用真实�
     now=70;C.Event("PLAYER_REGEN_ENABLED");assert(math.abs(B.char.combatHistory[key..":pace"].mean-50/3)<0.01)
     for _,key in ipairs(globals) do _G[key]=saved[key] end
 end)
+test("清理旧存档的无效击杀样本与休息单位，保留有效观测",function()
+    local sample={mean=3,n=2}
+    local char={combatEpoch={},restXPUnits=3,combatHistory={good=sample,bad={mean=math.huge,n=1}}}
+    C.NormalizeHistory(char)
+    eq(char.restXPUnits,nil);eq(char.combatEpoch,nil);eq(char.combatHistory.bad,nil);eq(char.combatHistory.good,sample)
+    char.combatEpoch="70862:45";char.restXPUnits=1;C.NormalizeHistory(char)
+    eq(char.combatEpoch,"70862:45");eq(char.restXPUnits,1)
+end)
+test("重开同一尸体并连续拾取两具尸体，分批到账仍按来源数量学习",function()
+    local oldSources,oldNum,oldLink=GetLootSourceInfo,GetNumLootItems,GetLootSlotLink
+    local s=state();B.state=s
+    local stage={kind="objective",questId=7,objectiveIndex=1,combat={id=1,name="鱼人",drop=42}}
+    B.plan={fallback=stage,taskOrder={{questId=7,stages={stage}}}}
+    C.AfterSnapshot(s);C.drop.kills=6
+    local guid="Creature-0-1-2-3-1-001"
+    GetNumLootItems=function() return 1 end
+    GetLootSlotLink=function() return "item:42" end
+    GetLootSourceInfo=function() return guid,1 end
+    C.Event("LOOT_OPENED");C.Event("LOOT_OPENED");eq(C.drop.looted,1)
+    guid="Creature-0-1-2-3-1-002";C.Event("LOOT_OPENED");eq(C.drop.looted,2)
+    s.bags[42]=1;C.AfterSnapshot(s);eq(C.drop.looted,1)
+    C.Event("LOOT_OPENED");eq(C.drop.looted,1)
+    s.bags[42]=2;C.AfterSnapshot(s)
+    eq(B.char.combatHistory[C.drop.key].n,2);eq(B.char.combatHistory[C.drop.key].mean,3)
+    B.plan=nil;C.AfterSnapshot(s)
+    GetLootSourceInfo,GetNumLootItems,GetLootSlotLink=oldSources,oldNum,oldLink
+end)
 test("副本入口、原地清怪与手动路线各自保留边界",function()
     local s=state();s.restedBonus=0
     local action={kind="dungeonEnter",position={map=1,x=20}}
@@ -211,6 +238,25 @@ test("客户端休息条变化校准奖励，帐篷物品、专业、冷却与�
     raw=23500;C.lastRaw=0;C.settleAt=now;C.Tick();eq(B.char.restXPUnits,1)
     C.Snapshot(s);eq(s.restedBonus,23500)
     C.placed=nil
+    local oldResting,oldRefresh=IsResting,B.RequestRefresh
+    local resting,requests=true,0
+    IsResting=function() return resting end
+    B.RequestRefresh=function() requests=requests+1 end
+    buff=nil;toy=false;s.bags={};C.lastPercent=nil;raw=100;C.Snapshot(s)
+    local function tickRest(value)
+        raw=value;C.Event("UPDATE_EXHAUSTION");now=now+1;C.Tick()
+    end
+    for i=1,20 do tickRest(100+i) end
+    eq(requests,0)
+    raw=C.CampCap(s.maxXP,5);tickRest(raw);assert(requests>0);C.Snapshot(s);eq(s.restedBonus,raw)
+    requests=0
+    for i=1,20 do tickRest(raw+1) end
+    eq(requests,0)
+    tickRest(C.CampCap(s.maxXP,20));assert(requests>0);C.Snapshot(s)
+    requests=0;tickRest(raw+9);eq(requests,0)
+    resting=false;now=now+3;C.Tick();assert(requests>0);C.Snapshot(s);eq(s.restedBonus,raw)
+    requests=0;tickRest(raw-1);assert(requests>0)
+    IsResting,B.RequestRefresh=oldResting,oldRefresh
     for _,key in ipairs(globals) do _G[key]=saved[key] end
 end)
 end
