@@ -30,6 +30,11 @@ return function(test,eq)
             function f:IsShown() return self.shown end
             function f:IsForbidden() return self.forbidden end
             f.CreateTexture=frame;f.CreateFontString=frame
+            f.CreateAnimationGroup=frame;f.CreateAnimation=frame
+            for _,method in ipairs({"SetLooping","SetFromAlpha","SetToAlpha","SetDuration","SetSmoothing"}) do f[method]=function() end end
+            function f:Play() self.playing=true end
+            function f:Stop() self.playing=false end
+            function f:IsPlaying() return self.playing end
             return f
         end
         CreateFrame=frame;UIParent={}
@@ -69,7 +74,8 @@ return function(test,eq)
         s.range=true;s.cursor="MineUnable";w:Update();eq(w.glow.ring.color[1],0.5);eq(w.glow.label.text,"铜矿")
         s.cursor=nil;w:Update();eq(w.glow.shown,false)
         s.quest=true;w:Update();eq(w.glow.shown,true)
-        s.object=false;w:Update();eq(w.glow.shown,false)
+        s.object=false;w:Update();eq(w.glow.shown,false);eq(w.events.shown,false)
+        s.object=true;w.events.scripts.OnEvent(nil,"PLAYER_SOFT_INTERACT_CHANGED");eq(w.events.shown,true);eq(w.glow.shown,true)
     end)
     test("场景名条回退只匹配相同物件，不误标其他物件",function()
         local B,s=fixture();local w=B.WorldInteract;w:Initialize()

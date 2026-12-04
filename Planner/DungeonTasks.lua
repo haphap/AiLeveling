@@ -53,6 +53,11 @@ function D.TaskInstance(position,state,data,areaId)
         return instance
     end
     local map,seen,instance=position.map,{},nil
+    if state.inInstance and state.position and map and map==state.position.map then
+        local floor=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+        local current=catalog.entries["reference:"..tostring(state.instanceId)]
+        if current and floor and floor.mapType==4 then return current end
+    end
     while map and map>0 and not seen[map] do
         seen[map]=true
         -- Some dungeon areas use their outdoor entrance map; that map alone cannot identify the instance.
@@ -92,6 +97,10 @@ function D.OrderTaskObjectives(stages,state,data)
         target[#target+1]=stage
     end
     if not hasInstance or #nearby==0 then return end
+    if D.SortRunSteps and state.inInstance then
+        local d=D.Catalog()["reference:"..tostring(state.instanceId)]
+        if d then D.SortRunSteps(nearby,d,state) end
+    end
     for _,stage in ipairs(remaining) do nearby[#nearby+1]=stage end
     local changed=false
     for i,stage in ipairs(nearby) do if stages[i]~=stage then changed=true;break end end
@@ -189,9 +198,11 @@ function D.TaskApproach(action,state,data)
             end
         end
     end
-    nearest=fastest or nearest
+    local hint,door
+    if D.RunEntrance then hint,door=D.RunEntrance(instance,state,action,data) end
+    nearest=door or fastest or nearest
     return {kind="dungeonEnter",questAction=questAction,questId=action.questId,title=action.title,position=nearest,siteName=instance.title,
-        text=instance.entryHint or "前往"..instance.title.."入口，进入副本后继续任务。"}
+        text=hint or instance.entryHint or "前往"..instance.title.."入口，进入副本后继续任务。"}
 end
 
 function D.TaskEntryIssue(choice,state,data,options)
@@ -328,6 +339,7 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
     end
     local localObjectives={}
     for id,active in pairs(state.quests) do
+        if active.header and active.header==d.title then refs[id]=refs[id] or "category" end
         -- One quest can span several maps; its nearest objective alone cannot establish dungeon membership.
         if state.inInstance and state.instanceId==d.instanceId and not active.ready and
             #(active.objectives or {})>1 and data.ObjectiveTargets then
@@ -343,7 +355,11 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
                     if D.TaskInstance(point,state,data,area)==d then
                         local hits=localObjectives[id] or {}
                         hits[index]=true
-                        if not hits.first then hits.first,hits.point,hits.area=index,point,area end
+                        local cue=D.RunCue and D.RunCue(d,state,{kind="objective",questId=id,position=point,objectiveIndex=index})
+                        local rank=cue and cue.rank
+                        if not hits.first or rank and (not hits.rank or rank<hits.rank) then
+                            hits.first,hits.point,hits.area,hits.rank=index,point,area,rank
+                        end
                         localObjectives[id]=hits;refs[id]=refs[id] or "inside"
                     end
                 end
@@ -610,7 +626,7 @@ local function visitHandin(d,id,state,data,point)
     if not (active and active.ready) then return end
     local q=data:GetQuest(id,state)
     if not q or not A.Eligibility.Check(q,state,data) then return end
-    local relation=(d.quests[state.faction] or {})[id]
+    local relation=(d.quests[state.faction] or {})[id] or (active.header==d.title and "category")
     if not relation then
         for _,area in ipairs(d.areas or {}) do if area==q.zoneOrSort then relation="category";break end end
     end
@@ -651,7 +667,7 @@ function D:TaskBatchSnapshot(state,previous)
     if previous and previous.inInstance and not state.inInstance then
         local d=D.Catalog()["reference:"..tostring(previous.instanceId)]
         if d and not batch and not (self.dismissedHandins==d.instanceId or A.char.paused or A.char.locked or
-            A.char.serviceStop or A.char.regionTarget or A.char.gearTarget or A.char.itinerary or A.Navigation.manual or state.dead) then
+            A.char.serviceStop or A.char.regionTarget or A.char.gearTarget or A.Navigation.manual or state.dead) then
             batch=exitHandins(d,next(state.quests) and state or previous)
             A.char.taskBatch=batch
         end
@@ -842,6 +858,7 @@ function D.TaskJourney(d,choices,state,data)
             end
         end
     end
+    if D.SortRunSteps then D.SortRunSteps(journey.inside,d,state) end
     -- Return visits to the same actual recipient stay adjacent even across different quests.
     local function recipientKey(step)
         local p=step.recipient
@@ -945,6 +962,13 @@ function D.TaskBatchStage(choices,state,data)
     -- After finishing the run, collect its rewards before starting another set of pickups.
     if #handins>0 and not unfinished then
         return #insideHandins>0 and insideHandins or handins
+    end
+    if D.FirstRunChoices and state.inInstance and state.taskBatch then
+        local d=D.Catalog()[state.taskBatch.id]
+        if d and d.instanceId==state.instanceId then
+            local ranked=D.FirstRunChoices(#here>0 and here or preferred,d,state)
+            if ranked then return ranked end
+        end
     end
     if #here>0 then return here end
     if #pickups>0 then return pickups end

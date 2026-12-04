@@ -49,6 +49,16 @@
       "archive_sha256": "095609a13af365bd2565fb2ad304482fcee4d92763940e0b24e44b8d772980b9"
     }
   ],
+  "original_artwork": {
+    "generator": "tools/generate_ui_assets.py",
+    "license": "MIT",
+    "hud_icons": [
+      "Media/hud-equip.tga",
+      "Media/hud-close.tga",
+      "Media/hud-chevron-right.tga",
+      "Media/hud-chevron-up.tga"
+    ]
+  },
   "implementation_references": [
     {
       "name": "RestedXP",
@@ -107,23 +117,23 @@
       "client_verified": false,
       "local_source_files": [
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Bags.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Bags.lua",
           "sha256": "5e4a6f30b79bf63fcba610006bc6bb844db92b1690e34e71ce8a7a29c937148f"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Window.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Window.lua",
           "sha256": "474270e952795a5ed3efba10214e6479ca148f903b37cf604b7d887b46b0c015"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Items.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Items.lua",
           "sha256": "c0fb5b9903b252a6b26f61299d205fc51fcaa325a34deaabf77d22657f1ac529"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/Module.lua",
+          "path": "Interface/AddOns/DaylightUI_Bags/Module.lua",
           "sha256": "81c5a12e831988fdbade375669c8e6045ada40203a457aab37518562bdbe6fe7"
         },
         {
-          "path": "/home/hap/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DaylightUI_Bags/DaylightUI_Bags.toc",
+          "path": "Interface/AddOns/DaylightUI_Bags/DaylightUI_Bags.toc",
           "sha256": "231825ae9ab45e9fb4d163848bef8cc030882041ddc86989040691b3d37be51c"
         }
       ]
@@ -192,30 +202,7 @@
       ],
       "scope": "Match equipment banner presentation and behavior: new bag acquisitions in arrival order, login baseline, worn-item exclusion, current-plan quest-item and junk exclusions, dismiss versus per-item decline, and one-item equip. Task reward picks appear at accept (upgrades) and turn-in (best gain, otherwise highest usable score), using existing AILeveling scores and task data. No automatic reward equip or guide system added.",
       "code_copied": false,
-      "assets_copied": true,
-      "assets": [
-        {
-          "file": "Media/hud-chevron-right.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/chevron-right.tga",
-          "sha256": "9a32382518b818e25ae4cf37d84db25c95fd437bdcef11242f41fff253593d20"
-        },
-        {
-          "file": "Media/hud-chevron-up.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/chevron-up.tga",
-          "sha256": "d2f360f123952fbcf958a69a886380d6192df85e487b3fbd899f4043ffa0e03b"
-        },
-        {
-          "file": "Media/hud-close.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/close.tga",
-          "sha256": "62c218c6498ba99b379649962d8c63beff03bd494deaad17833a1be617fbbdd7"
-        },
-        {
-          "file": "Media/hud-equip.tga",
-          "url": "https://raw.githubusercontent.com/fitzforge/polestar/c0c99712a7b907455dd49cc928484aa0114765d8/addon/Polestar/Media/UI/icon-use.tga",
-          "sha256": "9ffff0241337001ea74e5e41e180f9b5631d73cecd20c4950647752205d65584"
-        }
-      ],
-      "asset_license": "GPL-3.0; docs/LICENSE.Polestar.txt"
+      "assets_copied": false
     },
     {
       "name": "Polestar While Here wording and toast layout",
@@ -655,6 +642,13 @@
     "client_verified": false
   },
   "data_references": [
+    {
+      "id": "Forever-dungeon-route-landmarks",
+      "atlas": "https://github.com/Pirson-s-Addons/DungeonQuestAtlas/tree/f3ec8b7e59d9980f0db40b711f46f03760ac7555/Data",
+      "license": "Pirson, MIT. See docs/LICENSE.DungeonQuestAtlas.txt.",
+      "encounters": "https://wago.tools/db2/DungeonEncounter/csv?build=1.60.1.70862",
+      "transformation": "tools/build_dungeon_paths.py joins combat order, floor pins and unambiguous wing membership to client encounter IDs. Unmatched encounters retain journal order only. An encounter landmark is not a mandatory quest."
+    },
     {
       "id": "Forever-dungeon-equipment-browser",
       "atlas": "https://github.com/Pirson-s-Addons/DungeonQuestAtlas/tree/f3ec8b7e59d9980f0db40b711f46f03760ac7555/Data",

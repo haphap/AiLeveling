@@ -205,6 +205,30 @@ def compass(polygon, oval, line, base, shade, light):
     polygon([(26,5),(16,16),(12,13)],light)
     polygon([(16,16),(19,19),(6,27)],shade)
 
+# Monochrome faces take their color from the tracker or map marker.
+hud_metal = '#EBEBEB #AAAAAA #FFFFFF'
+
+def cuirass(polygon, oval, line, base, shade, light):
+    polygon([(2, 12), (5, 5), (11, 3), (13, 7), (19, 7), (21, 3),
+             (27, 5), (30, 12), (25, 15), (23, 13), (24, 25),
+             (16, 29), (8, 25), (9, 13), (7, 15)])
+    polygon([(16, 14), (23, 10), (22, 17), (24, 25), (16, 29)], shade)
+    line([(7, 7), (11, 9), (16, 12), (23, 8)], 2, light)
+
+def dismiss(polygon, oval, line, base, shade, light):
+    polygon([(5, 8), (8, 5), (16, 12), (24, 5), (27, 8), (20, 16),
+             (27, 24), (24, 27), (16, 20), (8, 27), (5, 24), (12, 16)])
+    polygon([(16, 16), (26, 24), (24, 27), (16, 20), (8, 27), (6, 25)], shade)
+
+def advance(polygon, oval, line, base, shade, light):
+    polygon([(7, 4), (13, 4), (26, 16), (13, 28), (7, 28), (16, 16)])
+    polygon([(16, 16), (26, 16), (13, 28), (7, 28)], shade)
+
+def ascend(polygon, oval, line, base, shade, light):
+    polygon([(16, 2), (29, 17), (21, 15), (21, 27), (16, 30),
+             (11, 27), (11, 15), (3, 17)])
+    polygon([(16, 2), (29, 17), (21, 15), (21, 27), (16, 30)], shade)
+
 
 for name, colors, painter in [
     ('accept',gold,exclamation),('active',water,crosshair),('turnin',jade,question),('done',jade,check),
@@ -214,6 +238,8 @@ for name, colors, painter in [
     ('pending',silver,question),('reputation',jade,banner),('compass',gold,compass),
     ('flight',gold,wing),('boat',water,boat),('tram',steel,tram),('hearth',silver,hearth),
     ('profession',amber,anvil),('mount',violet,horse),('chain',gold,links),
+    ('hud-equip', hud_metal, cuirass), ('hud-close', hud_metal, dismiss),
+    ('hud-chevron-right', hud_metal, advance), ('hud-chevron-up', hud_metal, ascend),
 ]:
     glyph(name, colors, painter)
 

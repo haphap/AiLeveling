@@ -6,7 +6,7 @@ test("小队同步任务进度、原生共享与通知，并在退出后清除�
     local grouped,raid,combat,shift,restricted,now=true,false,false,false,false,10
     LE_PARTY_CATEGORY_INSTANCE=nil
     IsInGroup=function() return grouped end;IsInRaid=function() return raid end
-    UnitName=function(unit) if unit=="party1" then return "队友","家园" end end
+    UnitName=function(unit) if unit=="party1" then return "队友","" end end
     UnitGUID=function(unit) return unit=="party1" and "Player-2" or "Player-1" end
     GetNormalizedRealmName=function() return "家园" end;UnitIsConnected=function() return true end
     GetTime=function() return now end;InCombatLockdown=function() return combat end;IsShiftKeyDown=function() return shift end
@@ -23,7 +23,13 @@ test("小队同步任务进度、原生共享与通知，并在退出后清除�
     B.Navigation.Current=function() return {questId=1,kind="objective"} end
     B.Message=function(_,message) notices[#notices+1]=message end
     assert(loadfile("Party.lua"))("AiLeveling",B)
-    local P=B.Party;P:Initialize();P:Update();eq(#sent,1)
+    local P=B.Party
+    local realm=GetNormalizedRealmName
+    GetNormalizedRealmName=function() return nil end
+    P:Initialize();assert(P.realmPending)
+    P:Receive("AiLeveling1","camp|5","PARTY","队友");eq(next(P.camps),nil)
+    GetNormalizedRealmName=realm
+    P:Update();assert(P.members["队友-家园"]);eq(#sent,1)
     P:Receive("AiLeveling1",sent[1],"PARTY","陌生人");eq(next(P.peers),nil)
     P:Receive("AiLeveling1",sent[1],"PARTY","队友");eq(P.peers["队友-家园"].progress[1],"1/3")
     P:Receive("AiLeveling1","1|bad|20|x|objective|0","PARTY","队友");eq(P.peers["队友-家园"].progress[1],"1/3")

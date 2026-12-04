@@ -702,6 +702,11 @@ function D:Target(q, state, pickupMap)
     local group = status == "ready" and "finishedBy" or "startedBy"
     if status == "active" then
         local target=self:ObjectiveTarget(q,state)
+        if not target or target.approximate then
+            local step=self:DungeonObjectiveStep(q.id,state)
+            -- The native pin describes the final log objective, not the current material.
+            if step and step.index then return target end
+        end
         if not target and #(active.objectives or {})==0 then target=self:TriggerTarget(q,state) end
         if target and (not target.approximate or target.sourceKind=="patrol") then return target end
         local waypoint=nativeWaypoint(q.id)
@@ -1076,6 +1081,109 @@ local rivergladesHunts={
         hint="登上东侧海盗船，在上层甲板寻找拉莫拉。"},
 }
 
+-- The log tracks the combined amulet, but each gem is carried separately.
+local khans={
+    {gem=17761,npc=12240,spirit=13742,area=405,label="第一可汗（本外中路）"},
+    {gem=17762,npc=12239,spirit=13741,area=405,label="第二可汗（紫门外）"},
+    {gem=17763,npc=12241,spirit=13740,area=405,label="第三可汗（橙门外）"},
+    {gem=17764,npc=12242,spirit=13739,area=2100,label="第四可汗（紫门内）"},
+    {gem=17765,npc=12243,spirit=13738,area=2100,label="第五可汗（橙门内）"},
+}
+local prophet={npc=13718,area=405}
+local orangePool={object=178907,area=405}
+local vine={object=178908,area=405}
+local scion={npc=13696,object=178908,area=2100}
+
+function D.DungeonStepItem(id,quests)
+    return quests and ((quests[7067] and (id==17757 or id==17758 or id>=17761 and id<=17765))
+        or ((quests[7029] or quests[7041]) and id==17696) or (quests[7044] and (id==17702 or id==17703)))
+end
+
+function D:DungeonObjectiveStep(id,state)
+    if id~=7067 and id~=7029 and id~=7041 then return end
+    local active=state.quests and state.quests[id]
+    if not active or active.ready then return end
+    local bags=state.bags or {}
+    local inside=state.inInstance==true and state.instanceId==349
+    if id==7067 then
+        local index
+        for i,o in ipairs(active.objectives or {}) do
+            if o.targetId==17758 or o.type=="item" or #active.objectives==1 then
+                if o.finished then return end
+                index=i;break
+            end
+        end
+        if (bags[17758] or 0)>0 then
+            return {index=index,inventory=true,text="联合坠饰已合成，回凄凉之地南部找半人马贱民交付。"}
+        end
+        if (bags[17757] or 0)==0 then
+            return {index=index,sources={prophet},area=405,text="先在副本门外的洞穴击败无名预言者，拾取灵魂坠饰。"}
+        end
+        local missing,localSources,others={},{},{}
+        for _,k in ipairs(khans) do
+            if (bags[k.gem] or 0)==0 then
+                missing[#missing+1]=k.label
+                local list=(inside==(k.area==2100)) and localSources or others
+                list[#list+1]=k
+            end
+        end
+        if #missing==0 then
+            return {index=index,inventory=true,text="五颗宝石已齐，在背包中使用宝石，与灵魂坠饰合成联合坠饰。"}
+        end
+        local sources=#localSources>0 and localSources or others
+        local nextSource=sources[1]
+        if nextSource.gem~=17761 then
+            local preferred=nextSource.area==405 and 17763 or state.maraudonWing=="purple" and 17764 or 17765
+            for _,k in ipairs(sources) do
+                if k.gem==preferred then nextSource=k;break end
+            end
+        end
+        return {index=index,sources=sources,nextSource=nextSource,area=nextSource.area,
+            text="对可汗之魂使用灵魂坠饰，击败后拾取宝石。还缺"..table.concat(missing,"、").."。"}
+    end
+    local plants,plantIndex,water,waterIndex
+    for i,o in ipairs(active.objectives or {}) do
+        if o.targetId==13696 or o.numRequired==8 or o.type=="monster" then plants,plantIndex=o,i
+        elseif o.targetId==17696 or o.type=="item" then water,waterIndex=o,i end
+    end
+    if (bags[17696] or 0)==0 and not (water and water.finished) then
+        return {index=waterIndex,sources={orangePool},area=405,text="先在橙色入口的传送门外，到橙色水晶池使用天蓝水瓶装水。"}
+    end
+    if plants and (plants.finished or (plants.numFulfilled or 0)>=8) then return end
+    local count=plants and plants.numFulfilled
+    local progress=type(count)=="number" and ("还差 "..(8-count).." 株。") or "共需治疗 8 株。"
+    local source=inside and scion or vine
+    return {index=plantIndex,sources={source},area=source.area,
+        text="在橙色一侧对维利斯塔姆藤蔓使用装满水的天蓝水瓶，再击杀出现的诺克赛恩幼体。"..progress}
+end
+
+local function dungeonStepPoints(data,step,state)
+    local best,bestDistance
+    if step.inventory and state.position and state.position.map and state.position.x and state.position.y then
+        local p=state.position
+        best={map=p.map,x=p.x,y=p.y,label="当前任务物品"}
+    end
+    for _,source in ipairs(step.nextSource and {step.nextSource} or step.sources or {}) do
+        local kind=source.npc and "npc" or "object"
+        local entity=source.npc and data.db.Npc or data.db.Object
+        local id=source.npc or source.object
+        for _,p in ipairs(data:EntityPoints(entity,id,true)) do
+            if p.sourceAreaId==step.area then
+                local distance=A.Navigation:Distance(state.position,p)
+                if not best or not p.approximate and best.approximate or
+                    p.approximate==best.approximate and distance and (not bestDistance or distance<bestDistance) then
+                    p.entityKind,p.entityId=kind,id
+                    p.entityName=source==vine and "维利斯塔姆藤蔓" or entity.Get(id,"name")
+                    best,bestDistance=p,distance
+                end
+            end
+        end
+    end
+    if not best then return {} end
+    best.objectiveIndex,best.travelHint=step.index,step.text
+    return {best}
+end
+
 function D:ObjectiveTargets(q,state)
     local active=state.quests[q.id]
     if not active then return {} end
@@ -1083,6 +1191,12 @@ function D:ObjectiveTargets(q,state)
     local cache=state.objectiveTargets
     local cached=cache and cache[active]
     if cached and cached.position==state.position then return cached.points,cached.purchases end
+    local step=self:DungeonObjectiveStep(q.id,state)
+    if step and step.index then
+        local points=dungeonStepPoints(self,step,state)
+        if cache then cache[active]={position=state.position,points=points} end
+        return points
+    end
     local identities=self:ObjectiveIdentities(q,state)
     local chosen,distances,purchases={},{},{}
     local thread,main=coroutine.running()
@@ -1233,7 +1347,9 @@ end
 
 function D:ObjectiveTarget(q,state)
     local best,bestDistance
+    local preferred=q.id==7044 and A.Dungeon and A.Dungeon.PreferredScepterItem and A.Dungeon.PreferredScepterItem(state)
     for _,point in ipairs(self:ObjectiveTargets(q,state)) do
+        if preferred and point.targetId==preferred then return point end
         local distance=A.Navigation:Distance(state.position,point)
         if preferObjective(state,point,distance,best,bestDistance) then
             best,bestDistance=point,distance
@@ -1244,6 +1360,11 @@ end
 
 -- Preserve a destination's known area when no UI-map coordinate can be produced.
 function D:UnmappedTargetArea(q,state,objectiveIndex)
+    local step=self:DungeonObjectiveStep(q.id,state)
+    if step then
+        if not objectiveIndex or step.index==objectiveIndex then return step.area,step.index end
+        return
+    end
     local objectiveAreas=dungeonAreas(q,state)
     local function areaOf(lists,pickup)
         local found

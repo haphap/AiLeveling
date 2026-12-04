@@ -18,6 +18,74 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("副本任务按本内阶段排列并在遇到目标和击杀公主后提醒",function()
+    local B=ready()
+    assert(loadfile("Merchant.lua"))("AiLeveling",B)
+    local U,T,s=B.UI,B.UI.tracker,B.state
+    local d={id="reference:349",instanceId=349,title="玛拉顿"}
+    s.inInstance,s.instanceId,s.instanceType,s.instanceDifficultyId=true,349,"party",1
+    s.quests={[7044]={ready=true},[7]={objectives={{text="目标物品",type="item"}}}}
+    B.DungeonCatalog={entries={[d.id]=d}}
+    local rows={
+        {id=10,title="本外接取",group=3,allowed=true,position={map=1,entityName="旅店老板"}},
+        {id=7,title="收集物品",group=2,allowed=true,areaId=2100},
+        {id=7066,title="生命之种",group=3,allowed=true,areaId=2100},
+        {id=7044,title="玛拉顿的传说",group=1,allowed=true,areaId=2100}}
+    B.Dungeon={Tasks=function() return rows end,TaskApproach=function(step) return step end,
+        TaskInstance=function(_,_,_,area) if area==2100 then return d end end}
+    B.Data.db={Item={Get=function() return {99} end}}
+    B.Data.ObjectiveIdentities=function() return {{kind="item",id=70}} end
+    B.Navigation.planInstance=349;B.action={kind="accept",questId=10}
+    local unit,oldGuid,oldPlates,oldMap=nil,UnitGUID,C_NamePlate,C_Map
+    C_Map={GetMapInfo=function() return {mapType=3,name="凄凉之地"} end}
+    C_NamePlate=nil
+    UnitGUID=function(token) if token=="target" and unit then return "Creature-0-1-1-1-"..unit.."-A" end end
+    U:RenderTracker()
+    eq(T.model.rows[1].group,"turnin");eq(T.model.rows[2].group,"accept")
+    eq(T.model.rows[3].group,"objective");eq(T.model.rows[4].group,"outsideAccept")
+    assert(T.rows[2].progress.value:find("扎尔塔的灵魂",1,true))
+    unit=99;U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),true)
+    assert(T.nearby.title:find("目标物品",1,true))
+    unit=12201;U:UpdateTrackerDynamic();assert(T.nearby.title:find("生命之种",1,true))
+    unit=nil;U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),false)
+    B.Dungeon.encounterVisit={instanceId=349,difficulty=1,kills={[429]="瑟莱德丝公主"}}
+    U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),true)
+    s.position=nil;T.nearby.scripts.OnClick(T.nearby,"RightButton");eq(T.nearby:IsShown(),false)
+    unit=99;U:UpdateTrackerDynamic();eq(T.nearby:IsShown(),true)
+    s.quests[7].objectives[1].finished=true;s.revision=s.revision+1
+    U:RenderTracker();eq(T.nearby:IsShown(),false)
+    UnitGUID,C_NamePlate,C_Map=oldGuid,oldPlates,oldMap
+end)
+
+test("在玛拉顿门外发现水池和可汗时提醒，拾取对应宝石后收起",function()
+    local B=ready()
+    local real={}
+    assert(loadfile("Data/Questie.lua"))("AiLeveling",real)
+    B.Data.DungeonObjectiveStep=real.Data.DungeonObjectiveStep
+    assert(loadfile("Merchant.lua"))("AiLeveling",B)
+    local U,T,s=B.UI,B.UI.tracker,B.state
+    s.position={map=1443,x=.29,y=.6}
+    s.quests={[7067]={title="贱民的指引",objectives={{type="item",targetId=17758}}},
+        [7041]={title="维利塔恩的污染",objectives={{type="item",targetId=17696},{type="monster",numRequired=8,numFulfilled=0}}}}
+    s.bags={[17757]=1}
+    local oldGuid,oldPlates=UnitGUID,C_NamePlate
+    local guid="GameObject-0-1-1-1-178907-A"
+    UnitGUID=function(unit) if unit=="softinteract" then return guid end end
+    C_NamePlate=nil
+    U:UpdateNearby({});assert(T.nearby.title:find("水晶池",1,true))
+    s.bags[17696]=1;s.revision=s.revision+1
+    guid="GameObject-0-1-1-1-178908-A"
+    U:UpdateNearby({});assert(T.nearby.title:find("还差 8 株",1,true))
+    guid="Creature-0-1-1-1-13741-A"
+    U:UpdateNearby({});assert(T.nearby.title:find("第二可汗",1,true))
+    s.bags[17762]=1;s.revision=s.revision+1
+    U:UpdateNearby({});eq(T.nearby:IsShown(),false)
+    guid="Creature-0-1-1-1-13742-A"
+    s.skipped={[7067]=true};s.revision=s.revision+1
+    U:UpdateNearby({});eq(T.nearby:IsShown(),false)
+    UnitGUID,C_NamePlate=oldGuid,oldPlates
+end)
+
 test("中央导航和任务栏的炉石完成勾选框只推进所显示的绑定步骤",function()
     local B=ready();local U,T=B.UI,B.UI.tracker
     assert(loadfile("Services.lua"))("AiLeveling",B)
@@ -137,7 +205,8 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.objectives[1].check.shown,false);eq(T.progressRatio,0.3);eq(T.progress.shown,true)
     eq(T.rows[1].title.color[2],B.UI.colors.quest[2])
     eq(T.rows[2].title.color[2],B.UI.colors.quest[2])
-    assert(T.queueScroll.width+16<=T.queuePanel.width);assert(T.card.width<=360)
+    eq(T.queueScroll.width,T.queuePanel.width);eq(T.currentChild.width,T.content.width)
+    eq((B.UI.frame.width-T.currentChild.width)/2,B.UI.metrics.guidePadding);assert(T.card.width<=360)
     eq(T.location.width+25,T.card.width);eq(T.career.width,T.currentChild.width)
     local goal=T.objectives[1]
     eq(goal.count.width,math.ceil(goal.count:GetStringWidth())+6)
@@ -662,7 +731,7 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
         GroupStatus=function() end,EncounterProgress=function() end,TaskActivityText=function() end}
     U.details:Show();U:SelectTab(4)
     local view=U.Browser.dungeonDetail
-    eq(view.pickups.value,"已接 6/7 · 还差 1 项 · 需前置 1")
+    eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 需前置 1")
     eq(view.rows[1].questId,7);eq(view.rows[1].status.value,"副本内接")
     s.inInstance,s.instanceId,s.instanceType=true,d.instanceId,"party"
     local function refresh()
@@ -681,7 +750,7 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     GetQuestDifficultyColor=oldDifficulty
     s.quests[7]=nil;s.completed[7]=true;rows[7].group=5
     rows[9].group,rows[9].allowed,rows[9].reason=3,true,nil
-    refresh();view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 还差 1 项 · 已交付 1");eq(view.rows[1].questId,9)
+    refresh();view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 已交付 1");eq(view.rows[1].questId,9)
     view.nextPage:Click();eq(checkedRow().text.color[2],U.colors.muted[2])
     s.completionKnown=false;refresh();eq(view.pickups.value,"正在核对副本任务…")
     B.finish()
@@ -699,6 +768,8 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
         TaskInstance=function() end,TaskApproach=function(a) return a end,CanContinueTask=function() return true end,
         TaskRewards=function() return {count=2,ready=1,unknownXP=0,xp=100} end,
         GroupStatus=function() end,EncounterProgress=function() end,TaskActivityText=function() end}
+    assert(loadfile("Planner/DungeonRoute.lua"))("AiLeveling",B)
+    assert(loadfile("Planner/DungeonWalk.lua"))("AiLeveling",B)
     B.Travel={Walk=function() end}
     local direction,scored=0,0
     ui.Dungeon.TaskDirection=function() direction=direction+1;return "查看宝箱" end
@@ -747,6 +818,8 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     view.tabs.loot:Click();eq(scored,1);assert(view.loot:IsShown() and not view.questScroll:IsShown())
     view.loot.source:Click();B.menu["第二位  ·  1 件"].callback()
     assert(view.loot.items:GetText():find("item:102",1,true))
+    view.tabs.route:Click()
+    assert(view.questScroll:IsShown() and view.pickups:GetText():find("入口") and not view.loot:IsShown())
     view.tabs.quests:Click();assert(not view.loot:IsShown())
     browser.info:SetVerticalScroll(15);atlas.resize:Click();atlas.canvas.pins[1]:Click();eq(view.tab,"loot");eq(atlas.canvas:GetWidth(),split)
     eq(view.boss,1);eq(scored,3);eq(browser.info:GetVerticalScroll(),15)
@@ -836,7 +909,7 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     assert(T.rows[4].icon.texture:find("collect.tga",1,true));eq(T.rows[4].objectives[1].icon.texture,T.rows[4].icon.texture)
     eq(T.rows[2].status,"未接取");eq(T.rows[3].questId,5);eq(T.rows[2].parent,T.queueChild)
     eq(T.rows[2].progress.value,"向「机器人」接取任务。")
-    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 还差 2 项 · 可交付 1 · 已交付 1")
+    eq(#T.model.rows,4);eq(T.queueLabel.value,"已接 2/4 · 本内待接 2 · 可交付 1 · 已交付 1")
     B.state.quests[1].objectives[1].numFulfilled=4;U:RenderTracker()
     eq(T.rows[4].objectives[1].count.value,"4/6");eq(reads,1)
     local timers,oldTimer={},C_Timer
@@ -889,6 +962,26 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     eq(T.journeyRows[1].title.value,T.navTitle.value)
     assert(T.navIcon.texture:find("location.tga",1,true) and T.navNextIcon.texture:find("tram.tga",1,true))
     eq(journey.steps[4].title,"接取 新的任务");eq(T.journey.shown,true)
+    do
+        local originalBody,originalScale,originalHeight=U.body:GetText(),B.settings.fontScale,U.title.measuredHeight
+        local function gapBelowCard()
+            U:LayoutTracker()
+            local cardBottom=T.activeCard.point[3]-T.activeCard:GetHeight()
+            return cardBottom-(T.currentScroll.point[3]+U.body.point[3])
+        end
+        U.body:SetText("完成当前任务后，到守护者雷姆洛斯交付")
+        U.title.measuredHeight=16
+        eq(gapBelowCard(),U.metrics.gap)
+        B.settings.fontScale=1.25
+        U.title.measuredHeight=40 -- two lines at the larger scale
+        eq(gapBelowCard(),U.metrics.gap*1.25)
+        assert(T.currentMark.point[3]-T.currentMark.height>=T.activeCard.point[3]-T.activeCard.height)
+        U.body:SetText("")
+        eq(gapBelowCard(),0)
+        B.settings.fontScale,U.title.measuredHeight=originalScale,originalHeight
+        U.body:SetText(originalBody)
+        U:LayoutTracker()
+    end
     local model,models,layout,layouts=U.TrackerModel,0,U.LayoutTracker,0
     U.TrackerModel=function(...) models=models+1;return model(...) end
     U.LayoutTracker=function(...) layouts=layouts+1;return layout(...) end

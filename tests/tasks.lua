@@ -39,6 +39,16 @@ test("任务原文按角色语言和任务编号回看，物品起始任务也�
     GetQuestLogQuestText=function(index) eq(index,4);return "日志正文。","日志目标。" end
     body,goal=B.State:QuestText(id+1);eq(body,"日志正文。");eq(goal,"日志目标。")
     C_QuestLog={};eq(B.State:QuestText(id+1),body)
+    local legacy={}
+    for i=1,260 do legacy[i]={description="旧正文",saved=i} end
+    B.char.questText={zhCN=legacy,enUS="invalid"}
+    legacy[-1]=true;legacy[260].objective={}
+    B.State.NormalizeQuestText(B.char)
+    eq(legacy[4],nil);eq(legacy[5].description,"旧正文");eq(legacy[260].objective,nil)
+    eq(B.char.questText.enUS,nil)
+    GetQuestText=function() return "新正文" end
+    B.State:QuestOffersEvent("QUEST_DETAIL")
+    eq(legacy[5],nil);eq(B.State:QuestText(id),"新正文")
     GetLocale,GetQuestID,GetQuestText,GetObjectiveText,C_QuestLog,GetQuestLogQuestText=oldLocale,oldId,oldText,oldGoal,oldLog,oldLogText
 end)
 test("日志任务含无坐标和数据库未收录任务且交付优先",function()

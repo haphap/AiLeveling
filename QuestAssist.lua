@@ -180,8 +180,7 @@ local function createTargetRow(self,index)
     local list=self.targetList
     local row=CreateFrame("Button",nil,list,"SecureActionButtonTemplate")
     row:SetAttribute("type1","macro");row:RegisterForClicks("LeftButtonUp","LeftButtonDown")
-    local hover=row:CreateTexture(nil,"HIGHLIGHT");hover:SetAllPoints()
-    hover:SetColorTexture(1,1,1,0.12)
+    A.UI:RoundedHighlight(row,0.12)
     row:EnableMouseWheel(true)
     row:SetScript("OnMouseWheel",function(_,delta)
         local size=#self.targetActiveChoices
@@ -835,6 +834,7 @@ function Q:ScheduleHighlight()
     else self:Highlight() end
 end
 
+local bagHighlights=setmetatable({},{__mode="k"})
 function Q:Highlight()
     if InCombatLockdown() then return end
     for _, texture in ipairs(self.highlights) do texture:Hide() end
@@ -851,14 +851,15 @@ function Q:Highlight()
         seen[button]=true
         local id=C_Container.GetContainerItemID(bag,slot)
         if id and not (issecretvalue and issecretvalue(id)) and wanted[id] then
-            if not button.AiLevelingHighlight then
-                local texture=button:CreateTexture(nil,"OVERLAY")
+            local texture=bagHighlights[button]
+            if not texture then
+                texture=button:CreateTexture(nil,"OVERLAY")
                 texture:SetAllPoints();texture:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
                 texture:SetBlendMode("ADD");texture:SetVertexColor(0.2,1,0.8)
-                button.AiLevelingHighlight=texture
+                bagHighlights[button]=texture
             end
-            button.AiLevelingHighlight:Show()
-            self.highlights[#self.highlights+1]=button.AiLevelingHighlight
+            texture:Show()
+            self.highlights[#self.highlights+1]=texture
         end
     end
     self:EachBagButton(highlightButton)

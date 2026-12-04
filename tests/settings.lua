@@ -172,7 +172,15 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     slider.scripts.OnMouseUp(slider,"LeftButton")
     eq(slider.percent:GetText(),"20%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
     local side=B.UI.tabs[1]:GetParent()
-    eq(B.UI.Browser.search.inputCard.fill.color[4],0.40)
+    local current=B.UI.tracker.activeCardSurface
+    assert(B.UI.Browser.search.inputCard.fill.TOPLEFT.texture:find("corner.tga",1,true))
+    assert(B.UI.Browser.detailCard.rim.TOPRIGHT.texture:find("rim.tga",1,true))
+    -- The title and objectives touch edge-to-edge and keep only the outer corners.
+    current:SetJoined(false,true)
+    eq(current.fill.BOTTOMLEFT.texture,"Interface\\Buttons\\WHITE8X8");eq(current.rim.BOTTOMLEFT.shown,false)
+    current:SetJoined(false,false)
+    assert(current.fill.BOTTOMLEFT.texture:find("corner.tga",1,true));eq(current.rim.BOTTOMLEFT.shown,true)
+    eq(B.UI.Browser.search.inputCard.fill.TOPLEFT.color[4],0.40)
     for _,percent in ipairs({0,63,100}) do
         slider:SetValue(percent)
         B:NormalizeSettings(B.settings);B.UI.Settings:Refresh()
@@ -180,13 +188,13 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         local alpha=(100-percent)/100
         eq(B.UI.tracker.background.TOPLEFT.color[4],alpha);eq(B.UI.tracker.navBackground.TOPLEFT.color[4],alpha)
         eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],alpha);eq(B.UI.detailBackground.TOPLEFT.color[4],alpha)
-        eq(side.fill.color[4],alpha*0.35)
-        eq(B.UI.tracker.activeCardSurface.fill.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
+        eq(side.fill.TOPLEFT.color[4],alpha*0.35)
+        eq(B.UI.tracker.activeCardSurface.fill.TOPLEFT.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
         eq(B.UI.tracker.activeCardSurface.rim.edges[1].color[4],B.UI.colors.cardActiveBorder[4]*math.min(1,alpha/0.4))
-        eq(B.UI.tracker.activeCardBodySurface.fill.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
-        eq(B.UI.tracker.thenCardSurface.fill.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
-        eq(B.UI.Browser.goalsCard.fill.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
-        eq(B.UI.Browser.detailCard.fill.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.activeCardBodySurface.fill.TOPLEFT.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.thenCardSurface.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.Browser.goalsCard.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.Browser.detailCard.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
         eq(side.surface,nil);eq(B.UI.details.alpha,1)
         eq(B.UI.tracker.menu.surface[1].color[4],0)
     end
@@ -612,13 +620,20 @@ test("窗口锁定阻止拖动且主详情分别保存位置并恢复",function(
     T.resize.scripts.OnMouseDown(nil,"LeftButton");eq(U.frame.sizing,"BOTTOMRIGHT");eq(B.settings.trackerDocked,false)
     U.frame:SetSize(420,400);T.resize.scripts.OnUpdate()
     eq(U.frame.width,420);eq(U.frame.height,400)
-    eq(T.content.width,420-2*14);eq(U.title.width,T.content.width-25-U.metrics.gap)
+    eq(T.content.width,420-2*14);eq(T.currentScroll.width,T.content.width);eq(T.progress.width,T.content.width);eq(U.title.width,T.content.width-25-U.metrics.gap)
     T.resize.scripts.OnMouseUp();eq(T.resizing,nil);eq(T.resize.scripts.OnUpdate,nil)
     eq(B.settings.trackerWidth,420);eq(B.settings.trackerHeight,400);eq(B.settings.position[3],25)
     U:RenderTracker();eq(U.frame.width,420);eq(U.frame.height,400)
-    assert(T.currentChild.height>T.currentScroll.height)
-    local offset=math.min(30,T.currentChild.height-T.currentScroll.height)
-    T.currentScroll:SetVerticalScroll(offset);U:LayoutTracker();eq(T.currentScroll.offset,offset)
+    local scroll=T.currentScroll
+    local limit=T.currentChild.height-scroll.height
+    assert(limit>0);eq(scroll.template,nil)
+    local wheel=assert(scroll.scripts.OnMouseWheel)
+    wheel(scroll,-1)
+    local offset=math.min(U.metrics.hit*U:FontScale(),limit)
+    eq(scroll.offset,offset);U:LayoutTracker();eq(scroll.offset,offset)
+    wheel(scroll,-1000);eq(scroll.offset,limit)
+    wheel(scroll,1000);eq(scroll.offset,0)
+    scroll:SetHeight(T.currentChild.height+1);wheel(scroll,-1);eq(scroll.offset,0)
     U.folded=true;U:LayoutTracker();assert(U.frame.height<400);eq(T.resize.shown,false)
     U.folded=false;U:LayoutTracker();eq(U.frame.height,400);eq(T.resize.shown,true)
     B:NormalizeSettings(B.settings);eq(B.settings.trackerWidth,420);eq(B.settings.trackerHeight,400)
@@ -669,7 +684,7 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     local writes=Q.buttons[1].attributeWrites
     local width,height=Q.container:GetSize()
     B.combat(true)
-    B.frame.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED");Q.info.scripts.OnDragStop();eq(U.navDragging,true)
+    B.frame.scripts.OnEvent(nil,"PLAYER_REGEN_DISABLED");Q.info.scripts.OnDragStop();eq(U.navDragging,Q.info)
     B.settings.navigationPosition={"CENTER","CENTER",100,-60};U:PlaceNavigation(true)
     eq(anchor.point[4],25)
     U:SetNavigation(nil);eq(U.navFrame.shown,true);eq(U.tracker.navTitle.value,"任务物品")
@@ -680,6 +695,8 @@ test("战斗中显示设置不改变受保护容器和按钮属性",function()
     eq(Q.container.width,width);eq(Q.container.height,height);assert(Q.pending)
     B.combat(false);B.frame.scripts.OnEvent(nil,"PLAYER_REGEN_ENABLED");eq(Q.buttons[1].count.value,"")
     eq(U.navDragging,nil);eq(anchor.point[4],100)
+    local savedPosition=B.settings.navigationPosition
+    Q.info.scripts.OnDragStop();eq(B.settings.navigationPosition,savedPosition)
     B.settings.navigationPosition=nil;U:PlaceNavigation(true);eq(anchor.point[4],0);eq(anchor.point[5],-110)
     B.finish()
 end)
@@ -1058,6 +1075,17 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     B:TogglePause();R:Check("nameplate1");eq(#messages,3)
     B:TogglePause();eq(#messages,4);eq(R.button.shown,true)
     B.time(21);R.button.scripts.OnUpdate();eq(R.button.shown,false);eq(R.button.macrotext1,nil)
+    units.nameplate1,units.target=nil,nil
+    units.mouseover={guid="Creature-0-1-2-3-104-0005",name="路过的稀有",kind="rare"}
+    local mouse=units.mouseover
+    R.events.scripts.OnEvent(nil,"UPDATE_MOUSEOVER_UNIT")
+    units.mouseover=nil
+    R.events.scripts.OnEvent(nil,"UPDATE_MOUSEOVER_UNIT")
+    eq(R.button.shown,true);eq(R.button.macrotext1,"/targetexact 路过的稀有")
+    units.target=mouse
+    R.events.scripts.OnEvent(nil,"PLAYER_TARGET_CHANGED")
+    mouse.dead=true
+    R.events.scripts.OnEvent(nil,"UNIT_NAME_UPDATE","target");eq(R.button.shown,false)
     eq(B.action,actionBefore)
     eq(B.state.quests[1].ready,nil);eq(next(B.state.completed),nil)
     B.finish()

@@ -14,6 +14,39 @@ local function readableText(text)
     if (not canaccessvalue or canaccessvalue(text)) and type(text)=="string" and text:find("%S") then return text end
 end
 
+local questTextLimit=256
+local function trimQuestText(texts,limit)
+    local ids={}
+    for id in pairs(texts) do ids[#ids+1]=id end
+    if #ids<=limit then return end
+    table.sort(ids,function(a,b)
+        local left,right=texts[a].saved or 0,texts[b].saved or 0
+        if left==right then return a<b end
+        return left<right
+    end)
+    for i=1,#ids-limit do texts[ids[i]]=nil end
+end
+
+function State.NormalizeQuestText(char)
+    if type(char.questText)~="table" then char.questText={};return end
+    for locale,texts in pairs(char.questText) do
+        if type(locale)~="string" or not locale:match("^%l%l%u%u$") or type(texts)~="table" then
+            char.questText[locale]=nil
+        else
+            for id,entry in pairs(texts) do
+                if type(id)~="number" or id<1 or id>=2147483648 or id%1~=0 or type(entry)~="table" or
+                    not readableText(entry.description) then
+                    texts[id]=nil
+                else
+                    entry.objective=readableText(entry.objective)
+                    if type(entry.saved)~="number" or not (entry.saved>=0 and entry.saved<math.huge) then entry.saved=nil end
+                end
+            end
+            trimQuestText(texts,questTextLimit)
+        end
+    end
+end
+
 -- The offer contains the character's name and class in the client's current language.
 local function rememberQuestText(id,description,objective)
     description,objective=readableText(description),readableText(objective)
@@ -24,7 +57,9 @@ local function rememberQuestText(id,description,objective)
     A.char.questText[locale]=texts
     local entry=texts[id]
     if entry and entry.description==description and (not objective or entry.objective==objective) then return end
-    texts[id]={description=description,objective=objective or (entry and entry.objective)}
+    if not entry then trimQuestText(texts,questTextLimit-1) end
+    texts[id]={description=description,objective=objective or (entry and entry.objective),
+        saved=time and time() or 0}
     return true
 end
 
@@ -240,7 +275,7 @@ function State:SnapshotBags(s,fingerprint)
     end
     local pickupItems=A.Data and A.Data.requirements and A.Data.requirements.pickupItems
     for id,count in pairs(s.bags) do
-        if id==6948 or indexed and indexed[id] then fingerprint[#fingerprint+1]="has:"..id end
+        if id==6948 or indexed and indexed[id] or A.Data and A.Data.DungeonStepItem and A.Data.DungeonStepItem(id,s.quests) then fingerprint[#fingerprint+1]="has:"..id end
         local thresholds=pickupItems and pickupItems[id]
         if thresholds then
             for need in pairs(thresholds) do
@@ -287,7 +322,7 @@ end
 function State:Refresh(force, manual)
     local previous, fingerprint = A.state, {}
     local restart=force
-    local s = { revision = previous.revision }
+    local s = { revision = previous.revision, questProgressRevision = previous.questProgressRevision or 0 }
     s.questOffers=self.questOffers
     s.questNPC=s.questOffers and A.Merchant and UnitGUID and A.Merchant.NpcId(UnitGUID("npc"))
     s.clientVersion,s.clientBuild,s.interface=A.clientVersion,A.build,A.interface
@@ -299,7 +334,7 @@ function State:Refresh(force, manual)
     s.classMask, s.raceMask = LibQuestieDB.Enum.classKeys[class], LibQuestieDB.Enum.raceMaskById[raceId]
     s.faction = UnitFactionGroup("player")
     s.quests, s.completed, s.bags, s.equipment, s.bagEntries = {}, {}, {}, {}, {}
-    s.skipped, s.locked, s.samples = A.char.skipped, A.char.locked, {}
+    s.locked, s.samples = A.char.locked, {}
     s.role, s.groupSize = A.settings.role, GetNumGroupMembers()
     s.damageStyle=A.settings.damageStyle or "auto"
     s.talentTree=A.Talents and A.Talents:MainTree()
@@ -316,6 +351,10 @@ function State:Refresh(force, manual)
         if s.inInstance then s.instanceDifficultyId=info[3] end
     end
     if s.instanceId==nil and UnitPosition then s.instanceId=select(4,UnitPosition("player")) end
+    if s.inInstance and s.instanceId==349 and A.Dungeon and A.Dungeon.MaraudonWing and GetSubZoneText then
+        s.maraudonWing=A.Dungeon.MaraudonWing(GetSubZoneText())
+        fingerprint[#fingerprint+1]=s.maraudonWing or ""
+    end
     s.dead = UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") or false
     self:Qualifications(s, A.Data and A.Data.requirements)
     local qualifications=qualificationKey(s)
@@ -347,14 +386,18 @@ function State:Refresh(force, manual)
     local entries,questCount=C_QuestLog.GetNumQuestLogEntries()
     s.questCount=questCount or 0
     s.questLimit=C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept()
+    local questHeader
     for i = 1, entries do
         local info = C_QuestLog.GetInfo(i)
+        if info and info.isHeader then
+            questHeader=(not canaccessvalue or canaccessvalue(info.title)) and type(info.title)=="string" and info.title or nil
+        end
         if info and not info.isHeader and info.questID and info.questID > 0 then
             local id = info.questID
             local nativeObjectives=C_QuestLog.GetQuestObjectives(id) or {}
             local objectives={}
             local q = { id = id, title = questTitle(id,info.title), level = info.level, objectives = objectives,
-                ready = C_QuestLog.ReadyForTurnIn(id) == true, logIndex = i }
+                ready = C_QuestLog.ReadyForTurnIn(id) == true, logIndex = i, header = questHeader }
             if GetQuestLogSpecialItemInfo then
                 local link = GetQuestLogSpecialItemInfo(i)
                 q.itemId = link and tonumber(link:match("item:(%d+)"))
@@ -369,9 +412,9 @@ function State:Refresh(force, manual)
             s.quests[id] = q
             local old=previous.quests[id]
             if old and old.title~=q.title then A.dirty=true end
-            if not old or old.ready~=q.ready then restart=true end
+            if not old or old.ready~=q.ready or old.header~=questHeader then restart=true end
             if not questCount then s.questCount=s.questCount+1 end
-            local parts = { tostring(id), tostring(q.ready), tostring(q.level), tostring(q.itemId), tostring(q.rewardXP) }
+            local parts = { tostring(id), tostring(q.ready), tostring(q.level), tostring(q.itemId), tostring(q.rewardXP), questHeader or "" }
             for index,o in ipairs(nativeObjectives) do
                 objectives[index]=o
                 local before=old and (old.objectives or {})[index]
@@ -383,7 +426,10 @@ function State:Refresh(force, manual)
                 end
                 if not before or (before.finished==true)~=done or before.type~=o.type or before.targetId~=o.targetId or
                     before.numRequired~=o.numRequired then restart=true end
-                if not before or before.numFulfilled~=o.numFulfilled or before.text~=o.text then A.dirty=true end
+                if not before or before.numFulfilled~=o.numFulfilled or before.text~=o.text then
+                    A.dirty=true
+                    s.questProgressRevision=(previous.questProgressRevision or 0)+1
+                end
                 local label=o.text and o.text:gsub("%d+%s*/%s*%d+", "#/#"):gsub("%d+[.,]?%d*%s*%%","#%%")
                 parts[#parts+1]=table.concat({tostring(done),tostring(o.numRequired),tostring(o.type),
                     tostring(label),tostring(o.targetKind),tostring(o.targetId)}, ":")

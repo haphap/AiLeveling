@@ -568,14 +568,14 @@ function B:DrawRows(offset)
             row=A.UI:ListButton(self.child,"",width,function() end,"task")
             row.text:SetMaxLines(1)
             row.icon=A.UI:Text(row,"body")
-            row.pillBg=row:CreateTexture(nil,"BACKGROUND",nil,-2);row.pillBg:Hide()
+            row.pillBg=A.UI:RoundedRegion(row);row.pillBg:Hide()
             row.pill=A.UI:Text(row,"guideNote",colors.muted);row.pill:SetJustifyH("CENTER");row.pill:SetMaxLines(1)
             row.sub=A.UI:Text(row,"guideNote",colors.muted);row.sub:SetMaxLines(1)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("BOTTOMLEFT",metrics.indent+metrics.gap,0);row.line:SetPoint("BOTTOMRIGHT",-8,0);row.line:SetHeight(1)
             row.line:SetColorTexture(unpack(colors.line))
             row.selectRim=A.UI:Hairline(row,colors.cardBorder)
             row.selectRim:SetShown(false)
-            row.marker=row:CreateTexture(nil,"ARTWORK");row.marker:SetPoint("TOPLEFT");row.marker:SetPoint("BOTTOMLEFT");row.marker:SetWidth(2.5)
+            row.marker=row:CreateTexture(nil,"ARTWORK");row.marker:SetPoint("TOPLEFT",0,-metrics.controlRadius);row.marker:SetPoint("BOTTOMLEFT",0,metrics.controlRadius);row.marker:SetWidth(2.5)
             row:RegisterForClicks("LeftButtonUp","RightButtonUp")
             row:SetScript("OnClick",function(f,button)
                 if button=="RightButton" and f.entry.questId then A.UI:TrackerMenu(f);return end
@@ -614,7 +614,7 @@ function B:DrawRows(offset)
                 pillW=math.ceil(row.pill:GetStringWidth())+10*scale
                 local pFill=entry.statusKind=="ready" and colors.pillReady or entry.statusKind=="active" and colors.pillActive or colors.pillGold
                 local pText=entry.statusKind=="ready" and colors.green or entry.statusKind=="active" and colors.blue or colors.gold
-                row.pillBg:SetColorTexture(unpack(pFill))
+                row.pillBg:SetBackdropColor(unpack(pFill))
                 row.pill:SetTextColor(unpack(pText))
                 row.pillBg:ClearAllPoints();row.pillBg:SetPoint("TOPRIGHT",-pad,-top);row.pillBg:SetSize(pillW,math.max(15*scale,row.pill:GetStringHeight()+2*scale))
                 row.pill:ClearAllPoints();row.pill:SetPoint("CENTER",row.pillBg,"CENTER")
@@ -1056,7 +1056,7 @@ function B:Detail()
         if label then self:Action(2,label,function() preference(change) end) end
         if canIgnore then self:Action(5,"忽略此任务",function() preference(A.Selection.Skip,true) end) end
         self:Action(4,"查看任务链",function() A.UI.Chains:Focus(e.questId) end)
-        if A.char.locked or A.char.regionTarget or A.char.itinerary or A.char.taskBatch or A.char.gearTarget or A.Navigation.manual or A.char.serviceStop or A.char.paused then
+        if A.char.locked or A.char.regionTarget or A.char.taskBatch or A.char.gearTarget or A.Navigation.manual or A.char.serviceStop or A.char.paused then
             self:Action(3,"恢复练级导航",function() A.Selection:Automatic();self:Refresh(self.mode) end)
         end
         local headerHeight=self:PlaceActions(headerTop)+metrics.gap
@@ -1359,11 +1359,11 @@ function B:DungeonDetail(e)
             if previous then view.prevPage=button else view.nextPage=button end
         end
         view.tabs={}
-        for i,label in ipairs({"任务","装备掉落"}) do
-            local tab=i==1 and "quests" or "loot"
+        for i,label in ipairs({"任务","路线","装备掉落"}) do
+            local tab=({"quests","route","loot"})[i]
             view.tabs[tab]=A.UI:ListButton(view,label,1,function()
                 if view.tab==tab then return end
-                view.tab=tab;self:DungeonDetail(self.selected)
+                view.tab=tab;view.questScroll:SetVerticalScroll(0);self:DungeonDetail(self.selected)
             end,"guideLabel")
         end
         view.chart=newProgressChart(self,view,dungeonStates,{"副本任务完成度","本次可做","任务经验"},function()
@@ -1473,8 +1473,8 @@ function B:DungeonDetail(e)
         x,sideWidth,y=0,width,mapBottom
     end
     local tabHeight=metrics.button*A.UI:FontScale()
-    local tabWidth=sideWidth/2
-    for i,key in ipairs({"quests","loot"}) do
+    local tabWidth=sideWidth/3
+    for i,key in ipairs({"quests","route","loot"}) do
         local button=view.tabs[key]
         button:SetShown(not view.mapWide)
         button:SetPoint("TOPLEFT",x+(i-1)*tabWidth,-y);button:SetSize(tabWidth,tabHeight)
@@ -1483,10 +1483,26 @@ function B:DungeonDetail(e)
     local bodyTop=y+tabHeight+metrics.tight
     local bottom=math.max(mapBottom,y+205*A.UI:FontScale())
     local height=bottom-bodyTop
-    view.questScroll:SetShown(not view.mapWide and view.tab=="quests")
+    view.questScroll:SetShown(not view.mapWide and view.tab~="loot")
     view.pager:Hide()
     if view.mapWide then
         if view.loot then view.loot:Hide() end
+    elseif view.tab=="route" then
+        if view.loot then view.loot:Hide() end
+        for _,row in ipairs(view.rows) do row:Hide() end
+        local span=math.max(1,sideWidth-22)
+        view.pickups:ClearAllPoints();view.pickups:SetPoint("TOPLEFT")
+        local visit=A.Dungeon.encounterVisit
+        local kills=visit and visit.count
+        if view.routeId~=e.key or view.routeRevision~=A.state.revision or view.routeIndexed~=A.indexReady or
+            view.routeVisit~=visit or view.routeKills~=kills or view.routeProgress~=A.state.questProgressRevision then
+            view.routeText=A.Dungeon.RunOverview(e.dungeon,A.state,e.steps or e.tasks,A.Data)
+            view.routeId,view.routeRevision,view.routeIndexed=e.key,A.state.revision,A.indexReady
+            view.routeVisit,view.routeKills,view.routeProgress=visit,kills,A.state.questProgressRevision
+        end
+        view.pickups:SetWidth(span);view.pickups:SetText(view.routeText)
+        view.questContent:SetSize(span,view.pickups:GetStringHeight()+metrics.gap)
+        view.questScroll:ClearAllPoints();view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(span,height)
     elseif view.tab=="quests" then
         if view.loot then view.loot:Hide() end
         local span=math.max(1,sideWidth-22)
@@ -1519,8 +1535,7 @@ function B:DungeonQuestList(view,e,width)
         local group=other
         if task.relation=="preparation" then group=preparation
         elseif A.UI.DungeonPickupStatus(task,A.state)=="未接取" then
-            local instance=A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(task.position,A.state,A.Data,task.areaId)
-            group=instance and instance.instanceId==e.dungeon.instanceId and inside or tasks
+            group=A.UI.DungeonPickupLocation(task,A.state,e.dungeon)=="inside" and inside or tasks
         end
         if not chart.filter or chart.filter==task.group then group[#group+1]=task end
     end
@@ -1528,7 +1543,7 @@ function B:DungeonQuestList(view,e,width)
     for _,group in ipairs({inside,other,preparation}) do
         for _,task in ipairs(group) do tasks[#tasks+1]=task end
     end
-    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state)
+    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state,e.dungeon)
     if #tasks==0 and A.indexReady and A.state.completionKnown~=false then
         summary=chart.filter and "当前筛选下没有任务" or (#e.tasks==0 and "当前角色暂无收录的关联任务" or "当前没有可显示的任务步骤")
     end

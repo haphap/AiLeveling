@@ -13,13 +13,18 @@ end
 
 function P:Roster()
     local members={}
+    self.realmPending=nil
     if self:Channel() then
         for i=1,4 do
             local unit="party"..i
             local name,realm=UnitName(unit)
             if name then
                 realm=realm and realm~="" and realm or GetNormalizedRealmName()
-                members[name.."-"..realm]={unit=unit,name=name,realm=realm,guid=UnitGUID(unit)}
+                if realm and realm~="" then
+                    members[name.."-"..realm]={unit=unit,name=name,realm=realm,guid=UnitGUID(unit)}
+                else
+                    self.realmPending=true
+                end
             end
         end
     end
@@ -60,7 +65,11 @@ end
 function P:Receive(tag,message,channel,sender)
     if tag~=prefix or not A.settings.partySync or channel~=self:Channel() or type(message)~="string" or #message>255 then return end
     local full=sender
-    if not self.members[full] and type(sender)=="string" and not sender:find("-",1,true) then full=sender.."-"..GetNormalizedRealmName() end
+    if not self.members[full] and type(sender)=="string" and not sender:find("-",1,true) then
+        local realm=GetNormalizedRealmName()
+        if not realm or realm=="" then return end
+        full=sender.."-"..realm
+    end
     local member=self.members[full]
     if not member then return end
     local percent=message:match("^camp|(%d+)$")
@@ -120,6 +129,7 @@ function P:Update()
     self.nextUpdate=now+2
     local channel=self:Channel()
     if not channel then return end
+    if self.realmPending then self:Roster() end
     if A.settings.partySync then
         local payload=self:Payload()
         if not C_ChatInfo.InChatMessagingLockdown() and (payload~=self.lastPayload or now-(self.lastSent or 0)>=15) then

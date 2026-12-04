@@ -123,7 +123,7 @@ local function setup(fullUI,daylight,nameplates)
     B.action={kind="objective",questId=1,objectiveIndex=1}
     local nav={};assert(loadfile("Navigation.lua"))("AiLeveling",nav)
     B.Navigation={Current=function() return B.action end,RefreshPins=function() end,Target=nav.Navigation.Target,StaleAction=nav.Navigation.StaleAction}
-    B.Dungeon={};assert(loadfile("Planner/DungeonTasks.lua"))("AiLeveling",B);B.Transport={InvalidateSample=function() end,InFlight=function() return false end}
+    B.Dungeon={};assert(loadfile("Planner/DungeonRoute.lua"))("AiLeveling",B);assert(loadfile("Planner/DungeonWalk.lua"))("AiLeveling",B);assert(loadfile("Planner/DungeonTasks.lua"))("AiLeveling",B);B.Transport={InvalidateSample=function() end,InFlight=function() return false end}
     B.State={Refresh=function() B.refreshes=(B.refreshes or 0)+1;B.state.revision=B.state.revision+1 end}
     B.Gear=A.Gear;B.ready=true
     assert(loadfile("LevelingTracker.lua"))("AiLeveling",B)
