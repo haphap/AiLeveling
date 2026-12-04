@@ -2502,23 +2502,33 @@ function UI:LayoutTracker()
     if cardBodyH>0 then
         T.activeCardBody:ClearAllPoints();T.activeCardBody:SetPoint("TOPLEFT",0,0);T.activeCardBody:SetSize(width,cardBodyH)
         T.currentMarkBody:ClearAllPoints();T.currentMarkBody:SetPoint("TOPLEFT",0,0);T.currentMarkBody:SetSize(2.5*scale,math.max(1,cardBodyH-spacing.controlRadius))
-        childHeight=cardBodyH+spacing.tight*scale
+        childHeight=cardBodyH
     end
+    local noticeGap=spacing.padding*scale
     T.camp:SetShown((T.camp.text:GetText() or "")~="")
-    if T.camp:IsShown() then
-        T.camp:SetPoint("TOPLEFT",0,-childHeight);T.camp:SetWidth(width)
-        T.camp.text:SetPoint("TOPLEFT",gap,-gap);T.camp.text:SetWidth(width-2*gap)
-        T.camp:SetHeight(T.camp.text:GetStringHeight()+2*gap)
-        childHeight=childHeight+T.camp:GetHeight()+gap
-    end
-    T.gear:ClearAllPoints();T.gear:SetPoint("TOPLEFT",0,-childHeight);T.gear:SetSize(width,spacing.button*scale)
-    T.gear.icon:ClearAllPoints();T.gear.icon:SetPoint("LEFT",gap,0);T.gear.icon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
-    T.gear.text:ClearAllPoints();T.gear.text:SetPoint("LEFT",(spacing.smallIcon+2*spacing.gap)*scale,0)
-    T.gear.text:SetWidth(width-(spacing.smallIcon+3*spacing.gap+spacing.hit)*scale)
-    T.gear.close:ClearAllPoints();T.gear.close:SetPoint("RIGHT");T.gear.close:SetSize(spacing.hit*scale,spacing.hit*scale)
-    T.gear.close.icon:SetSize(spacing.smallIcon*scale,spacing.smallIcon*scale)
     T.gear:SetShown(T.gear.advice~=nil)
-    if T.gear:IsShown() then childHeight=childHeight+T.gear:GetHeight()+spacing.tight*scale end
+    if T.camp:IsShown() then
+        if childHeight>0 or showActive then childHeight=childHeight+noticeGap end
+        T.camp:ClearAllPoints();T.camp:SetPoint("TOPLEFT",0,-childHeight);T.camp:SetWidth(width)
+        T.camp.text:ClearAllPoints();T.camp.text:SetPoint("TOPLEFT",noticeGap,-gap);T.camp.text:SetWidth(width-2*noticeGap)
+        T.camp:SetHeight(T.camp.text:GetStringHeight()+2*gap)
+        childHeight=childHeight+T.camp:GetHeight()
+    end
+    if T.gear:IsShown() then
+        if childHeight>0 or showActive then childHeight=childHeight+noticeGap end
+        local iconSize=spacing.smallIcon*scale
+        local closeSize=spacing.hit*scale
+        local textX=noticeGap+iconSize+gap
+        T.gear:ClearAllPoints();T.gear:SetPoint("TOPLEFT",0,-childHeight);T.gear:SetWidth(width)
+        T.gear.icon:ClearAllPoints();T.gear.icon:SetPoint("LEFT",noticeGap,0);T.gear.icon:SetSize(iconSize,iconSize)
+        T.gear.text:ClearAllPoints();T.gear.text:SetPoint("LEFT",textX,0)
+        T.gear.text:SetWidth(math.max(1,width-textX-closeSize-gap))
+        T.gear.close:ClearAllPoints();T.gear.close:SetPoint("RIGHT",-gap/2,0);T.gear.close:SetSize(closeSize,closeSize)
+        T.gear.close.icon:SetSize(iconSize,iconSize)
+        T.gear:SetHeight(math.max(closeSize,T.gear.text:GetStringHeight()+2*gap))
+        childHeight=childHeight+T.gear:GetHeight()
+    end
+    if T.gear:IsShown() or T.camp:IsShown() or cardBodyH>0 then childHeight=childHeight+spacing.tight*scale end
     local clipped=math.max(0,childHeight-preceding-({compact=100,normal=200,expanded=280})[density]*scale)
     local bottom=travelling and childHeight+gap or layoutItinerary(childHeight)
     if not dungeonSummary then

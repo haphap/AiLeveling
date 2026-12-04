@@ -446,7 +446,7 @@ end
 if arg[1]=="gear" then
     local T=A.UI.tracker
     assert(T.gear:IsShown() and T.reward:IsShown() and T.objectiveFrame:IsShown())
-    assert(T.gear.parent==T.currentChild and T.gear:GetHeight()==A.UI.metrics.button*A.UI:FontScale())
+    assert(T.gear.parent==T.currentChild and T.gear:GetHeight()>=T.gear.text:GetStringHeight()+2*A.UI.metrics.gap*A.UI:FontScale())
     assert(T.gear.text:GetText():find(A.Gear.UpgradeText(T.gear.advice),1,true))
     assert(T.reward.text:GetText():find("卫兵胸甲",1,true))
 end
@@ -600,6 +600,19 @@ local function json(value)
     return '{'..table.concat(parts,',')..'}'
 end
 boxes={}
+local function verticalGap(upper,lower)
+    local top,bottom=box(upper),box(lower)
+    return bottom.y-(top.y+top.h)
+end
+if arg[1]=="assist" then
+    local info=A.QuestAssist.info
+    assert(math.abs(verticalGap(info.text,info.hint)-A.UI.metrics.tight*A.UI:FontScale())<0.01)
+elseif arg[1]=="tracker" then
+    local tracker=A.UI.tracker
+    local expected=A.UI.metrics.padding*A.UI:FontScale()
+    assert(math.abs(verticalGap(tracker.activeCardBody,tracker.camp)-expected)<0.01)
+    assert(math.abs(verticalGap(tracker.camp,tracker.gear)-expected)<0.01)
+end
 local records={}
 local function visit(w,visible,clip)
     visible=visible and w.shown

@@ -532,7 +532,7 @@ function Q:Create()
     if self.container or InCombatLockdown() then return end
     local anchor,nav=A.UI.navAnchor,A.UI.navFrame
     local f = CreateFrame("Frame", "AiLevelingItems", anchor)
-    f:SetSize(118,26);f:SetPoint("BOTTOMLEFT",anchor,"BOTTOMLEFT",10,6);f:Hide()
+    f:SetSize(118,26);f:Hide()
     self.container = f
     if C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlateForUnit then
         self.plateBadges={}
@@ -544,16 +544,14 @@ function Q:Create()
         end)
     end
     self.info = CreateFrame("Frame",nil,nav)
-    self.info:SetPoint("BOTTOMLEFT",nav,"BOTTOMLEFT",10,6)
-    self.info:SetPoint("BOTTOMRIGHT",nav,"BOTTOMRIGHT",-10,6);self.info:SetHeight(26)
     self.info.text = A.UI:Text(self.info,"guideLabel")
     self.info.hint=A.UI:Text(self.info,"guideNote",A.UI.colors.muted)
     self.info.hint:SetMaxLines(1)
     self.info.hint:SetText("点击图标使用")
     self.info.text:SetMaxLines(1);self.info.text:SetJustifyH("LEFT")
     self.info.rule=self.info:CreateTexture(nil,"ARTWORK");self.info.rule:SetHeight(1)
-    self.info.rule:SetPoint("BOTTOMLEFT",self.info,"TOPLEFT",0,3)
-    self.info.rule:SetPoint("BOTTOMRIGHT",self.info,"TOPRIGHT",0,3)
+    self.info.rule:SetPoint("TOPLEFT")
+    self.info.rule:SetPoint("TOPRIGHT")
     self.info.rule:SetColorTexture(unpack(A.UI.colors.line))
     A.UI:Movable(self.info,"navigationPosition",anchor)
     -- Only the item buttons intercept clicks over their icons.
@@ -798,17 +796,41 @@ function Q:NavigationItems(action,show)
     if held and (not visible or self.itemChangePending) then
         summary="战斗结束后更新物品"
     end
-    if self.info.text:GetText()~=summary then self.info.text:SetText(summary) end
+    local scale=A.UI:FontScale()
+    local metrics=A.UI.metrics
+    local inset=metrics.guidePadding*scale
+    local gap=metrics.tight*scale
+    local padding=metrics.gap*scale
     local space=self.container:IsShown() and count*30 or 0
     local help=visible and space>0 and not self.itemChangePending or false
-    if self.itemSpace~=space or self.itemPaging~=paging or self.itemHelp~=help then
-        self.itemSpace,self.itemPaging,self.itemHelp=space,paging,help
-        self.info.hint:SetShown(help)
-        self.info.hint:SetPoint("BOTTOMLEFT",space,0)
-        self.info.text:ClearAllPoints();self.info.text:SetPoint("LEFT",self.info,"LEFT",space,help and 6 or 0)
-        self.info.text:SetPoint("RIGHT",self.info,"RIGHT",paging and -42 or 0,help and 6 or 0)
+    local info=self.info
+    if info.hint:IsShown()~=help then info.hint:SetShown(help) end
+    if info.text:GetText()~=summary then info.text:SetText(summary) end
+    local hintHeight=help and info.hint:GetStringHeight()+gap or 0
+    local iconHeight=self.container:GetHeight()
+    local height=math.ceil(math.max(iconHeight,info.text:GetStringHeight()+hintHeight)+2*padding)
+    -- A combat-held icon stays at its last secure anchor until the button can move.
+    if held and self.itemButtonY then height=math.max(height,self.itemButtonY+iconHeight+padding) end
+    local iconY=(height-iconHeight)/2
+    if not combat and (self.itemButtonY~=iconY or self.itemButtonX~=inset) then
+        self.container:ClearAllPoints()
+        self.container:SetPoint("BOTTOMLEFT",A.UI.navAnchor,"BOTTOMLEFT",inset,iconY)
+        self.itemButtonX,self.itemButtonY=inset,iconY
     end
-    return 36
+    if self.itemSpace~=space or self.itemPaging~=paging or self.itemHintHeight~=hintHeight or self.itemScale~=scale then
+        self.itemSpace,self.itemPaging,self.itemHintHeight,self.itemScale=space,paging,hintHeight,scale
+        info:ClearAllPoints()
+        info:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset,0)
+        info:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
+        local textX=space>0 and space-4+padding or 0
+        info.text:ClearAllPoints()
+        info.text:SetPoint("LEFT",info,"LEFT",textX,hintHeight/2)
+        info.text:SetPoint("RIGHT",info,"RIGHT",paging and -42 or 0,hintHeight/2)
+        info.hint:ClearAllPoints()
+        info.hint:SetPoint("TOPLEFT",info.text,"BOTTOMLEFT",0,-gap)
+    end
+    if info:GetHeight()~=height then info:SetHeight(height) end
+    return height
 end
 
 function Q:ApplyPending()
