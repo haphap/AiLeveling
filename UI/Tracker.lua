@@ -1202,8 +1202,14 @@ function UI:CreateTracker()
         GameTooltip:AddLine("右键点任务名可选择「忽略此任务」。",1,1,1);GameTooltip:Show()
     end)
     T.skip:HookScript("OnLeave",function() GameTooltip:Hide() end)
-    T.currentScroll=CreateFrame("ScrollFrame",nil,T.card,"UIPanelScrollFrameTemplate")
+    T.currentScroll=CreateFrame("ScrollFrame",nil,T.card)
     T.currentChild=CreateFrame("Frame",nil,T.currentScroll);T.currentScroll:SetScrollChild(T.currentChild)
+    T.currentScroll:EnableMouseWheel(true)
+    T.currentScroll:SetScript("OnMouseWheel",function(scroll,delta)
+        local limit=math.max(0,T.currentChild:GetHeight()-scroll:GetHeight())
+        local offset=scroll:GetVerticalScroll()-delta*spacing.hit*self:FontScale()
+        scroll:SetVerticalScroll(math.max(0,math.min(limit,offset)))
+    end)
     T.activeCardBody=CreateFrame("Frame",nil,T.currentChild)
     T.activeCardBodySurface=self:CardSurface(T.activeCardBody,palette.cardActive,palette.cardActiveBorder,"trackerTransparency")
     T.activeCardBodySurface:SetJoined(true,true)
@@ -2265,17 +2271,6 @@ function UI:LayoutTracker()
         top=top+4*scale+gap
     end
     T.currentScroll:SetWidth(width);T.currentChild:SetWidth(width)
-    -- Keep the native thumb and arrow buttons inside the right margin.
-    local bar=T.currentScroll.ScrollBar
-    if bar then
-        local buttonWidth=math.max(16,bar:GetWidth(),bar.ScrollUpButton and bar.ScrollUpButton:GetWidth() or 0,
-            bar.ScrollDownButton and bar.ScrollDownButton:GetWidth() or 0)
-        local barScale=math.min(1,pad/buttonWidth)
-        bar:SetScale(barScale);bar:ClearAllPoints()
-        local x=pad/(2*barScale)
-        bar:SetPoint("TOP",T.currentScroll,"TOPRIGHT",x,-16)
-        bar:SetPoint("BOTTOM",T.currentScroll,"BOTTOMRIGHT",x,16)
-    end
     local function layoutItinerary(childHeight)
         T.journey:ClearAllPoints();T.journey:SetPoint("TOPLEFT",0,-childHeight-spacing.gap*scale);T.journey:SetWidth(width)
         T.journey:SetShown(not collapsed and T.model~=nil and T.model.journey~=nil)
