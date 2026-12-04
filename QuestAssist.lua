@@ -180,8 +180,7 @@ local function createTargetRow(self,index)
     local list=self.targetList
     local row=CreateFrame("Button",nil,list,"SecureActionButtonTemplate")
     row:SetAttribute("type1","macro");row:RegisterForClicks("LeftButtonUp","LeftButtonDown")
-    local hover=row:CreateTexture(nil,"HIGHLIGHT");hover:SetAllPoints()
-    hover:SetColorTexture(1,1,1,0.12)
+    A.UI:RoundedHighlight(row,0.12)
     row:EnableMouseWheel(true)
     row:SetScript("OnMouseWheel",function(_,delta)
         local size=#self.targetActiveChoices

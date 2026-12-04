@@ -51,7 +51,7 @@ local function inDetails(frame)
 end
 local daylightRoles={caption="small",body="body",task="body",heading="head",brand="title",title="title"}
 UI.metrics={tight=4,gap=8,padding=12,section=16,indent=24,icon=16,smallIcon=12,
-    guidePadding=14,guideIndent=25,detailInset=184,button=28,hit=24,scrollbar=16,radius=6,controlRadius=4}
+    guidePadding=14,guideIndent=25,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
 local metrics=UI.metrics
 local media="Interface\\AddOns\\AiLeveling\\Media\\"
 function UI:ClassColor()
@@ -157,19 +157,30 @@ function UI:Icon(name,size)
     return "|T"..UI.IconTexture(name)..":"..size..":"..size..":0:0|t"
 end
 
-local function roundedFill(frame,radius)
+local corners={{"TOPLEFT",0,1,0,1},{"TOPRIGHT",1,0,0,1},
+    {"BOTTOMLEFT",0,1,1,0},{"BOTTOMRIGHT",1,0,1,0}}
+local whiteTexture="Interface\\Buttons\\WHITE8X8"
+
+local function cornerTexture(frame,radius,corner,file,layer,level)
+    local t=frame:CreateTexture(nil,layer,nil,level)
+    t:SetPoint(corner[1]);t:SetSize(radius,radius)
+    t:SetTexture(media..file);t:SetTexCoord(unpack(corner,2))
+    return t
+end
+
+local function roundedFill(frame,radius,layer,level)
+    layer,level=layer or "BACKGROUND",level or -7
     local surface={}
+    for _,corner in ipairs(corners) do
+        local t=cornerTexture(frame,radius,corner,"corner.tga",layer,level)
+        surface[#surface+1]=t
+        surface[corner[1]]=t
+    end
     local function texture()
-        local t=frame:CreateTexture(nil,"BACKGROUND",nil,-7)
-        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        local t=frame:CreateTexture(nil,layer,nil,level)
+        t:SetTexture(whiteTexture)
         surface[#surface+1]=t
         return t
-    end
-    for _,corner in ipairs({{"TOPLEFT",0,1,0,1},{"TOPRIGHT",1,0,0,1},
-        {"BOTTOMLEFT",0,1,1,0},{"BOTTOMRIGHT",1,0,1,0}}) do
-        local t=texture();t:SetSize(radius,radius);t:SetPoint(corner[1])
-        t:SetTexture(media.."corner.tga");t:SetTexCoord(unpack(corner,2))
-        surface[corner[1]]=t
     end
     local center=texture();center:SetPoint("TOPLEFT",radius,0);center:SetPoint("BOTTOMRIGHT",-radius,0)
     local left=texture();left:SetPoint("TOPLEFT",0,-radius);left:SetPoint("BOTTOMRIGHT",frame,"BOTTOMLEFT",radius,radius)
@@ -181,16 +192,31 @@ local function tintFill(surface,...)
     for _,t in ipairs(surface) do t:SetVertexColor(...) end
 end
 
+function UI:RoundedHighlight(frame,alpha)
+    tintFill(roundedFill(frame,metrics.controlRadius,"HIGHLIGHT",0),1,1,1,alpha)
+end
+
+function UI:CheckButton(parent)
+    local b=CreateFrame("CheckButton",nil,parent,"UICheckButtonTemplate")
+    -- Keep the template's text, check mark and native toggle behavior.
+    for _,get in ipairs({"GetNormalTexture","GetPushedTexture","GetHighlightTexture"}) do
+        local texture=b[get] and b[get](b)
+        if texture then texture:SetAlpha(0) end
+    end
+    local box=CreateFrame("Frame",nil,b)
+    box:SetSize(16,16);box:SetPoint("CENTER");box:EnableMouse(false)
+    box:SetFrameLevel(b:GetFrameLevel())
+    self:CardSurface(box,colors.button,colors.inputBorder)
+    self:RoundedHighlight(b,0.12)
+    return b
+end
+
 function UI:Rounded(frame,radius,border)
+    frame.surface=roundedFill(frame,radius)
     if self.daylight then
-        if border then self:DaylightShell(frame,0) end
-        local fill=frame:CreateTexture(nil,"BACKGROUND",nil,-6);fill:SetAllPoints()
-        frame.SetBackdropColor=function(_,r,g,b,alpha)
-            fill:SetColorTexture(r,g,b,alpha or 1)
-        end
+        frame.SetBackdropColor=function(self,...) tintFill(self.surface,...) end
         return
     end
-    frame.surface=roundedFill(frame,radius)
     local material=frame:CreateTexture(nil,"BACKGROUND",nil,-6)
     material:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock")
     material:SetHorizTile(true);material:SetVertTile(true)
@@ -235,39 +261,76 @@ local function background(key)
 end
 
 function UI:Hairline(frame,borderColor)
-    local edges={}
-    local function edge(layer)
-        local t=frame:CreateTexture(nil,layer or "BORDER",nil,-3)
-        edges[#edges+1]=t
+    local radius=metrics.controlRadius
+    local handle={edges={}}
+    local function edge()
+        local t=frame:CreateTexture(nil,"BORDER",nil,-3)
+        t:SetTexture(whiteTexture)
+        handle.edges[#handle.edges+1]=t
         return t
     end
     local top,bottom,left,right=edge(),edge(),edge(),edge()
-    top:SetPoint("TOPLEFT");top:SetPoint("TOPRIGHT");top:SetHeight(1)
-    bottom:SetPoint("BOTTOMLEFT");bottom:SetPoint("BOTTOMRIGHT");bottom:SetHeight(1)
-    left:SetPoint("TOPLEFT",0,-1);left:SetPoint("BOTTOMLEFT",0,1);left:SetWidth(1)
-    right:SetPoint("TOPRIGHT",0,-1);right:SetPoint("BOTTOMRIGHT",0,1);right:SetWidth(1)
-    local handle={edges=edges}
-    function handle:SetColor(r,g,b,a)
-        for _,t in ipairs(edges) do t:SetColorTexture(r,g,b,a or 1) end
+    top:SetPoint("TOPLEFT",radius,0);top:SetPoint("TOPRIGHT",-radius,0);top:SetHeight(1)
+    bottom:SetPoint("BOTTOMLEFT",radius,0);bottom:SetPoint("BOTTOMRIGHT",-radius,0);bottom:SetHeight(1)
+    local function sides(topInset,bottomInset)
+        left:ClearAllPoints();left:SetPoint("TOPLEFT",0,-topInset);left:SetPoint("BOTTOMLEFT",0,bottomInset);left:SetWidth(1)
+        right:ClearAllPoints();right:SetPoint("TOPRIGHT",0,-topInset);right:SetPoint("BOTTOMRIGHT",0,bottomInset);right:SetWidth(1)
+    end
+    sides(radius,radius)
+    for _,corner in ipairs(corners) do
+        local t=cornerTexture(frame,radius,corner,"rim.tga","BORDER",-3)
+        handle[corner[1]]=t
+        handle.edges[#handle.edges+1]=t
+    end
+    function handle:SetColor(...)
+        for _,t in ipairs(self.edges) do t:SetVertexColor(...) end
     end
     function handle:SetShown(shown)
-        for _,t in ipairs(edges) do t:SetShown(shown) end
+        for _,t in ipairs(self.edges) do t:SetShown(shown) end
+    end
+    function handle:Join(atTop,joined)
+        local part=atTop and "TOP" or "BOTTOM"
+        self[part.."LEFT"]:SetShown(not joined)
+        self[part.."RIGHT"]:SetShown(not joined)
+        self.edges[atTop and 1 or 2]:SetShown(not joined)
+        sides(atTop and joined and 0 or radius,not atTop and joined and 0 or radius)
     end
     handle:SetColor(unpack(borderColor or colors.border))
     return handle
 end
 
+-- A separately positioned background stays below the parent's artwork and labels.
+function UI:RoundedRegion(parent)
+    local region=CreateFrame("Frame",nil,parent)
+    region:SetFrameLevel(parent:GetFrameLevel())
+    region:EnableMouse(false)
+    region.fill=roundedFill(region,metrics.controlRadius)
+    region.SetBackdropColor=function(self,...) tintFill(self.fill,...) end
+    return region
+end
+
 function UI:CardSurface(frame,fillColor,borderColor,transparencyKey)
     fillColor=fillColor or colors.card
     borderColor=borderColor or colors.cardBorder
-    local fill=frame:CreateTexture(nil,"BACKGROUND",nil,-6)
-    fill:SetAllPoints()
-    fill:SetColorTexture(unpack(fillColor))
-    local rim=self:Hairline(frame,borderColor)
-    local card={fill=fill,rim=rim}
-    function card:SetFill(r,g,b,a) fill:SetColorTexture(r,g,b,a or 1) end
-    function card:SetBorder(r,g,b,a) rim:SetColor(r,g,b,a) end
-    function card:SetShown(shown) fill:SetShown(shown);rim:SetShown(shown) end
+    local fill=roundedFill(frame,metrics.controlRadius)
+    tintFill(fill,unpack(fillColor))
+    local card={fill=fill,rim=self:Hairline(frame,borderColor)}
+    function card:SetFill(...) tintFill(self.fill,...) end
+    function card:SetBorder(...) self.rim:SetColor(...) end
+    function card:SetShown(shown)
+        for _,t in ipairs(self.fill) do t:SetShown(shown) end
+        self.rim:SetShown(shown)
+        if shown and self.joined then self.rim:Join(self.joinTop,true) end
+    end
+    function card:SetJoined(atTop,joined)
+        if self.joined==joined and self.joinTop==atTop then return end
+        self.joined,self.joinTop=joined,atTop
+        local part=atTop and "TOP" or "BOTTOM"
+        local path=joined and whiteTexture or media.."corner.tga"
+        self.fill[part.."LEFT"]:SetTexture(path)
+        self.fill[part.."RIGHT"]:SetTexture(path)
+        self.rim:Join(atTop,joined)
+    end
     if transparencyKey then
         self:BindBackground(card,fillColor,transparencyKey,function(target,_,_,_,alpha)
             local ratio=math.min(1,alpha/0.4)
@@ -293,22 +356,6 @@ function UI:PanelBackground(frame,base,key)
     local fill=roundedFill(frame,metrics.radius)
     self:BindBackground(fill,base,key,tintFill)
     return fill
-end
-
-function UI:DaylightShell(frame,alpha,windowColor,key)
-    local api=self.daylight
-    if not api then return end
-    local opts=alpha and {panel=true,bgAlpha=alpha} or {window=true,bgAlpha=(windowColor or colors.bg)[4],bgColor=windowColor}
-    local function paint()
-        if key then
-            local tint,opacity=background(key)
-            opts.bgColor,opts.bgAlpha=tint or windowColor,opacity
-        end
-        api.Skin(frame,opts)
-    end
-    self.shells[#self.shells+1]={key=key,refresh=paint}
-    paint()
-    frame:HookScript("OnSizeChanged",paint)
 end
 
 function UI:Panel(name, parent, width, height,background,key)
@@ -375,15 +422,14 @@ end
 -- Keep the native label, focus ring and input handlers above a single local fill.
 local function daylightControlFill(frame)
     frame:DisableDrawLayer("BACKGROUND")
-    local fill=frame:CreateTexture(nil,"BORDER",nil,-8);fill:SetAllPoints()
-    return fill
+    return roundedFill(frame,metrics.controlRadius,"BORDER",-8)
 end
 
 function UI:Input(parent,opts,color)
     color=color or colors.button
     if self.daylight then
         local input=self.daylight.Input(parent,opts)
-        daylightControlFill(input):SetColorTexture(unpack(color))
+        tintFill(daylightControlFill(input),unpack(color))
         return input
     end
     local input=CreateFrame("EditBox",nil,parent,"BackdropTemplate")
@@ -410,7 +456,7 @@ function UI:Button(parent, label, width, callback, fontSize)
         b:SetWidth(width);b:SetScript("OnClick",callback)
         self:RegisterFont(b.text,fontSize or "caption")
         local fill=daylightControlFill(b)
-        b.SetBackdropColor=function(_,...) fill:SetColorTexture(...) end
+        b.SetBackdropColor=function(_,...) tintFill(fill,...) end
         b:SetBackdropColor(unpack(colors.button))
         b:HookScript("OnEnter",function()
             local base=b.baseColor or colors.button
@@ -423,10 +469,6 @@ function UI:Button(parent, label, width, callback, fontSize)
     b:SetSize(width,metrics.button)
     self:Rounded(b,metrics.controlRadius,colors.border)
     b:SetBackdropColor(unpack(colors.button))
-    b.highlight=b:CreateTexture(nil,"BACKGROUND",nil,-4)
-    b.highlight:SetAllPoints();b.highlight:SetTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
-    b.highlight:SetTexCoord(0,0.625,0,0.6875);b.highlight:SetVertexColor(unpack(colors.rowHover))
-    b:SetHighlightTexture(b.highlight,"ADD")
     b.text = self:Text(b, fontSize or "caption")
     b.text:SetPoint("CENTER")
     b.text:SetText(label)
@@ -444,8 +486,8 @@ end
 function UI:ListButton(parent,label,width,callback,role)
     local b=CreateFrame("Button",nil,parent)
     b:SetSize(width,metrics.button)
-    local fill=b:CreateTexture(nil,"BACKGROUND");fill:SetAllPoints()
-    b.SetBackdropColor=function(_,...) fill:SetColorTexture(...) end
+    local fill=roundedFill(b,metrics.controlRadius)
+    b.SetBackdropColor=function(_,...) tintFill(fill,...) end
     b.baseColor=colors.panel;b:SetBackdropColor(unpack(colors.panel))
     b.text=self:Text(b,role or "body");b.text:SetPoint("CENTER");b.text:SetText(label)
     b:SetScript("OnClick",callback)
@@ -619,10 +661,10 @@ function UI:Create()
     self.tabs = {}
     local side=CreateFrame("Frame",nil,self.details);side:SetSize(168,600)
     side:SetPoint("TOPLEFT",0,0)
-    local sideFill=side:CreateTexture(nil,"BACKGROUND",nil,-6)
-    sideFill:SetAllPoints();side.fill=sideFill
+    local sideFill=roundedFill(side,metrics.radius)
+    side.fill=sideFill
     self:BindBackground(sideFill,{0,0,0},"detailTransparency",function(texture,_,_,_,alpha)
-        texture:SetColorTexture(0,0,0,alpha*0.35)
+        tintFill(texture,0,0,0,alpha*0.35)
     end)
     local divider=self.details:CreateTexture(nil,"BACKGROUND")
     divider:SetPoint("TOPLEFT",169,0);divider:SetPoint("BOTTOMLEFT",169,0);divider:SetWidth(1)
@@ -800,7 +842,7 @@ function UI:SelectTab(index,reuse)
         if i==index then tab.text:SetTextColor(r,g,b) else tab.text:SetTextColor(unpack(colors.muted)) end
     end
     local selected=self.tabs[index]
-    self.tabMark:ClearAllPoints();self.tabMark:SetPoint("TOPLEFT",selected,"TOPLEFT");self.tabMark:SetPoint("BOTTOMLEFT",selected,"BOTTOMLEFT")
+    self.tabMark:ClearAllPoints();self.tabMark:SetPoint("TOPLEFT",selected,"TOPLEFT",0,-metrics.controlRadius);self.tabMark:SetPoint("BOTTOMLEFT",selected,"BOTTOMLEFT",0,metrics.controlRadius)
     self.tabMark:SetColorTexture(unpack(colors.gold))
     self.detailHeading:SetText(selected.heading)
     local browse=index==1 or index==4 or index>=8

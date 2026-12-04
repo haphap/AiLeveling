@@ -22,7 +22,7 @@ function S:Create(parent)
     end
     local function check(group,key,label,row)
         local api=A.UI.daylight
-        local b=api and api.Switch(self.groups[group]) or CreateFrame("CheckButton",nil,self.groups[group],"UICheckButtonTemplate")
+        local b=api and api.Switch(self.groups[group]) or A.UI:CheckButton(self.groups[group])
         if api then
             b.Text=A.UI:Text(self.groups[group],"body")
             b.Text:SetPoint("LEFT",b,"RIGHT",8,0)
