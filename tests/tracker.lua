@@ -713,7 +713,7 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
         GroupStatus=function() end,EncounterProgress=function() end,TaskActivityText=function() end}
     U.details:Show();U:SelectTab(4)
     local view=U.Browser.dungeonDetail
-    eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 需前置 1")
+    eq(view.pickups:IsShown(),false)
     eq(view.rows[1].questId,7);eq(view.rows[1].status.value,"副本内接")
     s.inInstance,s.instanceId,s.instanceType=true,d.instanceId,"party"
     local function refresh(summary)
@@ -723,7 +723,7 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     refresh("已接 6/7 · 待接 1 · 已交 0");eq(U.tracker.rows[1].questId,7);assert(U.tracker.rows[1].progress.value:find("接取人",1,true))
     eq(view.rows[1].text.color[2],.5);eq(U.tracker.rows[1].title.color[2],.5)
     rows[7].group=1;s.quests[7]={ready=true,objectives={}}
-    refresh("已接 7/7 · 待接 0 · 已交 0");view.nextPage:Click();eq(view.questPage,2);eq(view.pickups.value,"已接 7/7 · 当前可接已接齐 · 需前置 1 · 可交付 1")
+    refresh("已接 7/7 · 待接 0 · 已交 0");view.nextPage:Click();eq(view.questPage,2);eq(view.pickups:IsShown(),false)
     local function checkedRow()
         for _,row in ipairs(view.rows) do if row.questId==7 then return row end end
         error("副本清单缺少任务 7")
@@ -732,9 +732,9 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
     GetQuestDifficultyColor=oldDifficulty
     s.quests[7]=nil;s.completed[7]=true;rows[7].group=5
     rows[9].group,rows[9].allowed,rows[9].reason=3,true,nil
-    refresh("已接 6/7 · 待接 1 · 已交 1");view.prevPage:Click();eq(view.pickups.value,"已接 6/7 · 本内待接 1 · 已交付 1");eq(view.rows[1].questId,9)
+    refresh("已接 6/7 · 待接 1 · 已交 1");view.prevPage:Click();eq(view.pickups:IsShown(),false);eq(view.rows[1].questId,9)
     view.nextPage:Click();eq(checkedRow().text.color[2],U.colors.muted[2])
-    s.completionKnown=false;refresh("正在核对副本任务…");eq(view.pickups.value,"正在核对副本任务…")
+    s.completionKnown=false;refresh("正在核对副本任务…");eq(view.chart.note:GetText(),"正在核对副本任务…")
     B.finish()
 end)
 test("副本分层与野外任务分图，点位打开任务或对应首领装备",function()
@@ -794,7 +794,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     local atlas=view.atlas
     eq(#atlas.pages,4);eq(view.mapPage.label,"大厅");eq(atlas.canvas.tiles[1].texture,"图层1")
     local split=atlas.canvas:GetWidth()
-    assert(split>=view:GetWidth()*.68 and view.questScroll.point[2]>=split)
+    assert(split>=view:GetWidth()*.45 and split<=view:GetWidth()*.55 and view.questScroll.point[2]>=split)
     eq(atlas.canvas:GetHeight(),split*668/1002)
     atlas.resize:Click();eq(atlas.canvas:GetWidth(),view:GetWidth());eq(atlas.canvas:GetHeight(),view:GetWidth()*668/1002)
     assert(not view.tabs.quests:IsShown() and not view.questScroll:IsShown() and not view.pager:IsShown())

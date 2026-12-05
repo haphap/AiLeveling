@@ -1,5 +1,6 @@
 -- Executes the actual tracker UI on a small native-widget mock. Example data, never game state.
 local nodes={}
+function CreateColor(r,g,b,a) return {r,g,b,a} end
 local box,boxes
 local function clean(s) return (s or ""):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("|T.-|t","　"):gsub("|H.-|h(.-)|h","%1") end
 local function width(s,size)
@@ -13,6 +14,7 @@ local function widget(kind,parent)
     nodes[#nodes+1]=w;w.id=#nodes
     if parent then parent.children[#parent.children+1]=w end
     function w:SetSize(x,y) self.width,self.height=x,y end
+    function w:SetGradient(direction,startColor,endColor) self.gradient={direction,startColor,endColor} end
     function w:SetWidth(x) self.width=x end;function w:SetHeight(y) self.height=y end
     function w:GetWidth() return self.width or math.ceil(width(self.value,self.size))+2 end
     function w:GetStringWidth() return width(self.value,self.size) end
@@ -600,7 +602,19 @@ if A.previewTab then
         end
         assert(pickup and view.pages>=1)
         if not pickup.facts or not pickup.facts:IsShown() then pickup:Click() end
-        assert(pickup.facts:GetText():find("矿业工会会员卡",1,true))
+        assert(pickup.facts:GetText():gsub("\n",""):find("矿业工会会员卡",1,true))
+        assert(pickup.facts:GetText():find("维尔德·蓟草",1,true))
+        local tags=pickup.rewardBlock.tags
+        assert(#tags==3 and tags[2].item=="item:2036" and tags[2].text:GetText()=="[陈旧的矿工手套]")
+        assert(tags[2].text:GetStringWidth()<=tags[2]:GetWidth() and view.questScroll:GetWidth()>=view:GetWidth()*.46)
+        assert(not view.pickups:IsShown() and not browser.rows[1].icon:IsShown())
+        local original,opened=SetItemRef
+        SetItemRef=function(id,link) opened=id;assert(link:find("陈旧的矿工手套",1,true)) end
+        tags[2]:Click();assert(opened=="item:2036");SetItemRef=original
+        assert(browser.listFade:IsShown())
+        browser:DrawRows(math.max(0,browser.child:GetHeight()-browser.list:GetHeight()))
+        assert(not browser.listFade:IsShown())
+        browser:DrawRows(0)
         if arg[2]=="loot" then
             view.tabs.loot:Click()
             assert(view.loot:IsShown() and view.loot.items:GetText():find("|Hitem:5187",1,true))
@@ -689,7 +703,7 @@ if A.previewTab and browser.frame:IsShown() then
     checkRuleGap(A.UI.brandSub,A.UI.brandRule)
     for _,row in ipairs(browser.rows) do
         if row:IsShown() and row.line:IsShown() and row.sub:GetText()~="" then
-            checkCenter(row.levelBg:IsShown() and row.levelBg or row.icon,row.text)
+            if row.icon:IsShown() then checkCenter(row.levelBg:IsShown() and row.levelBg or row.icon,row.text) end
             if row.pillBg:IsShown() then checkCenter(row.pillBg,row.text) end
             local above=box(row.text).y-box(row).y
             local below=verticalGap(row.sub,row.line)
@@ -702,7 +716,7 @@ local function visit(w,visible,clip)
     visible=visible and w.shown
     if not visible then return end
     local rect=box(w)
-    local record={kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
+    local record={gradient=w.gradient,kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
     if w.kind=="Texture" and w.alpha then
         local color=w.color or {1,1,1}
         record.color={color[1],color[2],color[3],(color[4] or 1)*w.alpha}

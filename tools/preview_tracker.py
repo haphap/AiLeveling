@@ -76,13 +76,21 @@ def main():
         d = ImageDraw.Draw(overlay)
         r = row['rect']
         x, y, w, h = (r[k] * SCALE for k in ['x', 'y', 'w', 'h'])
+        if row['kind'] != 'Line' and (w <= 0 or h <= 0):
+            continue
         if row.get('background'):
             d.rectangle((x, y, x + w, y + h), fill=color(row['background']))
         if row.get('border'):
             d.rectangle((x, y, x + w, y + h), outline=color(row['border']), width=1)
         if row['kind'] == 'Texture':
             path = row.get('texture', '').replace('\\', '/')
-            if path.startswith('Interface/AddOns/AiLeveling/Media/') or path.removeprefix('Interface/') in NATIVE_TEXTURES:
+            if row.get('gradient') and row['gradient'][0] == 'VERTICAL':
+                _, bottom, top = row['gradient']
+                for dy in range(math.ceil(h)):
+                    t = dy / max(1, math.ceil(h) - 1)
+                    rgba = [a + (b - a) * t for a, b in zip(top, bottom)]
+                    d.line((x, y + dy, x + w, y + dy), fill=color(rgba))
+            elif path.startswith('Interface/AddOns/AiLeveling/Media/') or path.removeprefix('Interface/') in NATIVE_TEXTURES:
                 asset = texture(row['texture'], w, h, row.get('color'), row.get('uv'), row.get('tileX'), row.get('tileY'))
                 if row.get('rotation'):
                     asset = asset.rotate(math.degrees(row['rotation']), resample=Image.Resampling.BICUBIC)

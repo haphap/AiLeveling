@@ -28,7 +28,7 @@
   </tr>
 </table>
 
-[查看副本内七项任务的追踪预览](docs/images/dungeon-tracker.png)。以上图片由插件实际 UI 代码使用示例任务渲染。
+[查看副本内七项任务的追踪预览](docs/images/dungeon-tracker.png) · [查看死亡矿井的任务、奖励和状态筛选](docs/images/dungeon-detail.png)。图片由插件界面代码以示例任务渲染，死亡矿井预览使用示意底图。
 
 ## 快速开始
 

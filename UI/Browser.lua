@@ -18,7 +18,8 @@ local function itemLink(item)
     if item.link then return item.link end
     local name=item.name
     if A.QuestItemZhCN then name=A.QuestItemZhCN(item.id,name) end
-    return color(blue,"|Hitem:"..item.id.."|h["..(name or "物品 #"..item.id).."]|h")
+    local caption="["..(name or "物品 #"..item.id).."]"
+    return color(blue,"|Hitem:"..item.id.."|h"..caption.."|h"),caption
 end
 local function skillName(id)
     return A.Trainers and A.Trainers.skills[id] or ({[164]="锻造",[171]="炼金",[182]="草药学",[186]="采矿",[356]="钓鱼",[762]="骑术"})[id] or "专业 #"..id
@@ -28,7 +29,7 @@ local questStatuses={
     accept={"待接取",colors.gold,colors.pillGold},done={"已交付",colors.muted,colors.card},
 }
 
-local function rewardLines(q)
+local function rewardLines(q,itemGroups)
     local result,seen={},{}
     local rewards=q and q.taskFacts and q.taskFacts.rewards or {}
     local mount=q and q.taskFacts and q.taskFacts.mountReward
@@ -49,9 +50,18 @@ local function rewardLines(q)
         local links={}
         for _,item in ipairs(rewards[key] or {}) do
             local name=A.Items.DisplayName(item.id)
-            links[#links+1]=itemLink({id=item.id,name=name})..((item.count or 1)>1 and " ×"..item.count or "")
+            if not name and itemGroups and C_Item and C_Item.RequestLoadItemDataByID then
+                name=A.Items.DisplayName(item.id,true)
+            end
+            local link,caption=itemLink({id=item.id,name=name})
+            local count=(item.count or 1)>1 and " ×"..item.count or ""
+            links[#links+1]=itemGroups and {id=item.id,link=link,caption=caption..count} or link..count
         end
-        if #links>0 then result[#result+1]=color(muted,key=="choices" and "可选奖励" or "奖励").."    "..table.concat(links,"  ") end
+        if #links>0 then
+            local label=key=="choices" and "可选奖励" or "奖励"
+            if itemGroups then itemGroups[#itemGroups+1]={label=label,links=links}
+            else result[#result+1]=color(muted,label).."    "..table.concat(links,"  ") end
+        end
     end
     return result
 end
@@ -104,6 +114,18 @@ function B:Create(parent)
     self.list,self.child=A.UI:ScrollPane(self.frame)
     self.list:SetPoint("TOPLEFT",0,-70);self.list:SetSize(382,420)
     self.child:SetSize(382,460)
+    local fade=CreateFrame("Frame",nil,self.frame)
+    fade:SetFrameLevel(self.list:GetFrameLevel()+4);fade:EnableMouse(false)
+    fade:SetPoint("BOTTOMLEFT",self.list);fade:SetPoint("BOTTOMRIGHT",self.list);fade:SetHeight(metrics.padding)
+    local shade=fade:CreateTexture(nil,"OVERLAY")
+    shade:SetAllPoints();shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if shade.SetGradient and CreateColor then
+        A.UI:BindBackground(shade,colors.hud,"detailTransparency",function(t,r,g,b,alpha)
+            t:SetGradient("VERTICAL",CreateColor(r,g,b,alpha),CreateColor(r,g,b,0))
+        end)
+        self.listFade=fade
+    end
+    fade:Hide()
     self.list:SetScript("OnVerticalScroll",function(_,offset) self:DrawRows(offset) end)
     self.questHeader=CreateFrame("Frame",nil,self.frame)
     enableDetailLinks(self.questHeader)
@@ -160,6 +182,7 @@ function B:Create(parent)
     self.levelFilter=A.UI:ListButton(self.frame,"",190,function()
         self.levelOnly=not self.levelOnly;self.list:SetVerticalScroll(0);self:Refresh(4,true)
     end,"caption")
+    A.UI:StyleButton(self.levelFilter,"secondary")
     self.levelFilter:SetPoint("TOPLEFT",0,-100);self.levelFilter:SetHeight(26);self.levelFilter:Hide()
     self.rows={};self.frame:Hide()
 end
@@ -433,6 +456,7 @@ function B:Refresh(mode,reuse,opening)
         if hasStatusFilters then A.UI:MarkChoice(btn,self.statusFilter==btn.filterKey) end
     end
     self.mode=mode
+    if self.listFade and mode~=4 then self.listFade:Hide() end
     if focused then
         for _,button in ipairs(self.statusFilters) do button:Hide() end
         self.levelFilter:Hide()
@@ -485,7 +509,7 @@ function B:Refresh(mode,reuse,opening)
         rows=filtered
     end
     if mode==4 then
-        self.levelFilter.text:SetText(self.levelOnly and "适级副本 · 查看全部 >" or "全部副本 · 只看适级 >")
+        self.levelFilter.text:SetText(self.levelOnly and "只看适级  ✓" or "只看适级")
         if self.levelOnly then
             local matched={}
             for _,entry in ipairs(rows) do if entry.levelGap==0 then matched[#matched+1]=entry end end
@@ -504,7 +528,7 @@ function B:Refresh(mode,reuse,opening)
         summary="没有匹配的"..(({[4]="地下城",[10]="练级区域"})[mode] or "任务")
     end
     self.summary:SetText(summary)
-    local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or 256
+    local listWidth=mode==4 and math.min(184,math.max(156,156*scale)) or 256
     self.summary:SetWidth(listWidth)
     local headingHeight=A.UI.detailHeading:GetStringHeight()
     A.UI:LayoutDetailRule(listWidth,headingHeight)
@@ -533,7 +557,7 @@ function B:Refresh(mode,reuse,opening)
         local listY=summaryY+math.ceil(metrics.hit*scale)
         if mode==4 then
             self.levelFilter:ClearAllPoints();self.levelFilter:SetPoint("TOPLEFT",0,-listY)
-            self.levelFilter:SetSize(listWidth,searchHeight);listY=listY+searchHeight+metrics.tight
+            self.levelFilter:SetSize(math.min(listWidth,98*scale),searchHeight);listY=listY+searchHeight+metrics.tight
         end
         self.list:ClearAllPoints();self.list:SetPoint("TOPLEFT",0,-listY)
         self.list:SetSize(listWidth,self.frame:GetHeight()-listY);self.child:SetWidth(listWidth)
@@ -570,6 +594,7 @@ function B:DrawRows(offset)
     local rows,pitch=self.filtered,self.rowPitch
     if not rows or not pitch then return end
     local width=self.child:GetWidth()
+    if self.listFade then self.listFade:SetShown(self.mode==4 and offset+self.list:GetHeight()+1<#rows*pitch) end
     local first=math.max(1,math.floor(offset/pitch)+1)
     local last=math.min(#rows,math.ceil((offset+self.list:GetHeight())/pitch))
     local scale=A.UI:FontScale()
@@ -615,7 +640,7 @@ function B:DrawRows(offset)
             row.questId,row.candidate,row.revision=entry.questId,entry.choice,A.plan and A.plan.revision
             row.deferred=entry.questId and ((A.state.skipped or {})[entry.questId] or (A.state.chainDeferred or {})[entry.questId])
             local pad=metrics.padding*scale
-            local inset=pad+(21+metrics.iconGap)*scale
+            local inset=entry.dungeon and pad or pad+(21+metrics.iconGap)*scale
             local pillW=0
             local tag=questStatuses[entry.statusKind]
             if tag and not entry.dimmed then
@@ -635,6 +660,7 @@ function B:DrawRows(offset)
             local level=entry.questId and ((A.state.quests[entry.questId] or {}).level or (entry.q or {}).questLevel or choice and choice.level)
             row.levelBg:SetShown(level~=nil and level>0)
             row.levelBg:SetSize(21*scale,21*scale)
+            row.icon:SetShown(not entry.dungeon)
             row.icon:SetText(row.levelBg:IsShown() and tostring(level) or A.UI:Icon(entry.icon,metrics.icon))
             row.sub:SetText(entry.sub or "")
             row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-metrics.tight*scale);row.sub:SetWidth(math.max(1,width-inset-pad))
@@ -687,7 +713,7 @@ end
 
 function B:LayoutPageHeading(withActions)
     local close=A.UI.detailClose
-    local inset=close:GetWidth()+metrics.gap
+    local inset=close:GetWidth()+(self.mode==4 and metrics.section or metrics.gap)*A.UI:FontScale()
     local available=self.info:GetWidth()-inset
     self.title:SetWidth(available)
     local height=math.max(close:GetHeight(),self.title:GetStringHeight())
@@ -740,13 +766,22 @@ end
 local function newProgressChart(self,parent,states,labels,onFilter)
     local chart=CreateFrame("Frame",nil,parent)
     chart.states=states
+    chart.compact=onFilter~=nil
     chart.cards,chart.labels,chart.values,chart.segments,chart.legend={},{},{},{},{}
     for i,label in ipairs(labels) do
-        local box=CreateFrame("Frame",nil,chart)
-        A.UI:CardSurface(box,colors.card,colors.cardBorder,"detailTransparency")
+        local box
+        if chart.compact then
+            box=A.UI:RoundedRegion(chart)
+            A.UI:BindBackground(box,colors.card,"detailTransparency",function(surface,_,_,_,alpha)
+                surface:SetBackdropColor(1,1,1,colors.card[4]*math.min(1,alpha/0.4))
+            end)
+        else
+            box=CreateFrame("Frame",nil,chart)
+            A.UI:CardSurface(box,colors.card,colors.cardBorder,"detailTransparency")
+        end
         chart.cards[i]=box
         chart.labels[i]=A.UI:Text(box,"guideNote",colors.muted);chart.labels[i]:SetText(label)
-        chart.values[i]=A.UI:Text(box,"guideMetric",i==3 and colors.gold or colors.white)
+        chart.values[i]=A.UI:Text(box,chart.compact and "guideAction" or "guideMetric",i==3 and colors.gold or colors.white)
     end
     chart.barTrack=chart:CreateTexture(nil,"BACKGROUND")
     chart.barTrack:SetColorTexture(1,1,1,0.08)
@@ -784,10 +819,20 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
     local bottom=0
     for i,value in ipairs(values) do
         local box,label,number=chart.cards[i],chart.labels[i],chart.values[i]
-        label:ClearAllPoints();label:SetPoint("TOPLEFT",padX,-padY);label:SetWidth(cardWidth-2*padX)
-        number:ClearAllPoints();number:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-metrics.tight*scale)
-        number:SetWidth(cardWidth-2*padX);number:SetText(value)
-        bottom=math.max(bottom,2*padY+label:GetStringHeight()+metrics.tight*scale+number:GetStringHeight())
+        label:ClearAllPoints();number:ClearAllPoints()
+        number:SetText(value)
+        label:SetWidth(0);number:SetWidth(0)
+        if chart.compact and label:GetStringWidth()+number:GetStringWidth()+2*gap+2<=cardWidth-2*padX then
+            local valueWidth=math.min(cardWidth-2*padX-gap,math.ceil(number:GetStringWidth())+gap)
+            number:SetWidth(valueWidth);number:SetJustifyH("RIGHT")
+            label:SetWidth(cardWidth-2*padX-gap-valueWidth)
+            label:SetPoint("LEFT",padX,0);number:SetPoint("RIGHT",-padX,0)
+            bottom=math.max(bottom,2*padY+math.max(label:GetStringHeight(),number:GetStringHeight()))
+        else
+            label:SetPoint("TOPLEFT",padX,-padY);label:SetWidth(cardWidth-2*padX)
+            number:SetJustifyH("LEFT");number:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-metrics.tight*scale);number:SetWidth(cardWidth-2*padX)
+            bottom=math.max(bottom,2*padY+label:GetStringHeight()+metrics.tight*scale+number:GetStringHeight())
+        end
     end
     for i,box in ipairs(chart.cards) do
         box:ClearAllPoints();box:SetPoint("TOPLEFT",(i-1)*(cardWidth+gap),0);box:SetSize(cardWidth,bottom)
@@ -805,12 +850,15 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
             segment:SetPoint("TOPLEFT",offset,-barY);segment:SetSize(span,barHeight);offset=offset+span
         end
         button:SetPoint("TOPLEFT",(i-1)*width/#chart.states,-barY-barHeight-metrics.tight*scale)
-        button:SetSize(width/#chart.states,metrics.hit*scale);button.text:SetText(status.label.."  "..count)
+        button:SetSize(width/#chart.states-(chart.compact and metrics.tight or 0),metrics.hit*scale);button.text:SetText(status.label.."  "..count)
         A.UI:MarkChoice(button,chart.filter==status.key)
+        if chart.compact and chart.filter~=status.key then
+            button.baseColor=colors.card;button:SetBackdropColor(unpack(button.baseColor))
+        end
     end
-    chart.note:SetText(note);chart.note:SetWidth(width)
+    chart.note:SetShown(note~=nil);chart.note:SetText(note or "");chart.note:SetWidth(width)
     local noteY=barY+barHeight+(metrics.tight+metrics.hit)*scale+gap
-    chart.note:SetPoint("TOPLEFT",0,-noteY);chart:SetHeight(noteY+chart.note:GetStringHeight()+gap+chart.line:GetHeight())
+    chart.note:SetPoint("TOPLEFT",0,-noteY);chart:SetHeight(noteY+(note and chart.note:GetStringHeight()+gap or 0)+chart.line:GetHeight())
     return top+chart:GetHeight()+gap
 end
 
@@ -1395,7 +1443,7 @@ local function dungeonQuestText(task)
         elseif A.Data.db and A.Data.db.Quest then goals=A.Data.db.Quest.Get(id,"objectivesText") or {} end
     end
     local function field(label,value)
-        if value and value~="" then lines[#lines+1]=color(muted,label).."    "..value end
+        if value and value~="" then lines[#lines+1]=color(muted,label).."\n"..value end
     end
     field("目标",table.concat(goals," / "))
     local function contact(group)
@@ -1421,10 +1469,65 @@ local function dungeonQuestText(task)
             end
         end
     end
-    for _,reward in ipairs(rewardLines(q)) do lines[#lines+1]=reward end
-    lines[#lines+1]=color(blue,"|Hquest:"..id..":0|h任务原文与详情 >|h")..
+    local itemGroups={}
+    for _,reward in ipairs(rewardLines(q,itemGroups)) do lines[#lines+1]=reward end
+    local detailsLink=color(blue,"|Hquest:"..id..":0|h任务原文与详情 >|h")..
         (hasChain and "    "..color(blue,"|Hailchain:"..id.."|h完整任务链 >|h") or "")
-    return table.concat(lines,"\n")
+    return table.concat(lines,"\n\n"),itemGroups,detailsLink
+end
+
+local function layoutQuestRewards(row,groups,link,left,top,width,scale)
+    if not row.rewardBlock then
+        row.rewardBlock=CreateFrame("Frame",nil,row)
+        row.rewardBlock.headings={};row.rewardBlock.tags={}
+        enableDetailLinks(row.rewardBlock)
+        row.rewardBlock.link=A.UI:Text(row.rewardBlock,"caption",colors.blue)
+    end
+    local block=row.rewardBlock
+    block:ClearAllPoints();block:SetPoint("TOPLEFT",left,-top);block:SetWidth(width);block:Show()
+    local gap=metrics.tight*scale
+    local pad=metrics.iconGap*scale
+    local y,count=0,0
+    for i,group in ipairs(groups) do
+        local heading=block.headings[i] or A.UI:Text(block,"caption",colors.muted)
+        block.headings[i]=heading
+        heading:SetPoint("TOPLEFT",0,-y);heading:SetText(group.label);heading:Show()
+        y=y+heading:GetStringHeight()+gap
+        local x,lineHeight=0,0
+        for _,reward in ipairs(group.links) do
+            count=count+1
+            local tag=block.tags[count]
+            if not tag then
+                tag=A.UI:ListButton(block,"",1,function(button)
+                    SetItemRef(button.item,button.link,"LeftButton")
+                end,"guideLabel")
+                tag.text:SetWordWrap(false);tag.text:SetMaxLines(1)
+                tag.baseColor=colors.pillActive
+                tag:SetBackdropColor(unpack(tag.baseColor));tag.text:SetTextColor(unpack(colors.blue))
+                tag:HookScript("OnEnter",function(button)
+                    GameTooltip:SetOwner(button,"ANCHOR_RIGHT");GameTooltip:SetHyperlink(button.item);GameTooltip:Show()
+                end)
+                tag:HookScript("OnLeave",function() GameTooltip:Hide() end)
+                block.tags[count]=tag
+            end
+            tag.item="item:"..reward.id;tag.link=reward.link
+            tag.text:SetWidth(0);tag.text:SetText(reward.caption)
+            local textWidth=math.ceil(tag.text:GetStringWidth())+1
+            tag.text:SetWidth(textWidth);tag.text:ClearAllPoints();tag.text:SetPoint("CENTER")
+            local w,h=textWidth+2*pad,tag.text:GetStringHeight()+2*gap
+            local fit=math.min(1,width/w)
+            if x>0 and x+w*fit>width then y=y+lineHeight+gap;x,lineHeight=0,0 end
+            tag:SetScale(fit);tag:ClearAllPoints();tag:SetPoint("TOPLEFT",block,"TOPLEFT",x/fit,-y/fit)
+            tag:SetSize(w,h);tag:Show()
+            x=x+w*fit+gap;lineHeight=math.max(lineHeight,h*fit)
+        end
+        y=y+lineHeight+2*gap
+    end
+    for i=count+1,#block.tags do block.tags[i]:Hide() end
+    for i=#groups+1,#block.headings do block.headings[i]:Hide() end
+    block.link:SetPoint("TOPLEFT",0,-y);block.link:SetWidth(width);block.link:SetText(link)
+    block:SetHeight(y+block.link:GetStringHeight())
+    return top+block:GetHeight()+2*gap
 end
 
 local dungeonPageSize=6
@@ -1512,12 +1615,13 @@ function B:DungeonDetail(e)
     chart.labels[2]:SetText(current and "已安排" or available and "本次可做" or "可安排")
     local values={known and total>0 and math.floor(counts[5]*100/total).."%" or "—",
         known and displayed.count.." 项" or "—",known and A.UI.DungeonXPText(displayed) or "—"}
-    local listCount=0
-    for _,task in ipairs(e.steps or e.tasks) do
-        if not chart.filter or chart.filter==task.group then listCount=listCount+1 end
-    end
-    local note="收录 "..total.." 项任务 · "..(chart.filter and "筛选后" or "当前清单").." "..listCount.." 项"
-    y=drawProgressChart(chart,y,width,counts,total,values,known and note or "正在核对副本任务…")
+    -- Legend counts and pages refer to the same visible steps in a quest chain.
+    local steps=e.steps or e.tasks
+    local stepCounts={0,0,0,0,0}
+    for _,task in ipairs(steps) do stepCounts[task.group]=stepCounts[task.group]+1 end
+    local note
+    if not known then note="正在核对副本任务…" end
+    y=drawProgressChart(chart,y,width,stepCounts,#steps,values,note)
     local hint=not A.state.inInstance and A.state.instanceEntryError or current and
         (batch.returning and "任务已交齐，离开副本后继续练级。" or batch.waiting and "等队时做附近任务；集合后点击「出发去副本」。")
     local journey=choices and plan.taskBatch.journey
@@ -1538,17 +1642,20 @@ function B:DungeonDetail(e)
         view.hint:SetWidth(width);view.hint:SetText(A.UI:Icon("entry",14).." "..hint)
         y=y+view.hint:GetStringHeight()+metrics.gap
     end
-    view.note:ClearAllPoints();view.note:SetAllPoints(hint and view.hint or chart.note)
+    view.note:ClearAllPoints();view.note:SetAllPoints(hint and view.hint or view.levels)
     local groups=self:DungeonDropGroups(view.instance)
     local _,group=A.Dungeon.GroupStatus(e.dungeon,A.state)
     view.tip={}
     if hint then view.tip[1]=hint end
+    if known and total~=#steps then
+        view.tip[#view.tip+1]=string.format("副本共 %d 项任务，已交 %d 项。当前任务链列出 %d 项。",total,counts[5],#steps)
+    end
     if group then view.tip[#view.tip+1]=group end
     for _,line in pairs({A.Dungeon.EncounterProgress(e.dungeon,A.state),A.Dungeon:TaskActivityText(e.key)}) do
         view.tip[#view.tip+1]=line
     end
     local gap=metrics.gap*A.UI:FontScale()
-    local sideWidth=math.min(width*.29,math.max(156*A.UI:FontScale(),width*.25))
+    local sideWidth=math.min(width*.52,math.max(280*A.UI:FontScale(),width*.51))
     local mapWidth=width-gap-sideWidth
     local x=mapWidth+gap
     local mapBottom=self:DungeonMap(view,e,groups,y,mapWidth,chart.filter)
@@ -1564,7 +1671,7 @@ function B:DungeonDetail(e)
         A.UI:MarkChoice(button,view.tab==key)
     end
     local bodyTop=y+tabHeight+metrics.tight
-    local bottom=math.max(mapBottom,y+205*A.UI:FontScale())
+    local bottom=math.max(mapBottom,y+205*A.UI:FontScale(),self.info:GetHeight()-metrics.gap)
     local height=bottom-bodyTop
     view.questScroll:SetShown(not view.mapWide and view.tab~="loot")
     view.pager:Hide()
@@ -1582,7 +1689,7 @@ function B:DungeonDetail(e)
             view.routeId,view.routeRevision,view.routeIndexed=e.key,A.state.revision,A.indexReady
             view.routeVisit,view.routeKills,view.routeProgress=visit,kills,A.state.questProgressRevision
         end
-        view.pickups:SetWidth(sideWidth);view.pickups:SetText(view.routeText)
+        view.pickups:Show();view.pickups:SetWidth(sideWidth);view.pickups:SetText(view.routeText)
         view.questContent:SetSize(sideWidth,view.pickups:GetStringHeight()+metrics.gap)
         view.questScroll:ClearAllPoints();view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(sideWidth,height)
     elseif view.tab=="quests" then
@@ -1624,14 +1731,14 @@ function B:DungeonQuestList(view,e,width)
     for _,group in ipairs({inside,other,preparation}) do
         for _,task in ipairs(group) do tasks[#tasks+1]=task end
     end
-    local summary=A.UI.DungeonPickupSummary(e.tasks,A.state,e.dungeon)
+    local summary
     if #tasks==0 and A.indexReady and A.state.completionKnown~=false then
         summary=chart.filter and "当前筛选下没有任务" or (#e.tasks==0 and "当前角色暂无收录的关联任务" or "当前没有可显示的任务步骤")
     end
-    view.pickups:SetText(summary)
+    view.pickups:SetShown(summary~=nil);view.pickups:SetText(summary or "")
     local scale=A.UI:FontScale()
     local gap=metrics.gap*scale
-    y=y+view.pickups:GetStringHeight()+gap
+    if summary then y=y+view.pickups:GetStringHeight()+gap end
     view.pages=math.max(1,math.ceil(#tasks/dungeonPageSize))
     if view.expanded then
         local id=view.expanded;view.expanded=false
@@ -1746,10 +1853,14 @@ function B:DungeonQuestList(view,e,width)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
         if expanded then
             if not row.facts then row.facts=A.UI:Text(row,"body",colors.white) end
-            row.facts:SetWidth(width-40);row.facts:ClearAllPoints();row.facts:SetPoint("TOPLEFT",24,-h)
-            A.UI:BodyLeading(row.facts);A.UI:FlowText(row.facts,dungeonQuestText(task),row.facts:GetWidth());row.facts:Show()
-            h=h+row.facts:GetStringHeight()+metrics.gap
-        elseif row.facts then row.facts:Hide() end
+            local left=metrics.gap*scale
+            local inner=width-2*left
+            local text,itemGroups,link=dungeonQuestText(task)
+            row.facts:SetWidth(inner);row.facts:ClearAllPoints();row.facts:SetPoint("TOPLEFT",left,-h)
+            A.UI:BodyLeading(row.facts);A.UI:FlowText(row.facts,text,inner);row.facts:SetShown(text~="")
+            if text~="" then h=h+row.facts:GetStringHeight()+gap end
+            h=layoutQuestRewards(row,itemGroups,link,left,h,inner,scale)
+        elseif row.facts then row.facts:Hide();row.rewardBlock:Hide() end
         if row.route then row.route:SetShown(direction~=nil) end
         if direction then
             local canGuide=A.Dungeon.CanContinueTask(task) and not A.refreshAt

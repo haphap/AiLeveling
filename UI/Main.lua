@@ -830,7 +830,7 @@ function UI:Create()
     end
     self.tabMark=side:CreateTexture(nil,"ARTWORK");self.tabMark:SetWidth(2.5)
     local charFooter=CreateFrame("Frame",nil,side)
-    charFooter:SetPoint("BOTTOMLEFT",0,0);charFooter:SetPoint("BOTTOMRIGHT",0,0);charFooter:SetHeight(52)
+    charFooter:SetPoint("BOTTOMLEFT",0,0);charFooter:SetPoint("BOTTOMRIGHT",0,0);charFooter:SetHeight(62)
     local charRule=charFooter:CreateTexture(nil,"ARTWORK")
     charRule:SetPoint("TOPLEFT",12,0);charRule:SetPoint("TOPRIGHT",-12,0);charRule:SetHeight(1)
     charRule:SetColorTexture(unpack(colors.line))
