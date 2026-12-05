@@ -101,10 +101,10 @@ function B:Create(parent)
     end
     if A.UI.daylight then self.search:HookScript("OnTextChanged",onTextChanged)
     else self.search:SetScript("OnTextChanged",onTextChanged) end
-    self.list=CreateFrame("ScrollFrame",nil,self.frame,"UIPanelScrollFrameTemplate")
+    self.list,self.child=A.UI:ScrollPane(self.frame)
     self.list:SetPoint("TOPLEFT",0,-70);self.list:SetSize(382,420)
-    self.child=CreateFrame("Frame",nil,self.list);self.child:SetSize(382,460);self.list:SetScrollChild(self.child)
-    self.list:HookScript("OnVerticalScroll",function(_,offset) self:DrawRows(offset) end)
+    self.child:SetSize(382,460)
+    self.list:SetScript("OnVerticalScroll",function(_,offset) self:DrawRows(offset) end)
     self.questHeader=CreateFrame("Frame",nil,self.frame)
     enableDetailLinks(self.questHeader)
     self.questStatus=A.UI:RoundedRegion(self.questHeader)
@@ -124,9 +124,9 @@ function B:Create(parent)
     self.headerRule=self.questHeader:CreateTexture(nil,"ARTWORK")
     self.headerRule:SetPoint("BOTTOMLEFT");self.headerRule:SetPoint("BOTTOMRIGHT");self.headerRule:SetHeight(1)
     self.headerRule:SetColorTexture(unpack(colors.line))
-    self.info=CreateFrame("ScrollFrame",nil,self.frame,"UIPanelScrollFrameTemplate")
+    self.info,self.infoChild=A.UI:ScrollPane(self.frame)
     self.info:SetPoint("TOPLEFT",434,-14);self.info:SetSize(326,368)
-    self.infoChild=CreateFrame("Frame",nil,self.info);self.infoChild:SetSize(330,382);self.info:SetScrollChild(self.infoChild)
+    self.infoChild:SetSize(330,382)
     enableDetailLinks(self.infoChild)
     self.rewardHeading=A.UI:Text(self.infoChild,"caption",colors.muted)
     self.rewardHeading:SetText("任务奖励")
@@ -1283,9 +1283,9 @@ local function lootSourceName(group)
 end
 
 local function dungeonScroll(parent)
-    local scroll=CreateFrame("ScrollFrame",nil,parent,"UIPanelScrollFrameTemplate")
-    local content=CreateFrame("Frame",nil,scroll);content:SetSize(1,1)
-    enableDetailLinks(content);scroll:SetScrollChild(content)
+    local scroll,content=A.UI:ScrollPane(parent)
+    content:SetSize(1,1)
+    enableDetailLinks(content)
     return scroll,content
 end
 
@@ -1386,10 +1386,9 @@ function B:DungeonLoot(view,groups,x,top,width,maxHeight)
         side.items:SetText(#blocks>0 and table.concat(blocks,"\n\n") or "暂无收录的掉落")
         if changed then side.scroll:SetVerticalScroll(0) end
     end
-    local span=math.max(1,width-22)
-    side.items:SetWidth(span);side.content:SetSize(span,side.items:GetStringHeight()+2)
+    side.items:SetWidth(width);side.content:SetSize(width,side.items:GetStringHeight()+2)
     local height=math.min(side.content:GetHeight(),math.max(60,maxHeight-y))
-    side.scroll:SetSize(span,height);side.scroll:SetPoint("TOPLEFT",0,-y)
+    side.scroll:SetSize(width,height);side.scroll:SetPoint("TOPLEFT",0,-y)
     side:SetHeight(y+height)
     return top+side:GetHeight()
 end
@@ -1595,7 +1594,6 @@ function B:DungeonDetail(e)
     elseif view.tab=="route" then
         if view.loot then view.loot:Hide() end
         for _,row in ipairs(view.rows) do row:Hide() end
-        local span=math.max(1,sideWidth-22)
         view.pickups:ClearAllPoints();view.pickups:SetPoint("TOPLEFT")
         local visit=A.Dungeon.encounterVisit
         local kills=visit and visit.count
@@ -1605,13 +1603,12 @@ function B:DungeonDetail(e)
             view.routeId,view.routeRevision,view.routeIndexed=e.key,A.state.revision,A.indexReady
             view.routeVisit,view.routeKills,view.routeProgress=visit,kills,A.state.questProgressRevision
         end
-        view.pickups:SetWidth(span);view.pickups:SetText(view.routeText)
-        view.questContent:SetSize(span,view.pickups:GetStringHeight()+metrics.gap)
-        view.questScroll:ClearAllPoints();view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(span,height)
+        view.pickups:SetWidth(sideWidth);view.pickups:SetText(view.routeText)
+        view.questContent:SetSize(sideWidth,view.pickups:GetStringHeight()+metrics.gap)
+        view.questScroll:ClearAllPoints();view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(sideWidth,height)
     elseif view.tab=="quests" then
         if view.loot then view.loot:Hide() end
-        local span=math.max(1,sideWidth-22)
-        self:DungeonQuestList(view,e,span)
+        self:DungeonQuestList(view,e,sideWidth)
         if view.pages>1 then
             height=height-tabHeight-metrics.tight
             view.pager:SetPoint("TOPLEFT",x,-(bottom-tabHeight))
@@ -1620,7 +1617,7 @@ function B:DungeonDetail(e)
             view.prevPage:SetEnabled(view.questPage>1);view.nextPage:SetEnabled(view.questPage<view.pages)
             view.pageLabel:SetText(view.questPage.." / "..view.pages)
         end
-        view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(span,height)
+        view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(sideWidth,height)
         local limit=math.max(0,view.questContent:GetHeight()-height)
         if view.questScroll:GetVerticalScroll()>limit then view.questScroll:SetVerticalScroll(limit) end
     else

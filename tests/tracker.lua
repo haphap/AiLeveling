@@ -833,6 +833,8 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     local view=browser.dungeonDetail
     eq(direction,0);eq(scored,0);eq(view.tab,"quests");eq(view.loot,nil)
     assert(view.questScroll:IsShown() and view.rows[1]:GetParent()==view.questContent)
+    eq(view.questScroll.template,nil)
+    assert(math.abs(view.questScroll:GetWidth()-3*view.tabs.quests:GetWidth())<0.01)
     local atlas=view.atlas
     eq(#atlas.pages,4);eq(view.mapPage.label,"大厅");eq(atlas.canvas.tiles[1].texture,"图层1")
     local split=atlas.canvas:GetWidth()
@@ -842,6 +844,9 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     assert(not view.tabs.quests:IsShown() and not view.questScroll:IsShown() and not view.pager:IsShown())
     atlas.resize:Click();eq(atlas.canvas:GetWidth(),split);assert(view.tabs.quests:IsShown() and view.pager:IsShown())
     view.tabs.loot:Click();eq(scored,1);assert(view.loot:IsShown() and not view.questScroll:IsShown())
+    eq(view.loot.scroll.template,nil)
+    eq(view.loot.scroll:GetWidth(),view.questScroll:GetWidth())
+    assert(view.loot.scroll.scripts.OnMouseWheel)
     view.loot.source:Click();B.menu["第二位 · 1 件"].callback()
     assert(view.loot.items:GetText():find("item:102",1,true))
     view.tabs.route:Click()
@@ -883,7 +888,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     browser.selected={key=empty.id,title=empty.title,dungeon=empty,tasks={},levels="推荐 40 级"}
     browser:DungeonDetail(browser.selected)
     eq(view.chart.filter,nil);eq(#atlas.pages,0);assert(not atlas.canvas:IsShown() and not atlas.resize:IsShown())
-    eq(view.questScroll.point[2],0);eq(view.questScroll:GetWidth(),view:GetWidth()-22)
+    eq(view.questScroll.point[2],0);eq(view.questScroll:GetWidth(),view:GetWidth())
     eq(view.tab,"quests");eq(view.questPage,1);assert(not view.pager:IsShown());eq(view.questScroll:GetVerticalScroll(),0);view.tabs.loot:Click()
     eq(view.loot.items:GetText(),"暂无收录的掉落");assert(not view.loot.source:IsShown())
     assert(not view.rows[1]:IsShown())

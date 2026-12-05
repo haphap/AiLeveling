@@ -616,6 +616,22 @@ function UI:ListButton(parent,label,width,callback,role)
     return b
 end
 
+function UI:ScrollPane(parent)
+    local scroll=CreateFrame("ScrollFrame",nil,parent)
+    local content=CreateFrame("Frame",nil,scroll)
+    scroll:SetScrollChild(content)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel",function(frame,delta)
+        local limit=math.max(0,content:GetHeight()-frame:GetHeight())
+        local offset=frame:GetVerticalScroll()-delta*metrics.hit*self:FontScale()
+        frame:SetVerticalScroll(math.max(0,math.min(limit,offset)))
+    end)
+    scroll:SetScript("OnScrollRangeChanged",function(frame,_,range)
+        if frame:GetVerticalScroll()>range then frame:SetVerticalScroll(range) end
+    end)
+    return scroll,content
+end
+
 function UI:StyleButton(b,variant,enabled)
     enabled=enabled~=false
     b.hoverColor,b.hoverTextColor,b.restTextColor=nil,nil,nil
@@ -834,10 +850,9 @@ function UI:Create()
     self.detailRule:SetHeight(1);self.detailRule:SetColorTexture(unpack(colors.line))
     local underline=self.details:CreateTexture(nil,"ARTWORK",nil,1)
     underline:SetPoint("TOPLEFT",self.detailRule,"TOPLEFT");underline:SetSize(48,2);underline:SetColorTexture(unpack(colors.gold))
-    self.scroll = CreateFrame("ScrollFrame", nil, self.details, "UIPanelScrollFrameTemplate")
+    self.scroll,self.scrollChild=self:ScrollPane(self.details)
     self.scroll:SetPoint("TOPLEFT", 18, -96); self.scroll:SetPoint("BOTTOMRIGHT", -36, 18)
-    self.scrollChild = CreateFrame("Frame", nil, self.scroll)
-    self.scrollChild:SetSize(560, 380); self.scroll:SetScrollChild(self.scrollChild)
+    self.scrollChild:SetSize(560, 380)
     self.detailText = self:Text(self.scrollChild,"body", colors.white)
     self.detailText:SetPoint("TOPLEFT"); self.detailText:SetWidth(552)
     self.copyBox = CreateFrame("EditBox", nil, self.scrollChild)

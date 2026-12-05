@@ -95,6 +95,7 @@ local function widget()
         local before=self.scripts[event];self.scripts[event]=function(...) if before then before(...) end;fn(...) end
     end
     w.SetScrollChild=function(self,child) self.child=child end
+    w.EnableMouseWheel=function() end
     w.SetHorizontalScroll=function(self,x) self.x=x end;w.SetVerticalScroll=function(self,y) self.y=y end
     w.GetVerticalScroll=function(self) return self.y or 0 end
     w.GetStringHeight=function(self) return #(self.textValue or "")/4 end

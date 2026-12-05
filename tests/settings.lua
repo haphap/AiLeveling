@@ -195,6 +195,20 @@ test("详细面板各页共用可见的关闭按钮，浏览内容为按钮留�
     assert(close:IsShown())
     close:Click()
     eq(U.details:IsShown(),false)
+    for _,scroll in ipairs({U.scroll,U.Chains.viewport,U.Chains.infoScroll,U.Browser.list,U.Browser.info}) do
+        eq(scroll.template,nil)
+        scroll:SetHeight(80)
+        scroll.child:SetHeight(140)
+        scroll:SetVerticalScroll(0)
+        scroll.scripts.OnMouseWheel(scroll,-1)
+        eq(scroll:GetVerticalScroll(),U.metrics.hit*U:FontScale())
+        scroll.scripts.OnMouseWheel(scroll,-100)
+        eq(scroll:GetVerticalScroll(),60)
+        scroll.scripts.OnScrollRangeChanged(scroll,0,12)
+        eq(scroll:GetVerticalScroll(),12)
+        scroll.scripts.OnMouseWheel(scroll,1)
+        eq(scroll:GetVerticalScroll(),0)
+    end
     B.finish()
 end)
 
