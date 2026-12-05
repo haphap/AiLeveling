@@ -172,7 +172,8 @@ test("详细面板各页共用可见的关闭按钮，浏览内容为按钮留�
     local U=B.UI
     local close=U.detailClose
     assert(close:GetParent()==U.details and close:GetFrameLevel()>U.Browser.frame:GetFrameLevel())
-    eq(close.text:GetText(),"关闭 ×")
+    eq(close.text:GetText(),"×")
+    eq(close:GetWidth(),close:GetHeight())
     B.Diagnostics=function() return "运行状态" end
     B.Services={Choices=function() return {} end,CanPick=function() return false end,CurrentAutomatic=function() end}
     B.State.Status,B.Eligibility=A.State.Status,A.Eligibility
