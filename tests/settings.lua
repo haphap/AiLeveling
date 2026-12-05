@@ -186,8 +186,11 @@ test("详细面板各页共用可见的关闭按钮，浏览内容为按钮留�
         if U.Browser.frame:IsShown() then
             local header=U.Browser.questHeader
             local right=U.metrics.detailInset+header.point[2]+header:GetWidth()
-            local closeLeft=U.details:GetWidth()-U.metrics.guidePadding-close:GetWidth()
-            assert(right<=closeLeft-U.metrics.gap,id)
+            eq(right,U.details:GetWidth()-U.metrics.guidePadding)
+            eq(U.Browser.info:GetWidth(),header:GetWidth())
+            eq(U.Browser.info.point[2],header)
+            eq(U.Browser.info.point[3],"BOTTOMLEFT")
+            assert(header:GetHeight()>=close:GetHeight(),id)
         end
         close:Click()
         eq(U.details:IsShown(),false)

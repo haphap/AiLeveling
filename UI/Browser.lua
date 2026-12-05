@@ -131,7 +131,7 @@ function B:Create(parent)
     self.rewardHeading=A.UI:Text(self.infoChild,"caption",colors.muted)
     self.rewardHeading:SetText("任务奖励")
     self.rewardTiles={}
-    self.title=A.UI:Text(self.infoChild,"questHeading",colors.white);self.title:SetPoint("TOPLEFT");self.title:SetWidth(326)
+    self.title=A.UI:Text(self.questHeader,"questHeading",colors.white);self.title:SetPoint("TOPLEFT");self.title:SetWidth(326)
     self.detailWrap=CreateFrame("Frame",nil,self.infoChild)
     self.detailCard=A.UI:CardSurface(self.detailWrap,colors.card,colors.cardBorder,"detailTransparency")
     self.detailWrap:Hide()
@@ -546,10 +546,8 @@ function B:Refresh(mode,reuse,opening)
         self.list:SetSize(listWidth,self.frame:GetHeight()-listY);self.child:SetWidth(listWidth)
         self.divider:ClearAllPoints();self.divider:SetPoint("TOPLEFT",split,0);self.divider:SetPoint("BOTTOMLEFT",split,0)
         self.questHeader:ClearAllPoints();self.questHeader:SetPoint("TOPLEFT",split+metrics.guidePadding,0)
-        local closeGutter=A.UI.detailClose:GetWidth()+metrics.gap
-        local right=self.frame:GetWidth()-split-metrics.guidePadding-closeGutter
+        local right=self.frame:GetWidth()-split-metrics.guidePadding
         self.questHeader:SetWidth(right);self.info:SetWidth(right);self.infoChild:SetWidth(right)
-        self.title:SetWidth(right-28);self.detail:SetWidth(right)
         if modeChanged then self.list:SetVerticalScroll(0);self.info:SetVerticalScroll(0) end
     end
     self.filtered=rows
@@ -694,21 +692,48 @@ function B:Action(index,label,run,enabled)
     A.UI:StyleButton(b,variant,enabled~=false)
 end
 
-function B:PlaceActions(y,rightAligned)
+function B:PlaceActions(y,rightAligned,rightInset)
+    rightInset=rightInset or 0
+    local width=self.info:GetWidth()-rightInset
     local x,bottom=0,y
     for _,button in ipairs(self.buttons) do
         if button:IsShown() then
             button.text:SetWidth(0)
-            local w=math.min(self.info:GetWidth(),math.ceil(button.text:GetStringWidth())+26)
+            local w=math.min(width,math.ceil(button.text:GetStringWidth())+26)
             button.text:SetWidth(w-20)
-            if x>0 and x+w>self.info:GetWidth() then x=0;y=bottom end
+            if x>0 and x+w>width then x=0;y=bottom end
             button:ClearAllPoints()
-            if rightAligned then button:SetPoint("TOPRIGHT",-x,-y) else button:SetPoint("TOPLEFT",x,-y) end
+            if rightAligned then button:SetPoint("TOPRIGHT",-rightInset-x,-y) else button:SetPoint("TOPLEFT",x,-y) end
             button:SetSize(w,math.max(metrics.button,math.ceil(button.text:GetStringHeight())+10))
             x=x+w+metrics.gap;bottom=math.max(bottom,y+button:GetHeight()+metrics.gap)
         end
     end
     return bottom
+end
+
+function B:LayoutPageHeading(withActions)
+    local close=A.UI.detailClose
+    local inset=close:GetWidth()+metrics.gap
+    local available=self.info:GetWidth()-inset
+    self.title:SetWidth(available)
+    local height=math.max(close:GetHeight(),self.title:GetStringHeight())
+    if withActions then
+        local needed=0
+        for _,button in ipairs(self.buttons) do
+            if button:IsShown() then
+                button.text:SetWidth(0)
+                needed=needed+math.ceil(button.text:GetStringWidth())+26+metrics.gap
+            end
+        end
+        if self.title:GetStringWidth()+needed<=available then
+            self.title:SetWidth(available-needed)
+            height=math.max(height,self:PlaceActions(0,true,inset)-metrics.gap)
+        else
+            height=self:PlaceActions(height+metrics.gap,true)-metrics.gap
+        end
+    end
+    self.questHeader:SetHeight(height)
+    self.info:SetHeight(self.frame:GetHeight()-height-metrics.gap*A.UI:FontScale())
 end
 
 local regionStates={
@@ -896,31 +921,32 @@ end
 function B:Detail()
     for _,button in ipairs(self.buttons) do button:Hide() end
     for _,section in ipairs(self.regionSections or {}) do section:Hide() end
-    self.info:SetHeight(self.frame:GetHeight()-18);self.detail:Show()
+    self.detail:Show()
     if self.dungeonDetail then self.dungeonDetail:Hide() end
     self.goals:Hide();self.goalsWrap:Hide();self.goalHeading:Hide();self.detailWrap:Hide();if self.meta then self.meta:Hide() end
     for _,box in ipairs(self.questKPIs or {}) do box:Hide() end
     local e=self.selected
     local quest=e and e.choice
-    local parent=quest and self.questHeader or self.infoChild
-    if self.title:GetParent()~=parent then
-        self.title:SetParent(parent)
-        for _,button in ipairs(self.buttons) do button:SetParent(quest and self.questFooter or self.infoChild) end
+    local regionPage=e and self.mode==10
+    local headerActions=e and (e.dungeon or regionPage)
+    local actionParent=quest and self.questFooter or headerActions and self.questHeader or self.infoChild
+    for _,button in ipairs(self.buttons) do
+        if button:GetParent()~=actionParent then button:SetParent(actionParent) end
     end
-    self.questHeader:SetShown(quest and true or false)
+    self.questStatus:Hide()
+    self.headerRule:SetShown(quest and true or false)
     self.questFooter:SetShown(quest and true or false)
     self.rewardHeading:Hide()
     for _,tile in ipairs(self.rewardTiles) do tile:Hide() end
     local detailGap=metrics.gap*A.UI:FontScale()
-    self.info:ClearAllPoints();self.info:SetPoint("TOPLEFT",self.questHeader,quest and "BOTTOMLEFT" or "TOPLEFT",0,quest and -detailGap or 0)
+    self.info:ClearAllPoints();self.info:SetPoint("TOPLEFT",self.questHeader,"BOTTOMLEFT",0,-detailGap)
     self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT")
-    self.title:SetWidth(self.info:GetWidth()-28)
+    self.title:SetWidth(self.info:GetWidth())
     self.title:SetText(e and e.title or "")
     self.detail:SetWidth(self.info:GetWidth())
     local lines={}
     local regionLists
-    local detailTop=self.title:GetStringHeight()+18
-    local regionPage=e and self.mode==10
+    local detailTop=0
     local stats,filter
     local showMap=regionPage and A.indexReady and A.state.completionKnown~=false
     if e and e.catalogZone and A.state.completionKnown~=false then
@@ -935,10 +961,10 @@ function B:Detail()
             if not ok then A:Message(why) end
             self:Refresh(10)
         end,(guiding or A.ready and A.indexReady and A.state.completionKnown~=false and not A.state.inInstance) and true or false)
-        local actionsHeight=self:PlaceActions(0,true)
-        self.title:SetWidth(math.max(1,self.info:GetWidth()-self.buttons[1]:GetWidth()-metrics.gap))
         if showMap then self.title:SetText(self:RegionMapTitle(e,stats,filter)) end
-        detailTop=math.max(self.title:GetStringHeight()+18,actionsHeight+metrics.gap)
+        self:LayoutPageHeading(true)
+    elseif not quest and not headerActions then
+        self:LayoutPageHeading(false)
     end
     if stats then
         detailTop=self:RegionChart(e.catalogZone,detailTop,stats,filter)
@@ -1024,9 +1050,9 @@ function B:Detail()
         local zone=point and (point.zoneName or point.map and C_Map and C_Map.GetMapInfo and (C_Map.GetMapInfo(point.map) or {}).name)
         if zone then parts[#parts+1]=zone end
         self.meta:ClearAllPoints();self.meta:SetPoint("TOPLEFT",x,-2*scale)
-        self.meta:SetWidth(math.max(1,self.info:GetWidth()-x-24*scale))
+        self.meta:SetWidth(math.max(1,self.info:GetWidth()-x-A.UI.detailClose:GetWidth()-metrics.gap))
         self.meta:SetText(table.concat(parts," · ")..(instruction and ("\n"..instruction) or ""));self.meta:Show()
-        h=math.max(h,self.meta:GetStringHeight()+2*scale)
+        h=math.max(h,self.meta:GetStringHeight()+2*scale,A.UI.detailClose:GetHeight())
         self.title:ClearAllPoints();self.title:SetPoint("TOPLEFT",0,-h-metrics.gap*scale)
         local headerTop=h+self.title:GetStringHeight()+2*metrics.gap*scale
         local recipient
@@ -1163,7 +1189,7 @@ function B:Detail()
         end
         self.questHeader:SetHeight(headerTop)
         local footerHeight=self:PlaceActions(metrics.gap)
-        self.questFooter:ClearAllPoints();self.questFooter:SetPoint("BOTTOMRIGHT",self.frame,"BOTTOMRIGHT",-24,0)
+        self.questFooter:ClearAllPoints();self.questFooter:SetPoint("BOTTOMRIGHT",self.frame,"BOTTOMRIGHT",0,0)
         self.questFooter:SetSize(self.info:GetWidth(),footerHeight)
         self.info:SetHeight(math.max(1,self.frame:GetHeight()-headerTop-footerHeight-detailGap-metrics.gap))
     elseif e.dungeon then
@@ -1497,8 +1523,8 @@ function B:DungeonDetail(e)
         end)
     end
     self.detail:Hide();view:Show();view:ClearAllPoints();view:SetWidth(width)
-    local top=self.title:GetStringHeight()+metrics.gap
-    view:SetPoint("TOPLEFT",0,-top)
+    self:LayoutPageHeading(true)
+    view:SetPoint("TOPLEFT")
     local batch=A.char.taskBatch
     local current=batch and batch.id==e.key
     local plan=current and A.plan
@@ -1511,13 +1537,6 @@ function B:DungeonDetail(e)
     view.levels:SetText(e.levels..(minimum and " · "..minimum.."级可进入" or "")..(map and map.name and " · "..map.name or ""))
     view.levels:ClearAllPoints();view.levels:SetPoint("TOPLEFT");view.levels:SetWidth(width)
     local y=view.levels:GetStringHeight()+metrics.gap
-    local headerWidth=math.max(self.title:GetStringWidth(),view.levels:GetStringWidth())
-    local actionWidth=0
-    for _,button in ipairs(self.buttons) do
-        if button:IsShown() then actionWidth=actionWidth+button.text:GetStringWidth()+24+metrics.gap end
-    end
-    local actionTop=headerWidth+actionWidth<width and 0 or top+y
-    y=math.max(y,self:PlaceActions(actionTop,true)-top)+metrics.gap
     local available=not current and e.availableRewards
     local displayed=available or rewards
     if view.instance~=e.dungeon.instanceId then
@@ -1623,7 +1642,7 @@ function B:DungeonDetail(e)
     else
         bottom=math.max(bottom,self:DungeonLoot(view,groups,x,bodyTop,sideWidth,height))
     end
-    view:SetHeight(bottom+metrics.gap);self.infoChild:SetHeight(top+view:GetHeight())
+    view:SetHeight(bottom+metrics.gap);self.infoChild:SetHeight(view:GetHeight())
 end
 
 function B:DungeonQuestList(view,e,width)
