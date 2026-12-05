@@ -1017,7 +1017,7 @@ function UI:CreateTracker()
         GameTooltip:Hide()
     end)
     notice.fill=self:PanelBackground(notice,palette.hud,"hudTransparency")
-    notice.mark=notice:CreateTexture(nil,"ARTWORK");notice.mark:SetColorTexture(unpack(palette.gold))
+    notice.mark=notice:CreateTexture(nil,"ARTWORK");self:FadeMark(notice.mark,palette.gold)
     notice.iconBox=CreateFrame("Frame",nil,notice)
     self:CardSurface(notice.iconBox,palette.pillGold,palette.cardBorder,"hudTransparency")
     notice.icon=notice.iconBox:CreateTexture(nil,"ARTWORK")
@@ -1222,9 +1222,7 @@ function UI:CreateTracker()
     T.focusLabel:SetText("当前追踪")
     T.actionIcon=T.card:CreateTexture(nil,"ARTWORK")
     T.currentMark=T.card:CreateTexture(nil,"ARTWORK")
-    T.primaryPill=CreateFrame("Frame",nil,T.card)
-    T.primaryPill:SetFrameLevel(T.card:GetFrameLevel())
-    T.primaryPillSurface=self:CardSurface(T.primaryPill,palette.pillActive,{0.49,0.77,0.98,0.26},"trackerTransparency",4)
+    T.primaryPill=self:StatusPill(T.card,"trackerTransparency")
     T.primaryPill:Hide()
     T.primaryLabel=text(T.card,"guideNote",palette.blue)
     self.title=text(T.card,"guideAction",palette.gold)
@@ -1703,7 +1701,7 @@ function UI:RenderJourney(journey,dynamic)
         local row=T.journeyRows[i]
         if not row then
             row=CreateFrame("Frame",nil,T.journey)
-            row.mark=row:CreateTexture(nil,"ARTWORK");row.mark:SetColorTexture(unpack(palette.gold))
+            row.mark=row:CreateTexture(nil,"ARTWORK");self:FadeMark(row.mark,palette.gold)
             row.mark:SetShown(i==1)
             row.number=text(row,"guideLabel",palette.muted);row.number:SetJustifyH("RIGHT")
             row.icon=row:CreateTexture(nil,"ARTWORK")
@@ -1855,10 +1853,8 @@ function UI:RenderTracker(along)
         stats.sessionXP*3600/stats.sessionSeconds
     local remaining=(state.maxXP or 0)-(state.xp or 0)
     T.pace:SetText(rate and (("%.0f 经验/小时"):format(rate)..(remaining>0 and (" · 约 %d 分钟升级"):format(math.ceil(remaining*60/rate)) or "")) or "")
-    T.currentMark:SetColorTexture(unpack(palette.focus))
     local hasActiveStep=not model.dungeonName and (model.questId~=nil or (model.title or "")~="")
     T.currentMark:SetShown(hasActiveStep)
-    T.currentMarkBody:SetColorTexture(unpack(palette.focus))
     local currentIcon=model.dungeonName and not model.questId and "entry" or UI.QuestIcon(model.kind,action,model.objectives)
     self.title:SetText(questTitle(model.questId,model.title))
     local namedQuest=model.questId and not A.error and (model.kind=="accept" or model.kind=="objective" or model.kind=="turnin")
@@ -1879,15 +1875,9 @@ function UI:RenderTracker(along)
     local statusTag=model.questId and (model.kind=="objective" and current and not current.ready and "进行中" or self.QuestStatus(state,model.questId,plan))
         or (model.kind=="flight" and "交通中") or ""
     T.primaryLabel:SetText(statusTag)
-    local pillColor=model.kind=="turnin" and palette.pillReady or model.kind=="accept" and palette.pillGold or palette.pillActive
     local pillText=model.kind=="turnin" and palette.green or model.kind=="accept" and palette.gold or palette.blue
     T.primaryLabel:SetTextColor(unpack(pillText))
-    T.primaryPillSurface.fillColor=pillColor
-    T.primaryPillSurface.borderColor={pillText[1],pillText[2],pillText[3],0.26}
-    local bgAlpha=(100-(A.settings.trackerTransparency or A.defaults.trackerTransparency))/100
-    local pillRatio=math.min(1,bgAlpha/0.4)
-    T.primaryPillSurface:SetFill(pillColor[1],pillColor[2],pillColor[3],pillColor[4]*pillRatio)
-    T.primaryPillSurface:SetBorder(pillText[1],pillText[2],pillText[3],0.26*pillRatio)
+    T.primaryPill:SetTint(pillText)
     local nextRow=T.thenButton
     local nextQuest=(state.quests or {})[nextId]
     local taskStep=nextStep and (nextStep.kind=="accept" or nextStep.kind=="objective" or nextStep.kind=="turnin")
@@ -2072,7 +2062,7 @@ function UI:RenderTracker(along)
         end
         if group=="focus" then
             if not row.focusMark then
-                row.focusMark=row:CreateTexture(nil,"ARTWORK");row.focusMark:SetColorTexture(unpack(palette.focus))
+                row.focusMark=row:CreateTexture(nil,"ARTWORK");self:FadeMark(row.focusMark,palette.focus)
             end
             if not row.focusBg then
                 row.focusBg=self:RoundedRegion(row)
@@ -2106,14 +2096,13 @@ function UI:RenderTracker(along)
                 row.track:SetScript("OnLeave",function() GameTooltip:Hide() end)
                 row.trackHint=text(row,"guideNote",palette.muted);row.trackHint:SetText("点进度切换追踪")
                 row.trackHint:SetPoint("TOPRIGHT");row.trackHint:SetJustifyH("RIGHT")
-                row.badge=self:RoundedRegion(row)
-                row.badgeRim=self:Hairline(row.badge)
+                row.badge=self:StatusPill(row,"trackerTransparency")
                 row.badgeLabel=text(row.badge,"guideNote",palette.blue);row.badgeLabel:SetPoint("CENTER")
             end
             row.groupCard:SetShown(group~="focus")
             row.groupAccent:SetShown(groupColor~=nil)
             if groupColor then
-                row.groupAccent:SetColorTexture(groupColor[1],groupColor[2],groupColor[3],0.8)
+                self:FadeMark(row.groupAccent,groupColor,0.8)
             end
             local switchable=group=="objective" and T.instanceRoster and T.instanceRoster.dungeon and A.Dungeon.ContinueTask~=nil
             row.track:SetShown(switchable==true)
@@ -2123,10 +2112,9 @@ function UI:RenderTracker(along)
             if row.badge:IsShown() then
                 local accept=group=="accept"
                 local tint=ready and palette.green or accept and palette.gold or palette.blue
-                row.badgeRim:SetColor(tint[1],tint[2],tint[3],0.30)
                 row.badgeLabel:SetText(ready and "待交付" or accept and "本内" or item.status)
                 row.badgeLabel:SetTextColor(unpack(tint))
-                row.badge:SetBackdropColor(unpack(ready and palette.pillReady or accept and palette.pillGold or palette.pillActive))
+                row.badge:SetTint(tint)
             end
             row.title:SetText(title)
         elseif row.groupCard then row.groupCard:Hide();row.badge:Hide();row.track:Hide();row.trackHint:Hide() end
@@ -2329,8 +2317,7 @@ function UI:LayoutTracker()
                 row.badgeLabel:SetText("可重复")
                 local tint=palette[dungeonGroupTones.related]
                 row.badgeLabel:SetTextColor(unpack(tint))
-                row.badge:SetBackdropColor(tint[1],tint[2],tint[3],palette.pillGold[4])
-                row.badgeRim:SetColor(tint[1],tint[2],tint[3],0.30)
+                row.badge:SetTint(tint)
                 subText="使用"..repeatItem.name.."接取"
             end
         end
@@ -2655,6 +2642,10 @@ function UI:LayoutTracker()
     local cardBodyH=not travelling and showActive and childHeight>0 and (childHeight+6*scale) or 0
     local markHeight=activeHeight-spacing.controlRadius-(cardBodyH>0 and 0 or spacing.controlRadius)
     T.currentMark:SetSize(2.5*scale,math.max(1,markHeight))
+    local bodyMarkHeight=cardBodyH>0 and math.max(1,cardBodyH-spacing.controlRadius) or 0
+    local seam=0.18+0.82*bodyMarkHeight/math.max(1,markHeight+bodyMarkHeight)
+    self:FadeMark(T.currentMark,palette.focus,1,seam)
+    if bodyMarkHeight>0 then self:FadeMark(T.currentMarkBody,palette.focus,seam,0.18) end
     T.activeCardBody:SetShown(cardBodyH>0)
     T.activeCardSurface:SetJoined(false,cardBodyH>0)
     if cardBodyH>0 then

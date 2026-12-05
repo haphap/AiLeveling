@@ -206,8 +206,9 @@ local function createTargetRow(self,index)
     end)
     row.label=A.UI:Text(row,"guideBody")
     row.label:SetMaxLines(1)
-    row.marker=A.UI:Text(row,"guideNote",A.UI.colors.muted)
-    row.marker:SetPoint("RIGHT",-A.UI.metrics.guidePadding,0)
+    row.markerPill=A.UI:StatusPill(row,"hudTransparency")
+    row.marker=A.UI:Text(row.markerPill,"guideNote",A.UI.colors.muted)
+    row.marker:SetPoint("CENTER")
     row.marker:SetMaxLines(1)
     row:SetScript("OnEnter",function()
         GameTooltip:SetOwner(row,"ANCHOR_RIGHT");GameTooltip:SetText(row.npcName)
@@ -281,13 +282,21 @@ function Q:LayoutTargetList(mark)
             row.label:ClearAllPoints();row.label:SetPoint("LEFT",row,"LEFT",labelLeft,0)
             local macro,marked=rowMacro(npc.name,mark)
             local hostile=npc.reaction=="hostile"
-            local marker=npc.reaction and (hostile and "|cffff737d●|r 骷髅标记" or "|cfff2ca6a●|r 星星标记") or "点击标记"
-            row.marker:SetText(marked and marker or "")
-            row.marker:SetShown(marked==true)
-            row.label:SetPoint("RIGHT",row,"RIGHT",-inset-(marked and row.marker:GetStringWidth()+inset or 0),0)
+            row.markerPill:SetShown(marked==true)
+            local markerWidth=0
+            if marked then
+                local tint=npc.reaction and (hostile and A.UI.colors.red or A.UI.colors.gold) or A.UI.colors.muted
+                row.marker:SetText(npc.reaction and (hostile and "骷髅标记" or "星星标记") or "点击标记")
+                row.marker:SetTextColor(unpack(tint))
+                row.markerPill:SetTint(tint)
+                markerWidth=math.ceil(row.marker:GetStringWidth())+12*scale
+                row.markerPill:SetPoint("RIGHT",-inset,0)
+                row.markerPill:SetSize(markerWidth,row.marker:GetStringHeight()+4*scale)
+            end
+            row.label:SetPoint("RIGHT",row,"RIGHT",-inset-(marked and markerWidth+pageGap or 0),0)
             row.npcName,row.mark=npc.name,marked
             row.label:SetText(npc.name)
-            local textHeight=math.max(row.label:GetStringHeight(),marked and row.marker:GetStringHeight() or 0)
+            local textHeight=math.max(row.label:GetStringHeight(),marked and row.markerPill:GetHeight() or 0)
             local height=math.max(A.UI.metrics.headerIcon*scale,textHeight)+2*padding
             row:SetHeight(height)
             y=y+height

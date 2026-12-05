@@ -11,7 +11,7 @@ UI.colors={
     rowHover={0.27,0.27,0.28,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
     hud={14/255,15/255,18/255,panelAlpha},
     navigation={14/255,15/255,18/255,panelAlpha},
-    card={1,1,1,0.05}, cardBorder={1,1,1,0.06},
+    card={1,1,1,0.05}, cardBorder={1,1,1,0.08},
     cardActive={0.24,0.52,0.63,0.16}, cardActiveBorder={0.38,0.66,0.79,0.26},
     inputBorder={1,1,1,0.15},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
@@ -420,6 +420,49 @@ function UI:Hairline(frame,borderColor,radius)
     return handle
 end
 
+local function slicedTexture(frame,file,margin,inset,level,offsetY)
+    local t=frame:CreateTexture(nil,"BACKGROUND",nil,level)
+    t:SetTexture(media..file)
+    if t.SetTextureSliceMargins then t:SetTextureSliceMargins(margin,margin,margin,margin) end
+    offsetY=offsetY or 0
+    t:SetPoint("TOPLEFT",-inset,inset+offsetY);t:SetPoint("BOTTOMRIGHT",inset,-inset+offsetY)
+    return t
+end
+
+local function topLight(frame,radius)
+    local t=frame:CreateTexture(nil,"OVERLAY",nil,-1)
+    t:SetPoint("TOPLEFT",radius,0);t:SetPoint("TOPRIGHT",-radius,0);t:SetHeight(1)
+    t:SetColorTexture(1,1,1,1)
+    return t
+end
+
+function UI:FadeMark(t,color,upper,lower)
+    upper,lower=upper or 1,lower or 0.18
+    if t.fadeColor==color and t.fadeUpper==upper and t.fadeLower==lower then return end
+    t.fadeColor,t.fadeUpper,t.fadeLower=color,upper,lower
+    local r,g,b=unpack(color)
+    if t.SetGradient and CreateColor then
+        t:SetTexture(whiteTexture)
+        t:SetGradient("VERTICAL",CreateColor(r,g,b,lower),CreateColor(r,g,b,upper))
+    else t:SetColorTexture(r,g,b,upper) end
+end
+
+function UI:StatusPill(parent,transparencyKey)
+    local pill=CreateFrame("Frame",nil,parent)
+    pill:SetFrameLevel(parent:GetFrameLevel())
+    pill:EnableMouse(false)
+    pill.fillTexture=slicedTexture(pill,"pill.tga",7,0,-7)
+    function pill:SetTint(color)
+        self.tint=color
+        self.fillTexture:SetVertexColor(color[1],color[2],color[3],self.tintAlpha)
+    end
+    self:BindBackground(pill,colors.card,transparencyKey,function(target,_,_,_,alpha)
+        target.tintAlpha=0.14*math.min(1,alpha/0.4)
+        target:SetTint(target.tint or colors.muted)
+    end)
+    return pill
+end
+
 -- A separately positioned background stays below the parent's artwork and labels.
 function UI:RoundedRegion(parent,radius)
     local region=CreateFrame("Frame",nil,parent)
@@ -435,13 +478,22 @@ function UI:CardSurface(frame,fillColor,borderColor,transparencyKey,radius)
     borderColor=borderColor or colors.cardBorder
     local fill=roundedFill(frame,radius or metrics.controlRadius)
     tintFill(fill,unpack(fillColor))
-    local card={fill=fill,rim=self:Hairline(frame,borderColor,radius),fillColor=fillColor,borderColor=borderColor}
-    card.rim.topOnly=borderColor==colors.cardBorder or borderColor==colors.inputBorder
-    card.rim:SetColor(unpack(borderColor))
+    local card={fill=fill,fillColor=fillColor,borderColor=borderColor}
+    if borderColor==colors.cardBorder then
+        card.light=topLight(frame,radius or metrics.controlRadius)
+        card.light:SetVertexColor(unpack(borderColor))
+    else
+        card.rim=self:Hairline(frame,borderColor,radius)
+        card.rim.topOnly=borderColor==colors.inputBorder
+        card.rim:SetColor(unpack(borderColor))
+    end
     function card:SetFill(...) tintFill(self.fill,...) end
-    function card:SetBorder(...) self.rim:SetColor(...) end
+    function card:SetBorder(...)
+        if self.light then self.light:SetVertexColor(...) else self.rim:SetColor(...) end
+    end
     function card:SetShown(shown)
         for _,t in ipairs(self.fill) do t:SetShown(shown) end
+        if self.light then self.light:SetShown(shown and not self.TOPJoined);return end
         self.rim:SetShown(shown)
         if shown and self.TOPJoined then self.rim:Join(true,true) end
         if shown and self.BOTTOMJoined then self.rim:Join(false,true) end
@@ -453,7 +505,8 @@ function UI:CardSurface(frame,fillColor,borderColor,transparencyKey,radius)
         local path=joined and whiteTexture or media.."corner.tga"
         self.fill[part.."LEFT"]:SetTexture(path)
         self.fill[part.."RIGHT"]:SetTexture(path)
-        self.rim:Join(atTop,joined)
+        if self.rim then self.rim:Join(atTop,joined)
+        elseif atTop then self.light:SetShown(not joined) end
     end
     if transparencyKey then
         self:BindBackground(card,fillColor,transparencyKey,function(target,_,_,_,alpha)
@@ -647,32 +700,33 @@ end
 function UI:StyleButton(b,variant,enabled)
     enabled=enabled~=false
     if variant=="primary" and enabled and not b.metal then
-        local function finish(file,inset,layer,slice)
-            local t=b:CreateTexture(nil,"BACKGROUND",nil,layer)
-            t:SetTexture(media..file)
-            t:SetPoint("TOPLEFT",-inset,inset);t:SetPoint("BOTTOMRIGHT",inset,-inset)
-            if t.SetTextureSliceMargins then t:SetTextureSliceMargins(slice,slice,slice,slice) end
-            return t
-        end
-        b.glow=finish("button-glow.tga",6,-8,14)
-        b.metal=finish("button-gold.tga",0,-1,6)
+        b.shadow=slicedTexture(b,"button-glow.tga",12,5,-8,-2)
+        b.shadow:SetVertexColor(0,0,0,0.5)
+        b.glow=slicedTexture(b,"button-glow.tga",12,5,-8)
+        b.glow:SetVertexColor(246/255,194/255,83/255)
+        b.metal=slicedTexture(b,"pill.tga",7,0,-1)
+        if b.metal.SetGradient and CreateColor then
+            b.metal:SetGradient("VERTICAL",CreateColor(207/255,160/255,56/255,1),CreateColor(247/255,215/255,116/255,1))
+        else b.metal:SetVertexColor(unpack(colors.primary)) end
         b:HookScript("OnEnter",function() b.glow:SetAlpha(1);b.metal:SetAlpha(0.82) end)
         b:HookScript("OnLeave",function() b.glow:SetAlpha(0.72);b.metal:SetAlpha(1) end)
         b.glow:SetAlpha(0.72)
     end
     if b.metal then
-        b.metal:SetShown(enabled and variant=="primary")
-        b.glow:SetShown(enabled and variant=="primary")
+        local showFinish=enabled and variant=="primary"
+        b.shadow:SetShown(showFinish);b.glow:SetShown(showFinish);b.metal:SetShown(showFinish)
     end
     b.hoverColor,b.hoverTextColor,b.restTextColor=nil,nil,nil
-    if not b.rim and (variant=="primary" or variant=="secondary") then
-        b.rim=self:Hairline(b,colors.buttonBorder)
+    local lit=variant=="secondary" or (variant=="primary" and not enabled)
+    if lit and not b.buttonLight then
+        b.buttonLight=topLight(b,metrics.controlRadius)
+        b.buttonLight:SetVertexColor(unpack(colors.cardBorder))
     end
+    if b.buttonLight then b.buttonLight:SetShown(lit) end
     if not enabled then
         b.baseColor=colors.card
         b:SetBackdropColor(unpack(b.baseColor))
         b.text:SetTextColor(unpack(colors.muted))
-        if b.rim then b.rim:SetColor(unpack(colors.cardBorder));b.rim:SetShown(variant~="ghost") end
         return
     end
     if variant=="primary" then
@@ -680,13 +734,11 @@ function UI:StyleButton(b,variant,enabled)
         b:SetBackdropColor(unpack(colors.primary))
         b.text:SetTextColor(unpack(colors.ink))
         b.restTextColor=colors.ink
-        if b.rim then b.rim:SetShown(false) end
     elseif variant=="secondary" then
         b.baseColor=colors.button
         b:SetBackdropColor(unpack(colors.button))
         b.text:SetTextColor(unpack(colors.white))
         b.restTextColor=colors.white
-        if b.rim then b.rim.topOnly=true;b.rim:SetColor(unpack(colors.cardBorder));b.rim:SetShown(true) end
     elseif variant=="ghost" then
         b.baseColor=colors.panel
         b.hoverColor=colors.ghostHover
@@ -694,7 +746,6 @@ function UI:StyleButton(b,variant,enabled)
         b.hoverTextColor=colors.red
         b:SetBackdropColor(unpack(colors.panel))
         b.text:SetTextColor(unpack(colors.muted))
-        if b.rim then b.rim:SetShown(false) end
     end
 end
 
@@ -1041,7 +1092,7 @@ function UI:SelectTab(index,reuse)
     self.tabMark:SetShown(selected~=nil)
     if selected then
         self.tabMark:ClearAllPoints();self.tabMark:SetPoint("TOPLEFT",selected,"TOPLEFT",0,-metrics.controlRadius);self.tabMark:SetPoint("BOTTOMLEFT",selected,"BOTTOMLEFT",0,metrics.controlRadius)
-        self.tabMark:SetColorTexture(unpack(colors.gold))
+        self:FadeMark(self.tabMark,colors.gold)
     end
     self.detailHeading:SetText(selected and selected.heading or "任务详情")
     local browse=questDetail or index==4 or index>=8

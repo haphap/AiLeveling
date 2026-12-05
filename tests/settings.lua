@@ -241,7 +241,19 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     local side=B.UI.tabs[10]:GetParent()
     local current=B.UI.tracker.activeCardSurface
     assert(B.UI.Browser.search.inputCard.fill.TOPLEFT.texture:find("corner.tga",1,true))
-    assert(B.UI.Browser.detailCard.rim.TOPRIGHT.texture:find("rim.tga",1,true))
+    local detailCard=B.UI.Browser.detailCard
+    assert(detailCard.rim==nil and detailCard.light:GetHeight()==1)
+    eq(detailCard.light.color[4],0.08)
+    local action=B.UI:ListButton(side,"测试",100,function() end)
+    B.UI:StyleButton(action,"primary")
+    local glow=action.glow
+    assert(glow:IsShown() and action.shadow:IsShown() and action.metal:IsShown())
+    B.UI:StyleButton(action,"secondary")
+    assert(not glow:IsShown() and not action.shadow:IsShown() and action.buttonLight:IsShown())
+    B.UI:StyleButton(action,"primary",false)
+    assert(not action.metal:IsShown())
+    B.UI:StyleButton(action,"primary")
+    assert(action.glow==glow and not action.buttonLight:IsShown())
     -- The title and objectives touch edge-to-edge and keep only the outer corners.
     current:SetJoined(false,true)
     eq(current.fill.BOTTOMLEFT.texture,"Interface\\Buttons\\WHITE8X8");eq(current.rim.BOTTOMLEFT.shown,false)
@@ -257,6 +269,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],alpha);eq(B.UI.detailBackground.TOPLEFT.color[4],alpha)
         eq(side.fill.TOPLEFT.color[4],alpha*0.35)
         eq(B.UI.tracker.activeCardSurface.fill.TOPLEFT.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.primaryPill.fillTexture.color[4],0.14*math.min(1,alpha/0.4))
         eq(B.UI.tracker.activeCardSurface.rim.edges[1].color[4],B.UI.colors.cardActiveBorder[4]*math.min(1,alpha/0.4))
         eq(B.UI.tracker.activeCardBodySurface.fill.TOPLEFT.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
         eq(B.UI.tracker.thenCardSurface.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
@@ -964,6 +977,8 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     B.action={kind="accept",questId=1,position={entityKind="npc",entityId=10}}
     Q:Update();eq(Q.targetActive.id,10)
     local list=Q.targetList;local row=list.rows[1]
+    assert(row.markerPill:IsShown() and row.markerPill.tint==B.UI.colors.gold)
+    eq(row.markerPill.fillTexture.color[4],0.14)
     assert(row.marker:GetText():find("星星标记",1,true));eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.face.creature,10)
     B.UI:SetTrackerNavigation(nil,nil,nil,B.action)
     eq(list:GetWidth(),B.UI.navFrame:GetWidth());eq(list.point[5],0)

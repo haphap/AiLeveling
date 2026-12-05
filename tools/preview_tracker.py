@@ -41,7 +41,7 @@ def main():
             return default
         return tuple(round(v * 255) for v in (value + [1])[:4])
 
-    def texture(path, width, height, tint=None, uv=None, tile_x=False, tile_y=False):
+    def texture(path, width, height, tint=None, uv=None, tile_x=False, tile_y=False, margins=None):
         path = str(path).replace('\\', '/')
         native = path.removeprefix('Interface/')
         if path.isdecimal():
@@ -66,7 +66,23 @@ def main():
             if uv[2] > uv[3]:
                 asset = asset.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         size = (max(1, round(width)), max(1, round(height)))
-        asset = asset.resize((asset.width*SCALE if tile_x else size[0], asset.height*SCALE if tile_y else size[1]), Image.Resampling.LANCZOS)
+        if margins:
+            def stops(src, dst, first, last):
+                scale = min(SCALE, dst / max(1, first+last))
+                return (0, first, src-last, src), (0, round(first*scale), dst-round(last*scale), dst)
+            l, t, r, b = margins
+            sx, dx = stops(asset.width, size[0], l, r)
+            sy, dy = stops(asset.height, size[1], t, b)
+            sliced = Image.new('RGBA', size)
+            for j in range(3):
+                for i in range(3):
+                    box = (dx[i], dy[j], dx[i+1], dy[j+1])
+                    if box[2] > box[0] and box[3] > box[1]:
+                        part = asset.crop((sx[i], sy[j], sx[i+1], sy[j+1]))
+                        sliced.paste(part.resize((box[2]-box[0], box[3]-box[1]), Image.Resampling.LANCZOS), box)
+            asset = sliced
+        else:
+            asset = asset.resize((asset.width*SCALE if tile_x else size[0], asset.height*SCALE if tile_y else size[1]), Image.Resampling.LANCZOS)
         if tile_x or tile_y:
             tiled = Image.new('RGBA', size)
             for yy in range(0, size[1], asset.height):
@@ -90,24 +106,23 @@ def main():
             d.rectangle((x, y, x + w, y + h), outline=color(row['border']), width=1)
         if row['kind'] == 'Texture':
             path = str(row.get('texture') or '').replace('\\', '/')
-            if path.isdecimal() and row.get('gradient'):
-                art = texture(path, w, h, row.get('color'), row.get('uv'))
-                _, bottom, top = row['gradient']
-                ramp = Image.linear_gradient('L').resize((1, art.height)).point(
-                    lambda v: round(255*top[3] + v*(bottom[3]-top[3])))
-                art.putalpha(ImageChops.multiply(art.getchannel('A'), ramp.resize(art.size)))
-                overlay.alpha_composite(art, (round(x), round(y)))
-            elif row.get('gradient') and row['gradient'][0] == 'VERTICAL':
-                _, bottom, top = row['gradient']
+            gradient = row.get('gradient')
+            if (path.isdecimal() and gradient) or path.startswith('Interface/AddOns/AiLeveling/Media/') or path.removeprefix('Interface/') in NATIVE_TEXTURES:
+                asset = texture(path, w, h, row.get('color'), row.get('uv'), row.get('tileX'), row.get('tileY'), row.get('sliceMargins'))
+                if gradient and gradient[0] == 'VERTICAL':
+                    _, bottom, top = gradient
+                    ramp = Image.new('RGBA', (1, 256))
+                    ramp.putdata([color([a+(b-a)*i/255 for a,b in zip(top,bottom)]) for i in range(256)])
+                    asset = ImageChops.multiply(asset, ramp.resize(asset.size, Image.Resampling.BILINEAR))
+                if row.get('rotation'):
+                    asset = asset.rotate(math.degrees(row['rotation']), resample=Image.Resampling.BICUBIC)
+                overlay.alpha_composite(asset, (round(x), round(y)))
+            elif gradient and gradient[0] == 'VERTICAL':
+                _, bottom, top = gradient
                 for dy in range(math.ceil(h)):
                     t = dy / max(1, math.ceil(h) - 1)
                     rgba = [a + (b - a) * t for a, b in zip(top, bottom)]
                     d.line((x, y + dy, x + w, y + dy), fill=color(rgba))
-            elif path.startswith('Interface/AddOns/AiLeveling/Media/') or path.removeprefix('Interface/') in NATIVE_TEXTURES:
-                asset = texture(row['texture'], w, h, row.get('color'), row.get('uv'), row.get('tileX'), row.get('tileY'))
-                if row.get('rotation'):
-                    asset = asset.rotate(math.degrees(row['rotation']), resample=Image.Resampling.BICUBIC)
-                overlay.alpha_composite(asset, (round(x), round(y)))
             else:
                 d.rectangle((x, y, x + w, y + h), fill=color(row.get('color')))
         if row['kind'] == 'Line':

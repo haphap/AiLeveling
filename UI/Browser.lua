@@ -25,8 +25,8 @@ local function skillName(id)
     return A.Trainers and A.Trainers.skills[id] or ({[164]="锻造",[171]="炼金",[182]="草药学",[186]="采矿",[356]="钓鱼",[762]="骑术"})[id] or "专业 #"..id
 end
 local questStatuses={
-    ready={"可交付",colors.green,colors.pillReady},active={"进行中",colors.blue,colors.pillActive},
-    accept={"待接取",colors.gold,colors.pillGold},done={"已交付",colors.muted,colors.card},
+    ready={"可交付",colors.green},active={"进行中",colors.blue},
+    accept={"待接取",colors.gold},done={"已交付",colors.muted},
 }
 
 local function rewardLines(q,itemGroups)
@@ -139,7 +139,7 @@ function B:Create(parent)
     end)
     self.headerArt:Hide()
     enableDetailLinks(self.questHeader)
-    self.questStatus=A.UI:RoundedRegion(self.questHeader)
+    self.questStatus=A.UI:StatusPill(self.questHeader,"detailTransparency")
     self.questStatus.label=A.UI:Text(self.questStatus,"guideNote",colors.blue)
     self.questStatus.label:SetPoint("CENTER")
     self.questKPIs={}
@@ -623,7 +623,7 @@ function B:DrawRows(offset)
             row.icon=A.UI:Text(row,"guideNote",colors.muted)
             row.levelBg=A.UI:RoundedRegion(row)
             row.levelBg:SetBackdropColor(1,1,1,0.07)
-            row.pillBg=A.UI:RoundedRegion(row);row.pillBg:Hide()
+            row.pillBg=A.UI:StatusPill(row,"detailTransparency");row.pillBg:Hide()
             row.pill=A.UI:Text(row,"guideNote",colors.muted);row.pill:SetJustifyH("CENTER");row.pill:SetMaxLines(1)
             row.sub=A.UI:Text(row,"guideNote",colors.muted);row.sub:SetMaxLines(1)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("BOTTOMLEFT",metrics.indent+metrics.gap,0);row.line:SetPoint("BOTTOMRIGHT",-8,0);row.line:SetHeight(1)
@@ -662,7 +662,7 @@ function B:DrawRows(offset)
             if tag and not entry.dimmed then
                 row.pill:SetText(tag[1])
                 pillW=math.ceil(row.pill:GetStringWidth())+2*metrics.iconGap*scale
-                row.pillBg:SetBackdropColor(unpack(tag[3]))
+                row.pillBg:SetTint(tag[2])
                 row.pill:SetTextColor(unpack(tag[2]))
                 row.pillBg:SetSize(pillW,math.max(15*scale,row.pill:GetStringHeight()+metrics.tight*scale))
                 row.pill:ClearAllPoints();row.pill:SetPoint("CENTER",row.pillBg,"CENTER")
@@ -692,7 +692,7 @@ function B:DrawRows(offset)
             row.pillBg:ClearAllPoints();row.pillBg:SetPoint("TOPRIGHT",-pad,-top+(row.pillBg:GetHeight()-titleHeight)/2)
             row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",pad,0);row.line:SetPoint("BOTTOMRIGHT",-pad,0)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*pitch);row:SetSize(width,pitch)
-            row.marker:SetColorTexture(unpack(entry.questId and colors.gold or colors.accent))
+            A.UI:FadeMark(row.marker,entry.questId and colors.gold or colors.accent)
             markRow(row,entry==self.selected)
         elseif row.marker:IsShown()~=(entry==self.selected) then
             markRow(row,entry==self.selected)
@@ -1105,7 +1105,7 @@ function B:Detail()
         local x,h=0,0
         if badge then
             header.label:SetText(e.dimmed and e.statusLabel or badge[1]);header.label:SetTextColor(unpack(badge[2]))
-            header:SetBackdropColor(unpack(badge[3]));header:SetPoint("TOPLEFT")
+            header:SetTint(badge[2]);header:SetPoint("TOPLEFT")
             h=header.label:GetStringHeight()+4*scale
             header:SetSize(header.label:GetStringWidth()+12*scale,h)
             x=header:GetWidth()+metrics.gap*scale
