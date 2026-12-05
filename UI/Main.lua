@@ -810,7 +810,7 @@ function UI:Create()
     brandRule:SetSize(side:GetWidth()-24,1)
     brandRule:SetColorTexture(unpack(colors.line))
     local pages={
-        {1,"练级任务","compass"}, {4,"地下城","entry"}, {9,"职业任务","class"}, {10,"练级区域","location"},
+        {10,"练级区域","location"}, {4,"地下城","entry"}, {9,"职业任务","class"},
         {8,"专业任务","profession"}, {11,"坐骑任务","mount"},
         {2,"任务链","chain"}, {7,"附近服务","talk","附近服务"}, {5,"设置","settings"}, {6,"运行数据","xp","运行数据"},
     }
@@ -819,7 +819,7 @@ function UI:Create()
         local b=self:ListButton(side,label,152,function() self:SelectTab(id) end,"guideBody")
         b.heading=heading or label
         if n>1 then
-            local groupGap=(n==3 or n==7) and 6 or 0
+            local groupGap=(id==9 or id==2) and 6 or 0
             b:SetPoint("TOPLEFT",self.tabs[pages[n-1][1]],"BOTTOMLEFT",0,-metrics.tight-groupGap)
         end
         b:SetHeight(34)
@@ -845,7 +845,7 @@ function UI:Create()
     charFooter.barFill:SetPoint("TOPLEFT",14,-32);charFooter.barFill:SetSize(1,4)
     self.charFooter=charFooter
     self.detailHeading=self:Text(self.details,"title",colors.white)
-    self.detailHeading:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.detailHeading:SetText("练级任务")
+    self.detailHeading:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding)
     self.detailRule=self.details:CreateTexture(nil,"ARTWORK")
     self.detailRule:SetHeight(1);self.detailRule:SetColorTexture(unpack(colors.line))
     local underline=self.details:CreateTexture(nil,"ARTWORK",nil,1)
@@ -871,14 +871,14 @@ function UI:Create()
     close:SetFrameLevel(self.Browser.frame:GetFrameLevel()+1)
     self:StyleButton(close,"secondary")
     self.detailClose=close
-    self.selectedTab = 1
+    self.selectedTab = 10
     self.inCombat=InCombatLockdown()
     self:ApplyStyle()
     if self.daylight then
         local function refresh()
             self:ApplyStyle();self:RenderTracker()
             if self.exporting then self:SizeReport()
-            elseif self.details:IsShown() then self:SelectTab(self.selectedTab or 1,true) end
+            elseif self.details:IsShown() then self:SelectTab(self.selectedTab,true) end
         end
         self.daylight.On("StyleChanged",refresh,"AiLeveling")
         self.daylight.On("Login",refresh,"AiLeveling")
@@ -922,7 +922,7 @@ end
 
 function UI:ToggleDetails()
     self.details:SetShown(not self.details:IsShown())
-    if self.details:IsShown() then self:SelectTab(self.selectedTab or 1) end
+    if self.details:IsShown() then self:SelectTab(self.tabs[self.selectedTab] and self.selectedTab or self.lastCatalogTab) end
 end
 
 function UI:SizeReport()
@@ -936,7 +936,7 @@ end
 function UI:LayoutDetailRule(width,height)
     local gap=metrics.gap*self:FontScale()
     self.brandRule:SetPoint("TOPLEFT",self.brandSub,"BOTTOMLEFT",-38,-gap)
-    self.tabs[1]:SetPoint("TOPLEFT",self.brandRule,"BOTTOMLEFT",-4,-gap)
+    self.tabs[10]:SetPoint("TOPLEFT",self.brandRule,"BOTTOMLEFT",-4,-gap)
     local headingHeight=height or math.max(self.detailHeading:GetStringHeight(),self.detailClose:GetHeight())
     self.detailRule:SetPoint("TOPLEFT",self.detailHeading,"TOPLEFT",0,-headingHeight-gap)
     self.detailRule:SetWidth(width)
@@ -974,7 +974,9 @@ function UI:UpdateDetailSidebar()
 end
 
 function UI:SelectTab(index,reuse)
-    if not self.tabs[index] then index=1 end
+    local questDetail=index=="quest" and self.Browser.questId
+    if not questDetail and not self.tabs[index] then index=10 end
+    if not questDetail then self.lastCatalogTab=index end
     self:UpdateDetailSidebar()
     self.exporting = false
     self.copyBox:ClearFocus(); self.copyBox:Hide(); self.detailText:Show()
@@ -987,12 +989,15 @@ function UI:SelectTab(index,reuse)
         tab.text:SetTextColor(unpack(ink));tab.icon:SetVertexColor(unpack(ink))
     end
     local selected=self.tabs[index]
-    self.tabMark:ClearAllPoints();self.tabMark:SetPoint("TOPLEFT",selected,"TOPLEFT",0,-metrics.controlRadius);self.tabMark:SetPoint("BOTTOMLEFT",selected,"BOTTOMLEFT",0,metrics.controlRadius)
-    self.tabMark:SetColorTexture(unpack(colors.gold))
-    self.detailHeading:SetText(selected.heading)
-    local browse=index==1 or index==4 or index>=8
+    self.tabMark:SetShown(selected~=nil)
+    if selected then
+        self.tabMark:ClearAllPoints();self.tabMark:SetPoint("TOPLEFT",selected,"TOPLEFT",0,-metrics.controlRadius);self.tabMark:SetPoint("BOTTOMLEFT",selected,"BOTTOMLEFT",0,metrics.controlRadius)
+        self.tabMark:SetColorTexture(unpack(colors.gold))
+    end
+    self.detailHeading:SetText(selected and selected.heading or "任务详情")
+    local browse=questDetail or index==4 or index>=8
     if not browse then self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding) end
-    local height=index==1 and math.max(600,math.min(660,UIParent:GetHeight()-36)) or 600
+    local height=600
     self.details:SetSize(1000,height);self.sidebar:SetHeight(height)
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(1000-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
     self.Settings.frame:SetShown(index==5)
@@ -1152,20 +1157,24 @@ function UI:QuestClick(id,button)
         QuestMapFrame_OpenToQuestDetails(id)
         return true
     end
-    local tab=1
+    self.details:Show()
+    self.Browser:ClearSearch()
+    self.Browser.info:SetVerticalScroll(0)
+    self.Browser.message=nil
     for _,choice in ipairs(A.plan and A.plan.taskChoices or {}) do
         if choice.questId==id then
-            if self.Browser:IsCareerChoice(choice) then tab=9 end
+            local career=choice.unlock and choice.unlock.kind=="class" or
+                (A.Data.db or A.indexReady) and A.TaskGuide and A.TaskGuide.IsClassQuest and A.TaskGuide.IsClassQuest(A.Data:GetQuest(id,A.state),A.state,A.Data)
+            if career then
+                self.Browser.selection[9]="q:"..id
+                self:SelectTab(9)
+                if self.Browser.selected and self.Browser.selected.questId==id then return true end
+            end
             break
         end
     end
-    local key="q:"..id
-    if tab==9 then self.Browser.selection[tab]=key else self.Plan.key=key end
-    self.Browser:ClearSearch();self.Browser.info:SetVerticalScroll(0)
-    self.details:Show();self:SelectTab(tab)
-    if tab==9 and not (self.Browser.selected and self.Browser.selected.questId==id) then
-        self.Plan.key=key;self:SelectTab(1)
-    end
+    self.Browser.questId=id
+    self:SelectTab("quest")
     return true
 end
 

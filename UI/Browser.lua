@@ -195,96 +195,82 @@ function B:CatalogQuests(mode,state)
     return quests
 end
 
-function B:IsCareerChoice(choice)
-    return choice.unlock and choice.unlock.kind=="class" or
-        (A.Data.db or A.indexReady) and A.TaskGuide and A.TaskGuide.IsClassQuest and A.TaskGuide.IsClassQuest(A.Data:GetQuest(choice.questId,A.state),A.state,A.Data)
+local function questEntry(choice,q,state,focused)
+    local id=choice.questId
+    local complete=(state.completed or {})[id] and not state.quests[id]
+    if complete then q=q or A.Data:GetQuest(id,state);complete=not (q and q.repeatable) end
+    local skipped=(A.char.skipped or {})[id]
+    if complete and not skipped and not focused then return end
+    local status=complete and "已交付" or A.UI.QuestStatus(state,id,A.plan)
+    local allowed,why,pre=true
+    if q then allowed,why,pre=A.Eligibility.Check(q,state,A.Data) end
+    if complete then allowed,why,pre=false,nil,nil end
+    if skipped then allowed,why,pre=false,skipped=="ignored" and "已忽略" or "已暂缓",nil
+    elseif not allowed and status=="未接取" then status=why end
+    local c=status=="可交付" and green or state.quests[id] and A.UI.hex.white or allowed and gold or muted
+    local meta={color(c,status)}
+    if skipped then table.insert(meta,1,color(muted,why)) end
+    if choice.revisitLevel then meta[#meta+1]=color(muted,choice.revisitLevel.."级回访") end
+    if choice.unlock then meta[#meta+1]=color(gold,A.TaskGuide.UnlockText(choice.unlock)) end
+    if q and q.requiredLevel then meta[#meta+1]="接取 "..q.requiredLevel.."级" end
+    if choice.remainingXP then meta[#meta+1]=color(gold,choice.remainingXP.." 经验") end
+    if q and q.requiredSkill then
+        meta[#meta+1]=skillName(q.requiredSkill[1]).." "..(state.skills[q.requiredSkill[1]] or 0).."/"..q.requiredSkill[2]
+    end
+    local statusKind=complete and "done" or status=="可交付" and "ready" or state.quests[id] and "active" or "accept"
+    return {key="q:"..id,title=choice.title or q and q.title or "任务 #"..id,sub=table.concat(meta," · "),
+        statusLabel=status,statusKind=statusKind,
+        icon=complete and "done" or A.UI.QuestIcon(status=="可交付" and "turnin" or state.quests[id] and "objective" or "accept",
+            choice.executionAction,state.quests[id] and state.quests[id].objectives),
+        dimmed=skipped or complete or (not allowed and not state.quests[id]),
+        choice=choice,q=q,allowed=allowed,reason=why,prerequisite=pre,questId=id}
+end
+
+function B:FocusedQuest(id)
+    local state=A.state
+    local q=A.Data:GetQuest(id,state)
+    for _,choice in ipairs(A.plan and A.plan.taskChoices or {}) do
+        if choice.questId==id then return questEntry(choice,q,state,true) end
+    end
+    local live=state.quests[id]
+    local choice={id="task:"..id,questId=id,kind="task",title=live and live.title,actions={}}
+    local entry=questEntry(choice,q,state,true)
+    if not q and not live then entry.allowed=false;entry.reason="暂无这项任务的详细资料。" end
+    return entry
 end
 
 function B:TaskRows(mode)
-    local rows,seen={},{}
     local state=A.state
-    local action=mode==1 and A.Navigation:Current()
-    local currentId=action and action.questId
-    local requested=mode==1 and tonumber((A.UI.Plan.key or ""):match("^q:(%d+)$"))
-    local currentLabel=A.char.paused and "已暂停" or A.char.locked and "已锁定" or
-        A.char.regionTarget and "区域规划" or A.char.taskBatch and "整组指引" or "推荐先做"
-    local function add(choice,q)
-        local id=choice.questId
-        if seen[id] then return end
-        local complete=(state.completed or {})[id] and not state.quests[id]
-        if complete then q=q or A.Data:GetQuest(id,state);complete=not (q and q.repeatable) end
-        local skipped=(A.char.skipped or {})[id]
-        if id~=requested and not skipped and (complete or mode==1 and self:IsCareerChoice(choice)) then return end
-        seen[id]=true
-        local status=complete and "已交付" or A.UI.QuestStatus(state,id,A.plan)
-        local allowed,why,pre=true
-        if q then allowed,why,pre=A.Eligibility.Check(q,state,A.Data) end
-        if complete then allowed,why,pre=false,nil,nil end
-        if skipped then allowed,why,pre=false,skipped=="ignored" and "已忽略" or "已暂缓",nil
-        elseif not allowed and status=="未接取" then status=why end
-        local c=status=="可交付" and green or state.quests[id] and A.UI.hex.white or allowed and gold or muted
-        local meta={color(c,status)}
-        if skipped then table.insert(meta,1,color(muted,why))
-        elseif id==currentId then table.insert(meta,1,color(gold,currentLabel)) end
-        if choice.revisitLevel then meta[#meta+1]=color(muted,choice.revisitLevel.."级回访") end
-        if choice.unlock then meta[#meta+1]=color(gold,A.TaskGuide.UnlockText(choice.unlock)) end
-        if q and q.requiredLevel then meta[#meta+1]="接取 "..q.requiredLevel.."级" end
-        if choice.remainingXP then meta[#meta+1]=color(gold,choice.remainingXP.." 经验") end
-        if q and q.requiredSkill then
-            meta[#meta+1]=skillName(q.requiredSkill[1]).." "..(state.skills[q.requiredSkill[1]] or 0).."/"..q.requiredSkill[2]
-        end
-        local statusKind=complete and "done" or status=="可交付" and "ready" or state.quests[id] and "active" or "accept"
-        rows[#rows+1]={key="q:"..id,title=choice.title or q and q.title or "任务 #"..id,sub=table.concat(meta," · "),
-            statusLabel=status,statusKind=statusKind,
-            icon=complete and "done" or A.UI.QuestIcon(status=="可交付" and "turnin" or state.quests[id] and "objective" or "accept",
-                id==currentId and action or choice.executionAction,state.quests[id] and state.quests[id].objectives),
-            dimmed=skipped or complete or (not allowed and not state.quests[id]),
-            choice=choice,q=q,allowed=allowed,reason=why,prerequisite=pre,questId=id,current=id==currentId and not skipped}
-    end
-    local choices={}
+    local rows,seen,choices={},{},{}
     for _,c in ipairs(A.plan and A.plan.taskChoices or {}) do choices[c.questId]=c end
-    if mode==1 then
-        if choices[currentId] then add(choices[currentId]) end
-        for _,c in ipairs(A.UI.Plan.Rows(A.plan)) do
-            if not c.questId then rows[#rows+1]={key=c.id,title=c.title,sub="地下城 · "..(c.recommendation or (c.requiresAcceptance and "可选建议" or "进行中")),icon="entry",dungeonCandidate=c} end
-        end
-        for _,c in ipairs(A.plan and A.plan.taskOrder or {}) do add(c) end
-        for _,c in ipairs(A.plan and A.plan.taskChoices or {}) do add(c) end
-        local ids={};for id in pairs(state.quests or {}) do ids[#ids+1]=id end;table.sort(ids)
-        for _,id in ipairs(ids) do add({id="task:"..id,questId=id,title=state.quests[id].title,kind="task",actions={}}) end
-        local deferred={}
-        for id in pairs(A.char.skipped or {}) do if not seen[id] then deferred[#deferred+1]=id end end
-        table.sort(deferred)
-        for _,id in ipairs(deferred) do add({id="task:"..id,questId=id,kind="task",actions={}},A.Data:GetQuest(id,state)) end
-        if requested and not seen[requested] then
-            local q=A.Data:GetQuest(requested,state)
-            add({id="task:"..requested,questId=requested,kind="task",actions={}},q)
-            if not q then rows[#rows].allowed=false;rows[#rows].reason="暂无这项任务的详细资料。" end
-        end
-    else
-        -- An unlock chain may start with a shared, unrestricted prerequisite.
-        if mode==9 then
-            for _,c in ipairs(A.plan and A.plan.taskChoices or {}) do
-                if c.unlock and c.unlock.kind=="class" then
-                    local q=A.Data:GetQuest(c.questId)
-                    if q then add(c,q) end
-                end
+    local function add(choice,q)
+        if seen[choice.questId] then return end
+        seen[choice.questId]=true
+        local entry=questEntry(choice,q,state)
+        if entry then rows[#rows+1]=entry end
+    end
+    -- An unlock chain may start with a shared, unrestricted prerequisite.
+    if mode==9 then
+        for _,c in ipairs(A.plan and A.plan.taskChoices or {}) do
+            if c.unlock and c.unlock.kind=="class" then
+                local q=A.Data:GetQuest(c.questId)
+                if q then add(c,q) end
             end
         end
-        for _,q in ipairs(self:CatalogQuests(mode,state)) do
-            add(choices[q.id] or {id="task:"..q.id,kind="task",questId=q.id,title=q.title,level=q.questLevel,actions={},
-                remainingXP=A.TaskGuide.XP(q,state.level,state)},q)
-        end
-        table.sort(rows,function(a,b)
-            if a.allowed~=b.allowed then return a.allowed end
-            local heldA,heldB=state.quests[a.questId]~=nil,state.quests[b.questId]~=nil
-            if heldA~=heldB then return heldA end
-            if (a.choice.unlock~=nil)~=(b.choice.unlock~=nil) then return a.choice.unlock~=nil end
-            local al,bl=a.q.requiredLevel or 0,b.q.requiredLevel or 0
-            if al~=bl then return al<bl end
-            return a.questId<b.questId
-        end)
     end
+    for _,q in ipairs(self:CatalogQuests(mode,state)) do
+        add(choices[q.id] or {id="task:"..q.id,kind="task",questId=q.id,title=q.title,level=q.questLevel,actions={},
+            remainingXP=A.TaskGuide.XP(q,state.level,state)},q)
+    end
+    table.sort(rows,function(a,b)
+        if a.allowed~=b.allowed then return a.allowed end
+        local heldA,heldB=state.quests[a.questId]~=nil,state.quests[b.questId]~=nil
+        if heldA~=heldB then return heldA end
+        if (a.choice.unlock~=nil)~=(b.choice.unlock~=nil) then return a.choice.unlock~=nil end
+        local al,bl=a.q.requiredLevel or 0,b.q.requiredLevel or 0
+        if al~=bl then return al<bl end
+        return a.questId<b.questId
+    end)
     return rows
 end
 
@@ -433,15 +419,39 @@ end
 function B:Refresh(mode,reuse,opening)
     gold,blue,green,muted=A.UI.hex.gold,A.UI.hex.blue,A.UI.hex.green,A.UI.hex.muted
     reuse=reuse and self.mode==mode and self.entriesRevision==A.state.revision and self.entriesPlan==A.plan
-    if (mode==4 or mode==10) and self.entriesIndexReady~=A.indexReady then reuse=false end
+    if self.entriesIndexReady~=A.indexReady then reuse=false end
+    self.entriesIndexReady=A.indexReady
     local scale=A.UI:FontScale()
     local modeChanged=self.mode~=mode
     if modeChanged then self.message=nil;self.statusFilter="all" end
-    local hasStatusFilters=mode~=4 and mode~=10
+    local focused=mode=="quest"
+    self.summary:SetShown(not focused);self.search:SetShown(not focused)
+    self.searchHint:SetShown(not focused and (not self.query or self.query==""))
+    self.list:SetShown(not focused);self.divider:SetShown(not focused)
+    local hasStatusFilters=not focused and mode~=4 and mode~=10
     for _,btn in ipairs(self.statusFilters) do
         if hasStatusFilters then A.UI:MarkChoice(btn,self.statusFilter==btn.filterKey) end
     end
     self.mode=mode
+    if focused then
+        for _,button in ipairs(self.statusFilters) do button:Hide() end
+        self.levelFilter:Hide()
+        if not reuse or not self.selected or self.selected.questId~=self.questId then
+            self.selected=self:FocusedQuest(self.questId)
+        end
+        self.entries=nil;self.filtered=nil
+        self.entriesRevision,self.entriesPlan=A.state.revision,A.plan
+        local width=A.UI.details:GetWidth()-metrics.detailInset-metrics.guidePadding
+        A.UI:LayoutDetailRule(width)
+        local gap=metrics.guidePadding*scale
+        local top=metrics.guidePadding+math.max(A.UI.detailHeading:GetStringHeight(),A.UI.detailClose:GetHeight())+metrics.gap*scale+A.UI.detailRule:GetHeight()+gap
+        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",A.UI.detailRule,"BOTTOMLEFT",0,-gap)
+        self.frame:SetSize(width,A.UI.details:GetHeight()-top-metrics.bottom)
+        self.questHeader:ClearAllPoints();self.questHeader:SetPoint("TOPLEFT");self.questHeader:SetWidth(width)
+        self.info:SetWidth(width);self.infoChild:SetWidth(width)
+        self:Detail()
+        return
+    end
     local requested=mode==4 and A.UI.Dungeon.selected
     if requested then
         A.UI.Dungeon.selected=nil
@@ -458,7 +468,6 @@ function B:Refresh(mode,reuse,opening)
         rows=self:TaskRows(mode)
     end
     self.entries=rows
-    self.entriesIndexReady=A.indexReady
     self.entriesRevision,self.entriesPlan=A.state.revision,A.plan
     if self.query and self.query~="" then
         local filtered={}
@@ -484,31 +493,20 @@ function B:Refresh(mode,reuse,opening)
         end
     end
     local key=self.selection[mode]
-    if mode==1 then
-        key=A.UI.Plan.key
-        if not key then for _,row in ipairs(rows) do if row.current then key=row.key;break end end end
-    end
     local selectedIndex=1
     for i,row in ipairs(rows) do if row.key==key then selectedIndex=i;break end end
     local previousKey=self.selected and self.selected.key
     self.selected=rows[selectedIndex]
-    if mode==1 then A.UI.Plan.preview=self.selected and self.selected.choice end
     local summary=#rows..(mode==10 and " 个练级区域" or mode==4 and " 个地下城" or " 项任务")
-    if mode==1 then
-        local status=A.char.paused and "引导已暂停" or A.char.locked and "单任务锁定" or
-            A.Navigation.manual and "手动导航" or A.char.taskBatch and "副本任务安排" or
-            A.char.regionTarget and ("区域规划 · "..A.char.regionTarget.title) or A.char.gearTarget and "装备目标" or "自动安排"
-        summary=status.." · "..#rows.." 项可查看"
-    end
     if mode==10 and #rows==0 and #self.entries==0 then
         summary=A.error and "区域资料不可用" or not A.indexReady and "正在载入区域目录…" or "暂无区域资料"
     elseif #rows==0 and self.query and self.query~="" then
         summary="没有匹配的"..(({[4]="地下城",[10]="练级区域"})[mode] or "任务")
     end
     self.summary:SetText(summary)
-    local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or mode==1 and 328 or 256
-    self.summary:SetWidth(mode==1 and listWidth*.55 or listWidth)
-    local headingHeight=math.max(A.UI.detailHeading:GetStringHeight(),mode==1 and self.summary:GetStringHeight() or 0)
+    local listWidth=mode==4 and math.min(204,math.max(180,180*scale)) or 256
+    self.summary:SetWidth(listWidth)
+    local headingHeight=A.UI.detailHeading:GetStringHeight()
     A.UI:LayoutDetailRule(listWidth,headingHeight)
     if modeChanged or self.layoutScale~=scale or self.layoutHeadingHeight~=headingHeight then
         self.layoutScale,self.layoutHeadingHeight=scale,headingHeight
@@ -531,13 +529,8 @@ function B:Refresh(mode,reuse,opening)
         local summaryY=hasStatusFilters and (filterY+filterH+metrics.gap) or filterY
         self.summary:ClearAllPoints();self.summary:SetPoint("TOPLEFT",0,-summaryY)
         self.summary:SetJustifyH("LEFT")
-        if mode==1 then
-            self.summary:ClearAllPoints();self.summary:SetPoint("TOPRIGHT",self.frame,"TOPLEFT",listWidth,0)
-            self.summary:SetJustifyH("RIGHT")
-        end
         self.levelFilter:SetShown(mode==4)
         local listY=summaryY+math.ceil(metrics.hit*scale)
-        if mode==1 then listY=summaryY end
         if mode==4 then
             self.levelFilter:ClearAllPoints();self.levelFilter:SetPoint("TOPLEFT",0,-listY)
             self.levelFilter:SetSize(listWidth,searchHeight);listY=listY+searchHeight+metrics.tight
@@ -551,7 +544,7 @@ function B:Refresh(mode,reuse,opening)
         if modeChanged then self.list:SetVerticalScroll(0);self.info:SetVerticalScroll(0) end
     end
     self.filtered=rows
-    self.rowPitch=math.ceil((self.mode==1 and 62 or 56)*scale)+1
+    self.rowPitch=math.ceil(56*scale)+1
     local height=math.max(1,#rows*self.rowPitch)
     self.child:SetHeight(height)
     local offset=math.min(self.list:GetVerticalScroll(),math.max(0,height-self.list:GetHeight()))
@@ -589,7 +582,6 @@ function B:DrawRows(offset)
             row.icon=A.UI:Text(row,"guideNote",colors.muted)
             row.levelBg=A.UI:RoundedRegion(row)
             row.levelBg:SetBackdropColor(1,1,1,0.07)
-            row.score=A.UI:Text(row,"guideNote",colors.gold);row.score:SetJustifyH("RIGHT");row.score:SetMaxLines(1)
             row.pillBg=A.UI:RoundedRegion(row);row.pillBg:Hide()
             row.pill=A.UI:Text(row,"guideNote",colors.muted);row.pill:SetJustifyH("CENTER");row.pill:SetMaxLines(1)
             row.sub=A.UI:Text(row,"guideNote",colors.muted);row.sub:SetMaxLines(1)
@@ -605,10 +597,6 @@ function B:DrawRows(offset)
                 self.message=nil
                 local previous=self.selected
                 self.selected=f.entry;self.selection[self.mode]=f.entry.key;self.info:SetVerticalScroll(0)
-                if self.mode==1 then
-                    A.UI.Plan.key=f.entry.key
-                    A.UI.Plan.preview=f.entry.choice
-                end
                 for _,r in ipairs(self.rows) do
                     if r.entry==previous or r==f then markRow(r,r==f) end
                 end
@@ -649,22 +637,9 @@ function B:DrawRows(offset)
             row.levelBg:SetSize(21*scale,21*scale)
             row.icon:SetText(row.levelBg:IsShown() and tostring(level) or A.UI:Icon(entry.icon,metrics.icon))
             row.sub:SetText(entry.sub or "")
-            local timing=choice and (choice.executionTiming or choice.timing)
-            local xp=choice and choice.remainingXP
-            local measure=xp and color(gold,"+"..xp) or ""
-            if timing and timing.seconds then measure=measure..(xp and " · " or "")..A.UI.ClockText(timing.seconds) end
-            local showMeasure=self.mode==1 and measure~="" and not entry.reason and not choice.unlock and not choice.revisitLevel
-            row.score:SetShown(showMeasure)
-            if showMeasure then
-                row.score:SetText(measure)
-                local stage=choice.executionAction or (choice.actions or {})[1]
-                local point=stage and (stage.recipient or stage.position)
-                local place=point and (point.zoneName or point.entityName) or ""
-                row.sub:SetText((entry.current and color(gold,"推荐先做") or "")..(entry.current and place~="" and " · " or "")..place)
-            end
-            row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-metrics.tight*scale);row.sub:SetWidth(math.max(1,width-inset-pad-(showMeasure and row.score:GetStringWidth()+metrics.gap*scale or 0)))
+            row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-metrics.tight*scale);row.sub:SetWidth(math.max(1,width-inset-pad))
             local titleHeight=row.text:GetStringHeight()
-            local subHeight=math.max(row.sub:GetStringHeight(),showMeasure and row.score:GetStringHeight() or 0)
+            local subHeight=row.sub:GetStringHeight()
             local textHeight=titleHeight+(subHeight>0 and metrics.tight*scale+subHeight or 0)
             local top=(pitch-row.line:GetHeight()-textHeight)/2
             row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",inset,-top)
@@ -673,7 +648,6 @@ function B:DrawRows(offset)
             if row.levelBg:IsShown() then row.icon:SetPoint("CENTER",row.levelBg,"CENTER")
             else row.icon:SetPoint("RIGHT",row.text,"LEFT",-metrics.iconGap*scale,0) end
             row.pillBg:ClearAllPoints();row.pillBg:SetPoint("TOPRIGHT",-pad,-top+(row.pillBg:GetHeight()-titleHeight)/2)
-            row.score:SetPoint("TOPRIGHT",-pad,-top-titleHeight-metrics.tight*scale)
             row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",pad,0);row.line:SetPoint("BOTTOMRIGHT",-pad,0)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*pitch);row:SetSize(width,pitch)
             row.marker:SetColorTexture(unpack(entry.questId and colors.gold or colors.accent))
@@ -998,24 +972,11 @@ function B:Detail()
     if not e and self.mode==10 and #self.entries==0 then
         lines[1]=A.error
     elseif not e then lines[1]=self.query and self.query~="" and "清空搜索或换一个关键词。" or "角色状态更新后，相关内容会显示在这里。"
-    elseif e.dungeonCandidate then
-        local c=e.dungeonCandidate
-        lines[#lines+1]=e.sub
-        if c.availableRewards and c.availableRewards.count>0 then
-            lines[#lines+1]=color(gold,"本次任务经验  "..A.UI.DungeonXPText(c.availableRewards))
-        end
-        local can,why=A.Selection.CanChoose(c,A.plan.revision)
-        if why then lines[#lines+1]=why end
-        self:Action(1,c.requiresAcceptance and "安排副本行程" or "继续当前行程",function()
-            local ok,reason=A.UI.Plan:Choose(c,A.plan.revision);self.message=not ok and reason or nil;self:Refresh(self.mode)
-        end,can)
-        self:Action(2,"查看地下城",function() A.UI.Dungeon.selected=c.dungeonId;A.UI:SelectTab(4) end)
     elseif e.choice then
         local q=e.q or A.Data:GetQuest(e.questId,A.state)
         self.title:SetText(A.UI.QuestName("|Hquest:"..e.questId..":0|h"..e.title.."|h",e.dimmed))
         local timing=e.choice.executionTiming or e.choice.timing
         local status=e.sub
-        if e.current then status=status:gsub("^.- · ","",1) end
         if not self.meta then self.meta=A.UI:Text(self.questHeader,"caption",colors.muted) end
         local active=(A.state.quests or {})[e.questId]
         local nextAction=e.choice.executionAction or e.choice.actions and e.choice.actions[1]
@@ -1178,7 +1139,6 @@ function B:Detail()
         end,(can and e.allowed) or e.prerequisite~=nil)
         local label,change,canIgnore=A.UI.QuestDeferral(e.questId)
         local function preference(method,ignore)
-            if self.mode==1 then A.UI.Plan.key=e.key end
             method(A.Selection,e.questId,ignore);self:Refresh(self.mode)
         end
         if label then self:Action(2,label,function() preference(change) end) end
@@ -1693,7 +1653,6 @@ function B:DungeonQuestList(view,e,width)
             row.icon=A.UI:Text(row,"guideNote",colors.muted)
             row.levelBg=A.UI:RoundedRegion(row)
             row.levelBg:SetBackdropColor(1,1,1,0.07)
-            row.score=A.UI:Text(row,"guideNote",colors.gold);row.score:SetJustifyH("RIGHT");row.score:SetMaxLines(1)
             row.status=A.UI:Text(row,"caption");row.status:SetJustifyH("RIGHT")
             row.meta=A.UI:Text(row,"caption",colors.muted)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("TOPLEFT");row.line:SetPoint("TOPRIGHT");row.line:SetHeight(1)

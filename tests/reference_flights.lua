@@ -596,8 +596,7 @@ test("同一NPC五项任务全部目标完成后才连续集中交付",function(
     for _,row in ipairs(model.rows) do assert(row.questId~=2) end
     B.state=s;B.plan=previous;nav.Current=function() return previous.fallback end
     assert(not table.concat(B.UI:TaskLines(false),"\n"):find("任务 2",1,true))
-    assert(loadfile("UI/Plan.lua"))("AiLeveling",B);eq(#B.UI.Plan.Rows(previous),4)
-    B.char={};B.UI.Plan.preview=previous.taskChoices[2]
+    B.char={}
     model=B.UI.TrackerModel(s,previous,{kind="turnin",questId=2},false)
     eq(model.questId,nil);eq(#model.rows,4);eq(model.title,"正在安排行程")
     local renewed={revision=s.revision,taskChoices={{id="task:2",questId=2,kind="task",status="accept",actions={{kind="accept",questId=2}}}}}

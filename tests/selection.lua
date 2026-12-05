@@ -87,9 +87,7 @@ end)
 test("列表选中真实任务后统一检查时效，副本须明确接受",function()
     local B=fixture();assert(loadfile("UI/Main.lua"))("AiLeveling",B)
     assert(loadfile("UI/Plan.lua"))("AiLeveling",B)
-    local rows=B.UI.Plan.Rows(B.plan);eq(#rows,3)
-    local candidate=rows[#rows]
-    B.UI.Plan.preview=candidate
+    local candidate=B.plan.taskChoices[#B.plan.taskChoices]
     B.state.revision=B.state.revision+1
     eq(B.UI.Plan:Choose(candidate,B.plan.revision),false);eq(B.refreshes,0)
     B.state.revision=B.plan.revision
@@ -97,7 +95,6 @@ test("列表选中真实任务后统一检查时效，副本须明确接受",fun
     local d={id="dungeon:7",kind="dungeon",dungeonId=7,title="测试副本",requiresAcceptance=true,actions={}}
     B.plan={revision=B.state.revision,origin=B.state.position,alternatives={d},best=d,taskChoices={}}
     local accepted=0;B.Dungeon={StartTaskBatch=function(_,id) eq(id,7);accepted=accepted+1;return true end}
-    eq(B.UI.Plan.Rows(B.plan)[1],d);eq(accepted,0)
     assert(B.UI.Plan:Choose(d,B.plan.revision));eq(accepted,1)
 end)
 test("单任务锁定在实际非重复任务交付后解除",function()

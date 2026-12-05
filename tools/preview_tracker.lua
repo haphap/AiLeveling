@@ -350,7 +350,7 @@ elseif planPreview then
     end}
     GetQuestLogRewardMoney=function(id) return id==12 and 350 or 0 end
     GetCoinTextureString=function() return "3 银 50 铜" end
-    A.previewTab=1
+    A.previewTab="quest"
 
 else
 if arg[1]=="journey" then
@@ -578,12 +578,12 @@ if A.previewTab then
     A.UI.Settings={Create=function(self,parent) self.frame=CreateFrame("Frame",nil,parent);self.frame:Hide() end}
     A.settings.scale,A.settings.alpha=1,1
     A.UI:Create();A.UI.frame:Hide();A.UI.details:Show();A.UI.details:ClearAllPoints();A.UI.details:SetPoint("TOPLEFT",40,-50)
-    if regionDetail then assert(loadfile("Planner/Eligibility.lua"))("AiLeveling",A) end
+    if regionDetail or A.previewTab=="quest" then assert(loadfile("Planner/Eligibility.lua"))("AiLeveling",A) end
     if dungeonPreview or regionDetail then assert(loadfile("UI/RegionMap.lua"))("AiLeveling",A) end
     if dungeonPreview then assert(loadfile("UI/DungeonMap.lua"))("AiLeveling",A) end
     A.UI.Dungeon.selected=A.previewSelected
     if A.previewRegion then A.UI.Browser.selection[10]=A.previewRegion end
-    A.UI:SelectTab(A.previewTab)
+    if A.previewTab=="quest" then A.UI:QuestClick(12,"LeftButton") else A.UI:SelectTab(A.previewTab) end
     if dungeonPreview then
         local browser=A.UI.Browser
         local view=browser.dungeonDetail

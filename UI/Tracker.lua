@@ -1232,7 +1232,7 @@ function UI:CreateTracker()
         elseif T.questTitle.questId then self:QuestClick(T.questTitle.questId,mouse)
         elseif T.model and T.model.dungeonName then
             self.Dungeon.selected=T.model.dungeonId
-            self.details:Show();self:SelectTab(T.model.dungeonId and 4 or 1)
+            self.details:Show();self:SelectTab(4)
         end
     end)
     T.questTitle:SetScript("OnEnter",questTooltip)

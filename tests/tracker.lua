@@ -311,22 +311,18 @@ test("未列入行程的任务链接打开对应详情并保留当前路线",fun
     C_QuestLog.GetLogIndexForQuestID=function() return 0 end
     browser.infoChild.scripts.OnHyperlinkClick(browser.infoChild,"quest:1:0","测试任务","LeftButton")
     eq(browser.selected.questId,1);assert(browser.detail.value:find("把包裹送到旅店。",1,true))
-    assert(browser.list:GetVerticalScroll()>0)
-    local visible=false
-    for _,r in ipairs(browser.rows) do if r:IsShown() and r.entry==browser.selected then visible=r.marker:IsShown() end end
-    eq(visible,true)
+    eq(browser.list:IsShown(),false);eq(browser.search:IsShown(),false)
+    eq(browser.info:GetWidth(),browser.frame:GetWidth())
     browser.info:SetVerticalScroll(80);B.UI:RefreshDetails();eq(browser.info:GetVerticalScroll(),80)
-    eq(B.UI.selectedTab,1);eq(B.Navigation.manual,nil);eq(B.char.locked,nil);eq(#B.plan.taskChoices,0)
+    eq(B.UI.selectedTab,"quest");eq(B.Navigation.manual,nil);eq(B.char.locked,nil);eq(#B.plan.taskChoices,0)
     eq(browser.buttons[2].text.value,"暂时不做");browser.buttons[2]:Click()
-    B.UI.Plan.key=nil
-    local deferred
-    for _,row in ipairs(browser:TaskRows(1)) do if row.questId==1 then deferred=row end end
-    assert(deferred and deferred.sub:find("已暂缓",1,true));eq(deferred.allowed,false)
+    assert(browser.selected.sub:find("已暂缓",1,true));eq(browser.selected.allowed,false)
     browser.buttons[5]:Click();assert(browser.selected.sub:find("已忽略",1,true));eq(browser.buttons[5]:IsShown(),false)
     eq(browser.buttons[2].text.value,"恢复推荐");browser.buttons[2]:Click();eq(B.char.skipped[1],nil)
-    B.UI.Plan.key="q:1"
     B.state.completed[1]=true;B.state.revision=B.state.revision+1;B.UI:RefreshDetails()
     eq(browser.selected.questId,1);assert(browser.selected.sub:find("已交付",1,true));eq(browser.selected.allowed,false)
+    B.UI.detailClose:Click();B.UI:ToggleDetails()
+    eq(B.UI.selectedTab,10);eq(browser.list:IsShown(),true);eq(B.UI.tabMark:IsShown(),true)
     B.finish()
 end)
 test("后续任务按真实日志区分已接和未接且接取后更新进度",function()
@@ -340,37 +336,13 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(T.queueLabel.value,"后续行程")
     eq(T.model.acceptedCount,2);eq(T.model.unacceptedCount,1)
     T.rows[3].scripts.OnClick(nil,"LeftButton")
-    eq(B.UI.Plan.preview.questId,4);eq(B.UI.details.shown,true);eq(B.char.locked,nil)
-    local row
-    for _,card in ipairs(B.UI.Browser.rows) do if card.questId==4 then row=card end end
-    eq(row.text.value,B.UI.QuestName("未接任务"))
-    eq(B.UI.Browser.title.value,B.UI.QuestName("|Hquest:4:0|h未接任务|h"))
-    B.UI:ApplyStyle()
-    eq(row.text.value,"|cffffd673未接任务|r")
     local browser=B.UI.Browser
-    local build,builds=browser.TaskRows,0
-    browser.TaskRows=function(...) builds=builds+1;return build(...) end
-    for _,other in ipairs(browser.rows) do
-        if other.questId and other.questId~=4 then
-            other.scripts.OnClick(other,"LeftButton");eq(B.UI.Plan.preview.questId,other.questId);break
-        end
-    end
-    row.scripts.OnClick(row,"LeftButton");eq(B.UI.Plan.preview.questId,4)
-    browser.search:SetText("未接");browser.search.scripts.OnTextChanged(browser.search)
-    eq(builds,0);eq(browser.selected.questId,4)
-    browser.search:SetText("");browser.search.scripts.OnTextChanged(browser.search);eq(builds,0)
-    B.state.revision=B.state.revision+1
-    browser:Refresh(1,true);eq(builds,1)
-    B.state.revision=B.plan.revision;browser:Refresh(1)
-    browser.TaskRows=build
-    eq(B.UI.Plan.preview.questId,4);eq(B.char.locked,nil)
-    local tooltip={}
-    GameTooltip={SetOwner=function() end,SetText=function(_,v) tooltip[#tooltip+1]=v end,
-        AddLine=function(_,v) tooltip[#tooltip+1]=v end,Show=function() end,Hide=function() end}
-    row.scripts.OnEnter(row);assert(table.concat(tooltip,"\n"):find("未接任务",1,true))
-    row.scripts.OnLeave(row)
-    row.scripts.OnClick(row,"RightButton")
-    assert(B.menu["优先做此任务"].enabled);B.menu["优先做此任务"].callback();eq(B.char.locked,4)
+    eq(browser.selected.questId,4);eq(B.UI.details.shown,true);eq(B.char.locked,nil)
+    eq(browser.title.value,B.UI.QuestName("|Hquest:4:0|h未接任务|h"))
+    eq(browser.list:IsShown(),false);eq(browser.info:GetWidth(),browser.frame:GetWidth())
+    B.UI:ApplyStyle();B.UI:RefreshDetails()
+    eq(browser.selected.questId,4);eq(B.char.locked,nil)
+    browser.buttons[1]:Click();eq(B.char.locked,4)
     B.Selection:Automatic();eq(B.char.locked,nil)
     local current={map=1,title="当前区域",choices={B.plan.taskChoices[1]},current=true}
     local region={map=2,title="下一站",choices={B.plan.taskChoices[4]},pickups={B.plan.taskChoices[4]},
@@ -396,12 +368,12 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(rows[3].value.value,"22级起 · 2项任务");eq(rows[2].value.shown,false)
     B.plan.regionPlan=nil;B.UI:RenderTracker();eq(T.region.shown,false)
     B.UI:SelectTab(5);eq(B.UI.Browser.frame.shown,false)
-    B.UI:SelectTab(1);eq(B.UI.Browser.frame.shown,true)
+    B.UI:SelectTab(10);eq(B.UI.Browser.frame.shown,true);eq(browser.search:IsShown(),true)
     B.UI:ShowText("导出内容");eq(B.UI.Browser.frame.shown,false)
-    B.UI:SelectTab(1)
+    B.UI:QuestClick(4,"LeftButton")
     B.state.skipped[4]=true;B.UI:RenderTracker();eq(T.rows[3].shown,false)
     eq(T.alongLabel.shown,false);eq(#T.model.rows,2)
-    B.UI.Browser:Refresh(1);eq(B.UI.Plan.preview.questId,4);eq(B.char.locked,nil);eq(B.state.skipped[4],true)
+    B.UI:RefreshDetails();eq(browser.selected.questId,4);eq(B.char.locked,nil);eq(B.state.skipped[4],true)
     B.state.skipped[4]=nil
     eq(T.model.unacceptedCount,1)
     local starter=B.plan.taskChoices[4].actions[1]
@@ -574,29 +546,11 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     eq(T.rows[1].dungeonId,nil);eq(T.model.questId,1)
     eq(T.dungeons.shown,true);eq(T.dungeons.heading.value,"副本建议 · 1处  >")
     assert(T.dungeons.text.value:find("领主大厅 · 4项任务 · 经验 至少 13300",1,true));eq(T.dungeons.candidate.rewards.prepare,1)
-    -- The browser keeps the same current recommendation as navigation, ahead of dungeon options.
-    B.UI.Plan.key=nil;B.UI:SelectTab(1)
-    local browser=B.UI.Browser
-    eq(browser.entries[1].questId,1);eq(browser.selected.questId,1)
-    assert(browser.entries[1].sub:find("推荐先做",1,true))
-    eq(browser.entries[2].dungeonCandidate,suggestion)
-    local previous=B.action
-    B.action=B.plan.taskChoices[4].actions[1];browser:Refresh(1)
-    eq(browser.entries[1].questId,4);eq(browser.selected.questId,4)
-    browser.rows[3].scripts.OnClick(browser.rows[3],"LeftButton")
-    eq(browser.selected.questId,1);eq(B.char.locked,nil)
-    browser:Refresh(1);eq(browser.entries[1].questId,4);eq(browser.selected.questId,1)
-    B.char.locked=4;browser:Refresh(1);assert(browser.entries[1].sub:find("已锁定",1,true))
-    B.char.paused=true;browser:Refresh(1);assert(browser.entries[1].sub:find("已暂停",1,true))
-    B.char.locked=nil;B.char.paused=nil;B.action=previous;B.UI.Plan.key=nil
-    local selectedTab,started
+    local selectedTab
     B.UI.Dungeon={};B.UI.SelectTab=function(_,index) selectedTab=index end
-    browser:Refresh(1);browser.rows[2].scripts.OnClick(browser.rows[2],"LeftButton");browser.buttons[2].run();eq(B.UI.Dungeon.selected,suggestion.dungeonId);eq(selectedTab,4)
-    B.Dungeon={StartTaskBatch=function(_,id) started=id;return true end}
-    local valid,why=B.Selection.CanChoose(suggestion,B.plan.revision);assert(valid,why);browser.buttons[1].run();eq(started,suggestion.dungeonId)
     B.plan.suggestedDungeon=nil;B.UI:RenderTracker();eq(T.rows[1].dungeonId,nil);eq(T.dungeons.shown,false)
     B.plan.dungeonChoices={suggestion}
-    eq(B.UI.Plan.Rows(B.plan)[1],suggestion);assert(B.Selection.CanChoose(suggestion,B.plan.revision))
+    assert(B.Selection.CanChoose(suggestion,B.plan.revision))
     local second={dungeonId="reference:36",title="死亡矿井",rewards={count=6,prepare=0}}
     B.plan.dungeonChoices[2]=second;B.UI:RenderTracker()
     eq(T.dungeons.heading.value,"副本建议 · 2处  >");eq(T.model.questId,1)
@@ -627,6 +581,8 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     B.UI:TrackerMenu(B.UI.frame);B.menu["返回正常练级"].callback();eq(B.char.taskBatch,nil)
     B.plan.revision=B.state.revision
     -- Dungeon actions call the task batch directly, with no hidden legacy widgets.
+    local started
+    B.Dungeon.StartTaskBatch=function(_,id) started=id;return true end
     local stopped,waiting,retried=false,false,false
     B.Dungeon.CanContinueTask=function(row) return row.id==166 end
     B.Dungeon.ToggleTaskBatchWait=function() waiting=true;return true end
@@ -638,7 +594,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     browser:Detail();eq(browser.buttons[1].enabled,true);eq(browser.buttons[2].shown,false)
     browser.selected.tasks={};browser:Detail();eq(browser.buttons[1].enabled,false)
     browser.selected.tasks={{id=166}};browser:Detail()
-    started=nil;browser.buttons[1].run();eq(started,suggestion.dungeonId)
+    browser.buttons[1].run();eq(started,suggestion.dungeonId)
     B.char.taskBatch={id=suggestion.dungeonId,waiting=true};B.state.instanceEntryError="entry"
     browser:Detail();browser.buttons[1].run();browser.buttons[2].run();browser.buttons[3].run()
     assert(stopped and waiting and retried)

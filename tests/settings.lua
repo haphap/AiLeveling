@@ -224,12 +224,12 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(B.UI.ClockText(59.6),"1:00")
     B.UI:ToggleDetails()
     assert(B.UI.details:IsShown())
-    assert(B.UI.Browser.frame:IsShown());assert(B.UI.Browser.rows[1].text:GetText()~="")
+    assert(B.UI.Browser.frame:IsShown());eq(B.UI.selectedTab,10);eq(B.UI.tabs[1],nil)
     B.UI:SelectTab(10);eq(#B.UI.Browser.entries,0)
     eq(B.UI.tabs[3],nil)
     eq(B.UI.tabs[10].baseColor,B.UI.colors.selected)
-    B.UI:SelectTab(3);eq(B.UI.selectedTab,1)
-    eq(B.UI.detailHeading:GetText(),"练级任务")
+    B.UI:SelectTab(3);eq(B.UI.selectedTab,10)
+    eq(B.UI.detailHeading:GetText(),"练级区域")
     local slider=B.UI.Settings.backgroundTransparency
     local before=B.refreshes
     B.settings.trackerTransparency,B.settings.detailTransparency=100,10
@@ -238,7 +238,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(B.UI.tracker.background.TOPLEFT.color[4],0);eq(B.UI.detailBackground.TOPLEFT.color[4],0.9)
     slider.scripts.OnMouseUp(slider,"LeftButton")
     eq(slider.percent:GetText(),"20%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
-    local side=B.UI.tabs[1]:GetParent()
+    local side=B.UI.tabs[10]:GetParent()
     local current=B.UI.tracker.activeCardSurface
     assert(B.UI.Browser.search.inputCard.fill.TOPLEFT.texture:find("corner.tga",1,true))
     assert(B.UI.Browser.detailCard.rim.TOPRIGHT.texture:find("rim.tga",1,true))
