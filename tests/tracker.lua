@@ -784,7 +784,7 @@ end)
 test("副本分层与野外任务分图，点位打开任务或对应首领装备",function()
     local B=ready(true);local ui=B.UI
     local previous,oldMap=DF_NS,C_Map
-    local d={id="reference:70",title="奥达曼",instanceId=70,entrances={{3,44.6,12.1}},quests={}}
+    local d={id="reference:70",title="奥达曼",instanceId=70,areas={3},entrances={{3,44.6,12.1}},quests={}}
     local rows={{id=1,title="宝箱",group=2,allowed=true,position={areaOnly=true,map=1418,x=.5,y=.5}},
         {id=2,title="交付",group=1,allowed=true,position={map=1455,x=.3,y=.4,entityName="收件人"}}}
     for id=3,8 do table.insert(rows,1,{id=id,title="任务"..id,group=2,allowed=true}) end
@@ -831,6 +831,16 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     end
     ui.details:Show();ui:SelectTab(4)
     local view=browser.dungeonDetail
+    local entry,guide=browser.buttons[4],browser.buttons[1]
+    assert(entry:IsShown() and guide:IsShown())
+    eq(entry.point[1],"TOPLEFT")
+    eq(entry.point[2],math.ceil(browser.title:GetStringWidth())+ui.metrics.guidePadding)
+    eq(guide.point[2],entry.point[2]+entry:GetWidth()+ui.metrics.gap)
+    local title=browser.title:GetText()
+    browser.title:SetText(string.rep(title,30));browser:LayoutPageHeading(true)
+    eq(entry.point[2],0);assert(entry.point[3]<0)
+    eq(guide.point[3],entry.point[3])
+    browser.title:SetText(title);browser:LayoutPageHeading(true)
     eq(direction,0);eq(scored,0);eq(view.tab,"quests");eq(view.loot,nil)
     assert(view.questScroll:IsShown() and view.rows[1]:GetParent()==view.questContent)
     eq(view.questScroll.template,nil)
