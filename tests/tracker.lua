@@ -18,6 +18,28 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("副本出本提示直接给出行动，推荐依据放在悬停说明",function()
+    local B=ready()
+    local U,T=B.UI,B.UI.tracker
+    local batch={id="ref",title="测试副本",remaining=2,exitReason="队伍尚未就绪"}
+    B.plan.taskBatch=batch
+    B.action={kind="turnin",questId=2,title="后续交付",position={map=1,x=.6,y=.5,entityName="接收人"}}
+    B.plan.fallback=B.action
+    U:RenderTracker()
+    eq(U.body.value,"找接收人交任务。")
+    assert(T.questTitle.detail:find(batch.exitReason,1,true))
+    local entry={kind="dungeonEnter",questId=1,title="当前任务",siteName=batch.title,text="从水下洞口进入。"}
+    B.action,B.plan.fallback=entry,entry
+    batch.exitReason,batch.exitObjective="原队仍在入口","击败首领。"
+    U:RenderTracker()
+    eq(U.body.value,"回测试副本，击败首领。")
+    assert(T.questTitle.detail:find(entry.text,1,true) and T.questTitle.detail:find(batch.exitReason,1,true))
+    B.Navigation.manual=true
+    U:RenderTracker()
+    eq(T.exitPrompt,false)
+    eq(U.body.value,entry.text)
+    B.finish()
+end)
 test("副本任务按本内阶段排列并在遇到目标和击杀公主后提醒",function()
     local B=ready()
     assert(loadfile("Merchant.lua"))("AiLeveling",B)

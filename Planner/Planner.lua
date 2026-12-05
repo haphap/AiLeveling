@@ -663,6 +663,13 @@ function P.Build(state, data, options)
                 else
                     result.preparingQuest=choice.preparingQuest or result.preparingQuest
                     result.fallback=approach
+                    if batch and batch.exitReason and approach.kind=="dungeonEnter" and A.Dungeon.WalkCue then
+                        local dungeon=A.Dungeon.Catalog()[batch.id]
+                        local cue=dungeon and A.Dungeon.WalkCue(dungeon,state,task)
+                        if cue and cue.encounter and not cue.along and cue.text then
+                            batch.exitObjective=cue.text:gsub(" · %d+/%d+$","")
+                        end
+                    end
                     local timing=choice.executionTiming or choice.timing
                     local journey=timing and timing.travelPlan
                     if result.fallback~=task or not journey then

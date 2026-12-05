@@ -1842,6 +1842,9 @@ function UI:RenderTracker(along)
     local guide=model.action and not model.dungeonName and not A.char.paused and not A.error
     T.guide=guide
     local current=(state.quests or {})[model.questId]
+    local batchPlan,exit=plan.taskBatch,plan.fallback
+    local exitStep=batchPlan and batchPlan.exitReason and exit and exit.questId==model.questId and exit.kind==model.kind and
+        not (A.char.paused or A.error or plan.maintenance or plan.serviceStop or batchPlan.waiting or A.Navigation.manual)
     local count=0;for _ in pairs(state.quests or {}) do count=count+1 end
     T.experience:SetText(A.char.paused and "已暂停" or model.dungeonName and (#model.rows.." 项") or "已接 "..count.." 项")
     local sequence=guide and routeSequence(state)
@@ -1867,6 +1870,9 @@ function UI:RenderTracker(along)
     T.focusLabel:SetTextColor(unpack(palette.gold))
     local place,name,area
     if model.kind and not A.error then place,name,area=destination(action,true) end
+    if exitStep and model.kind=="dungeonEnter" and action.siteName then
+        name=placeLabel((action.position or {}).label or (action.siteName.."入口"))
+    end
     name=model.dungeonName or name
     T.location:SetText(name or "当前行程");T.hasPlace=name~=nil
     setHUDIcon(T.actionIcon,currentIcon)
@@ -2003,9 +2009,17 @@ function UI:RenderTracker(along)
         guidance=model.instruction or ""
         if model.feedback then guidance=model.feedback..(guidance~="" and ("\n"..guidance) or "") end
     end
-    local exitReason=plan.taskBatch and plan.taskBatch.exitReason
-    if exitReason and not (A.char.paused or A.error or plan.maintenance or plan.serviceStop or plan.taskBatch.waiting) then
-        guidance=exitReason..(guidance~="" and ("\n"..guidance) or "")
+    local exitPrompt
+    if exitStep then
+        if exit.kind=="turnin" and current and current.ready then
+            exitPrompt=contactHint or model.destination and ("找"..model.destination.."交任务。")
+        elseif exit.kind=="dungeonEnter" and exit.siteName then
+            exitPrompt="回"..exit.siteName.."，"..(batchPlan.exitObjective or "完成剩余目标。")
+        end
+        if exitPrompt then
+            guidance=exitPrompt
+            lines[#lines+1]=batchPlan.exitReason
+        end
     end
     local reminder=model.bindingReminder
     local camp=A.CombatXP and A.CombatXP.hint
@@ -2014,9 +2028,9 @@ function UI:RenderTracker(along)
     local grind=A.CombatXP and A.CombatXP.grindHint
     if grind and not A.char.paused and not model.dungeonName then guidance=guidance..(guidance~="" and "\n" or "")..grind end
     self.body:SetMaxLines((reminder or grind or model.dungeonStep or model.runRoute) and 0 or 2)
-    T.guidance=guidance
+    T.guidance,T.exitPrompt=guidance,exitPrompt~=nil
     self.body:SetText(guidance)
-    self.body:SetTextColor(unpack((model.feedback or model.kind=="turnin") and palette.green or guide and palette.muted or palette.white))
+    self.body:SetTextColor(unpack((model.feedback or model.kind=="turnin") and palette.green or not exitPrompt and guide and palette.muted or palette.white))
     T.questTitle.detail=model.dungeonName and "点击查看副本任务详情" or (place and (place.."\n") or "")..table.concat(lines,"\n")
     renderObjectives(T.questTitle,T.objectiveFrame,T.objectives,
         (model.kind=="objective" or current and not current.ready) and model.objectives or {})
@@ -2612,6 +2626,8 @@ function UI:LayoutTracker()
     local preceding=0
     if travelling then
         preceding=layoutItinerary(placeBody(0))
+    elseif T.exitPrompt then
+        preceding=placeBody(0)
     end
     T.reward:ClearAllPoints();T.reward:SetPoint("TOPLEFT",bodyIndent,-preceding);T.reward:SetWidth(activeBodyW)
     local rewardInset=T.reward.icon:IsShown() and 14*scale or 0
@@ -2636,7 +2652,7 @@ function UI:LayoutTracker()
             else queueHeight=queueHeight+layoutRow(row,queueHeight) end
         end
     end
-    if not travelling then childHeight=placeBody(childHeight) end
+    if not travelling and not T.exitPrompt then childHeight=placeBody(childHeight) end
     T.footer:ClearAllPoints();T.footer:SetPoint("TOPLEFT",bodyIndent,-childHeight);T.footer:SetWidth(activeBodyW)
     T.footer:SetShown((T.footer:GetText() or "")~="")
     if T.footer:IsShown() then childHeight=childHeight+math.max(18*scale,T.footer:GetStringHeight()+spacing.gap*scale) end
