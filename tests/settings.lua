@@ -167,6 +167,37 @@ test("区域统计下的地图和列表联动，按当前任务阶段更新位�
     C_Map,C_MapExplorationInfo=oldMap,oldExploration;B.finish()
 end)
 
+test("详细面板各页共用可见的关闭按钮，浏览内容为按钮留出空间",function()
+    local B=setup(true)
+    local U=B.UI
+    local close=U.detailClose
+    assert(close:GetParent()==U.details and close:GetFrameLevel()>U.Browser.frame:GetFrameLevel())
+    eq(close.text:GetText(),"关闭 ×")
+    B.Diagnostics=function() return "运行状态" end
+    B.Services={Choices=function() return {} end,CanPick=function() return false end,CurrentAutomatic=function() end}
+    B.State.Status,B.Eligibility=A.State.Status,A.Eligibility
+    U.Chains.viewport.SetHorizontalScroll=function() end
+    assert(loadfile("Planner/Chains.lua"))("AiLeveling",B)
+    for id in pairs(U.tabs) do
+        U.details:Show()
+        U:SelectTab(id)
+        assert(close:IsShown() and close:IsEnabled(),id)
+        if U.Browser.frame:IsShown() then
+            local header=U.Browser.questHeader
+            local right=U.metrics.detailInset+header.point[2]+header:GetWidth()
+            local closeLeft=U.details:GetWidth()-U.metrics.guidePadding-close:GetWidth()
+            assert(right<=closeLeft-U.metrics.gap,id)
+        end
+        close:Click()
+        eq(U.details:IsShown(),false)
+    end
+    U:ShowText("报告内容","报告")
+    assert(close:IsShown())
+    close:Click()
+    eq(U.details:IsShown(),false)
+    B.finish()
+end)
+
 test("完整界面显示任务和详情，初始化失败显示可复制错误",function()
     local B=setup(true)
     B.Initialize=function(self) self.UI:Render() end

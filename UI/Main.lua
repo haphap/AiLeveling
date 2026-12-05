@@ -769,10 +769,6 @@ function UI:Create()
     self:Movable(self.details,"detailPosition")
     self.details:SetFrameStrata("DIALOG")
     self.details:Hide()
-    local close=self:ListButton(self.details,"×",26,function() self.details:Hide() end,"guideName")
-    close:SetSize(metrics.hit,metrics.hit)
-    self.detailClose=close
-    close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
     self.tabs = {}
     local side=CreateFrame("Frame",nil,self.details);self.sidebar=side;side:SetSize(168,600)
     side:SetPoint("TOPLEFT",0,0)
@@ -855,6 +851,11 @@ function UI:Create()
     self.Chains:Create(self.details)
     self.Services:Create(self.details)
     self.Browser:Create(self.details)
+    local close=self:ListButton(self.details,"关闭 ×",60,function() self.details:Hide() end,"guideBody")
+    close:SetPoint("TOPRIGHT",-metrics.guidePadding,-metrics.guidePadding)
+    close:SetFrameLevel(self.Browser.frame:GetFrameLevel()+1)
+    self:StyleButton(close,"secondary")
+    self.detailClose=close
     self.selectedTab = 1
     self.inCombat=InCombatLockdown()
     self:ApplyStyle()

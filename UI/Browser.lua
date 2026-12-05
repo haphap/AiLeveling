@@ -546,7 +546,8 @@ function B:Refresh(mode,reuse,opening)
         self.list:SetSize(listWidth,self.frame:GetHeight()-listY);self.child:SetWidth(listWidth)
         self.divider:ClearAllPoints();self.divider:SetPoint("TOPLEFT",split,0);self.divider:SetPoint("BOTTOMLEFT",split,0)
         self.questHeader:ClearAllPoints();self.questHeader:SetPoint("TOPLEFT",split+metrics.guidePadding,0)
-        local right=self.frame:GetWidth()-split-metrics.guidePadding-24
+        local closeGutter=A.UI.detailClose:GetWidth()+metrics.gap
+        local right=self.frame:GetWidth()-split-metrics.guidePadding-closeGutter
         self.questHeader:SetWidth(right);self.info:SetWidth(right);self.infoChild:SetWidth(right)
         self.title:SetWidth(right-28);self.detail:SetWidth(right)
         if modeChanged then self.list:SetVerticalScroll(0);self.info:SetVerticalScroll(0) end
