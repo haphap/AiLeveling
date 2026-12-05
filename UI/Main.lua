@@ -4,21 +4,24 @@ local UI = A.UI
 local backgroundAlpha=0.40 -- 60% transparent controls/hover
 local panelAlpha=0.80 -- 20% transparent obsidian panels
 UI.colors={
-    bg={14/255,15/255,18/255,panelAlpha},
-    panel={0,0,0,0}, button={31/255,32/255,38/255,backgroundAlpha}, buttonBorder={1,1,1,0.14},
-    primary={0.93,0.76,0.41,1}, primaryHover={0.98,0.84,0.52,1}, primaryBorder={1,0.91,0.68,0.55}, ink={0.085,0.070,0.045},
-    hover={0.24,0.24,0.26,backgroundAlpha}, selected={0.25,0.24,0.23,backgroundAlpha},
-    rowHover={0.27,0.27,0.28,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
-    hud={14/255,15/255,18/255,panelAlpha},
-    navigation={14/255,15/255,18/255,panelAlpha},
+    bg={11/255,12/255,15/255,panelAlpha},
+    sidebar={16/255,18/255,22/255}, surface={22/255,24/255,30/255,0.92},
+    elevated={30/255,33/255,41/255,0.96}, quiet={96/255,103/255,117/255},
+    rare={88/255,180/255,1}, rareFill={88/255,180/255,1,0.12}, routeFill={1,1,1,0.05},
+    panel={0,0,0,0}, button={22/255,24/255,30/255,backgroundAlpha}, buttonBorder={1,1,1,0.14},
+    primary={0.93,0.76,0.41,1}, primaryHover={0.98,0.84,0.52,1}, primaryBorder={1,0.91,0.68,0.55}, ink={20/255,16/255,6/255},
+    hover={30/255,33/255,41/255,backgroundAlpha}, selected={30/255,33/255,41/255,backgroundAlpha},
+    rowHover={30/255,33/255,41/255,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
+    hud={11/255,12/255,15/255,panelAlpha},
+    navigation={11/255,12/255,15/255,panelAlpha},
     card={1,1,1,0.05}, cardBorder={1,1,1,0.08},
     cardActive={0.24,0.52,0.63,0.16}, cardActiveBorder={0.38,0.66,0.79,0.26},
-    inputBorder={1,1,1,0.15},
+    inputBorder={1,1,1,0.08},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
-    white={244/255,246/255,252/255}, muted={169/255,168/255,172/255},
-    quest={1,0.84,0.45}, gold={0.95,0.79,0.42}, green={0.43,0.91,0.66}, blue={0.49,0.77,0.98}, purple={0.81,0.65,1},
+    white={236/255,238/255,242/255}, muted={156/255,163/255,176/255},
+    quest={242/255,201/255,76/255}, gold={0.95,0.79,0.42}, green={0.43,0.91,0.66}, blue={0.49,0.77,0.98}, purple={0.81,0.65,1},
     focus={0.27,0.78,0.90}, red={0.95,0.58,0.58},
-    line={1,1,1,0.10}, border={1,1,1,0.12},
+    line={1,1,1,0.06}, border={1,1,1,0.12},
     gearText={0.765,0.793,0.868},
 }
 local colors=UI.colors
@@ -51,7 +54,7 @@ function UI.DungeonQuestColor(level,dimmed)
 end
 
 UI.fontSizes={caption=12,body=14,task=15,heading=18,brand=18,title=20}
-local guideSizes={questHeading=19,dungeonHeading=25,guideMetric=21,guideStat=19,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
+local guideSizes={questHeading=19,dungeonHeading=22,dungeonQuest=14,guideMetric=21,guideStat=18,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
 local detailRoles={title="guideName",heading="guideName",task="guideAction",body="guideBody",caption="guideLabel"}
 local function inDetails(frame)
     if not UI.details then return false end
@@ -149,12 +152,12 @@ function UI:FlowText(label,raw,width,compact)
     if label:GetText()~=cache.text then label:SetText(cache.text) end
 end
 
-function UI:BodyLeading(label)
+function UI:BodyLeading(label,multiplier)
     local measure=self.textMeasure
     local face,size,flags=label:GetFont()
     measure:SetFont(face,size,flags)
     measure:SetText("国")
-    label:SetSpacing(math.max(0,math.floor(size*1.4+0.5)-measure:GetStringHeight()))
+    label:SetSpacing(math.max(0,math.floor(size*(multiplier or 1.4)+0.5)-measure:GetStringHeight()))
 end
 
 function UI:WindowScale()
@@ -194,19 +197,27 @@ function UI:StyleFont(entry)
         entry.text:SetShadowOffset(1,-1)
         entry.text:SetShadowColor(0,0,0,1)
     end
+    if not api and inDetails(entry.text) and GetLocale and GetLocale()=="zhCN" then
+        local registry=LibStub and LibStub("LibSharedMedia-3.0",true)
+        face=registry and (registry:Fetch("font","PingFang SC",true) or registry:Fetch("font","Microsoft YaHei",true)) or "Fonts\\ARHei.ttf"
+    end
     if entry.text.useNumberFont then face=media.."stat-digits.ttf" end
     if entry.heading then
         -- Add a subpixel stroke in the glyph colour while retaining the localized skin face.
         entry.text:SetShadowOffset(0.65,0)
-        entry.text:SetShadowColor(colors.white[1],colors.white[2],colors.white[3],0.8)
+        if entry.text.GetTextColor then
+            local r,g,b=entry.text:GetTextColor()
+            entry.text:SetShadowColor(r or 1,g or 1,b or 1,0.72)
+        end
     end
-    entry.text:SetFont(face,size*(A.settings.fontScale or 1),flags or "")
+    local applied=entry.text:SetFont(face,size*(A.settings.fontScale or 1),flags or "")
+    if not applied and entry.text:GetFont()~=face then entry.text:SetFont(STANDARD_TEXT_FONT,size*(A.settings.fontScale or 1),flags or "") end
 end
 
 function UI:RegisterFont(text,size,role,flags)
     local daylightRole=daylightRoles[size] or (type(size)=="number" and size<=12 and "small" or "body")
     local guide=guideSizes[size] or (inDetails(text) and guideSizes[detailRoles[size]])
-    local heading=size=="dungeonHeading"
+    local heading=size=="dungeonHeading" or size=="dungeonQuest"
     size=guide or self.fontSizes[size] or size
     self.fonts[#self.fonts+1]={text=text,size=size,role=role,flags=flags,daylightRole=daylightRole,guide=guide,heading=heading}
     text.fontEntry=self.fonts[#self.fonts]
@@ -661,10 +672,10 @@ function UI:Button(parent, label, width, callback, fontSize)
 end
 
 -- Flat list, sidebar and link controls share the same hover and selection surface.
-function UI:ListButton(parent,label,width,callback,role)
+function UI:ListButton(parent,label,width,callback,role,radius)
     local b=CreateFrame("Button",nil,parent)
     b:SetSize(width,metrics.button)
-    local fill=roundedFill(b,metrics.controlRadius)
+    local fill=roundedFill(b,radius or metrics.controlRadius)
     b.SetBackdropColor=function(_,...) tintFill(fill,...) end
     b.baseColor=colors.panel;b:SetBackdropColor(unpack(colors.panel))
     b.text=self:Text(b,role or "body");b.text:SetPoint("CENTER");b.text:SetText(label)
@@ -700,17 +711,27 @@ end
 function UI:StyleButton(b,variant,enabled)
     enabled=enabled~=false
     if variant=="primary" and enabled and not b.metal then
-        b.shadow=slicedTexture(b,"button-glow.tga",12,5,-8,-2)
+        b.shadow=slicedTexture(b,"button-glow.tga",25,16,-8,-2)
         b.shadow:SetVertexColor(0,0,0,0.5)
-        b.glow=slicedTexture(b,"button-glow.tga",12,5,-8)
-        b.glow:SetVertexColor(246/255,194/255,83/255)
+        b.glow=slicedTexture(b,"button-glow.tga",25,16,-7,-4)
+        b.glow:SetVertexColor(232/255,180/255,65/255,0.22)
         b.metal=slicedTexture(b,"pill.tga",7,0,-1)
         if b.metal.SetGradient and CreateColor then
-            b.metal:SetGradient("VERTICAL",CreateColor(207/255,160/255,56/255,1),CreateColor(247/255,215/255,116/255,1))
+            b.metal:SetGradient("VERTICAL",CreateColor(200/255,147/255,43/255,1),CreateColor(246/255,216/255,123/255,1))
         else b.metal:SetVertexColor(unpack(colors.primary)) end
-        b:HookScript("OnEnter",function() b.glow:SetAlpha(1);b.metal:SetAlpha(0.82) end)
-        b:HookScript("OnLeave",function() b.glow:SetAlpha(0.72);b.metal:SetAlpha(1) end)
-        b.glow:SetAlpha(0.72)
+        local function release()
+            if b.pressScale then b:SetScale(b.pressScale);b.pressScale=nil end
+        end
+        b:HookScript("OnMouseDown",function(_,button)
+            if button=="LeftButton" and b.metal:IsShown() and not b.pressScale then
+                b.pressScale=b.GetScale and b:GetScale() or 1
+                b:SetScale(b.pressScale*0.98)
+            end
+        end)
+        b:HookScript("OnMouseUp",release)
+        b:HookScript("OnHide",release)
+        b:HookScript("OnEnter",function() b.metal:SetAlpha(0.8) end)
+        b:HookScript("OnLeave",function() release();b.metal:SetAlpha(1) end)
     end
     if b.metal then
         local showFinish=enabled and variant=="primary"
@@ -872,9 +893,7 @@ function UI:Create()
     side:SetPoint("TOPLEFT",0,0)
     local sideFill=roundedFill(side,metrics.radius)
     side.fill=sideFill
-    self:BindBackground(sideFill,{0,0,0},"detailTransparency",function(texture,_,_,_,alpha)
-        tintFill(texture,0,0,0,alpha*0.35)
-    end)
+    self:BindBackground(sideFill,colors.sidebar,"detailTransparency",tintFill)
     local divider=self.details:CreateTexture(nil,"BACKGROUND")
     divider:SetPoint("TOPLEFT",169,0);divider:SetPoint("BOTTOMLEFT",169,0);divider:SetWidth(1)
     divider:SetColorTexture(unpack(colors.line))

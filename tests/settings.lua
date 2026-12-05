@@ -259,7 +259,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(current.fill.BOTTOMLEFT.texture,"Interface\\Buttons\\WHITE8X8");eq(current.rim.BOTTOMLEFT.shown,false)
     current:SetJoined(false,false)
     assert(current.fill.BOTTOMLEFT.texture:find("corner.tga",1,true));eq(current.rim.BOTTOMLEFT.shown,true)
-    eq(B.UI.Browser.search.inputCard.fill.TOPLEFT.color[4],0.40)
+    eq(B.UI.Browser.search.inputCard.fill.TOPLEFT.color[4],B.UI.colors.surface[4])
     for _,percent in ipairs({0,63,100}) do
         slider:SetValue(percent)
         B:NormalizeSettings(B.settings);B.UI.Settings:Refresh()
@@ -267,7 +267,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         local alpha=(100-percent)/100
         eq(B.UI.tracker.background.TOPLEFT.color[4],alpha);eq(B.UI.tracker.navBackground.TOPLEFT.color[4],alpha)
         eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],alpha);eq(B.UI.detailBackground.TOPLEFT.color[4],alpha)
-        eq(side.fill.TOPLEFT.color[4],alpha*0.35)
+        eq(side.fill.TOPLEFT.color[4],alpha)
         eq(B.UI.tracker.activeCardSurface.fill.TOPLEFT.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
         eq(B.UI.tracker.primaryPill.fillTexture.color[4],0.14*math.min(1,alpha/0.4))
         eq(B.UI.tracker.activeCardSurface.rim.edges[1].color[4],B.UI.colors.cardActiveBorder[4]*math.min(1,alpha/0.4))
@@ -381,7 +381,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         eq(button.fill.color[4],0)
         button.scripts.OnLeave(button);eq(button.fill.color[4],0)
     end
-    eq(B.UI.Browser.search.hiddenLayer,"BACKGROUND");eq(B.UI.Browser.search.fill.color[4],0.40)
+    eq(B.UI.Browser.search.hiddenLayer,"BACKGROUND");eq(B.UI.Browser.search.fill.color[4],B.UI.colors.surface[4])
     eq(B.UI.detailBackground.TOPLEFT.color[3],B.UI.colors.hud[3]);eq(B.UI.colors.selected[4],0.40)
     B.UI:TrackerMenu(B.UI.frame)
     local detailsLabel=B.UI.tracker.experience:IsShown() and "详细面板" or "详细面板 · "..B.UI.tracker.experience:GetText()

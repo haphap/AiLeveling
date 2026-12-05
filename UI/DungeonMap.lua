@@ -45,19 +45,24 @@ local loadingArt={
     [3109]=7963776, -- 密斯特曼托庄园
 }
 
+-- Sample the same crop at four two-unit offsets; all four layers share the hero's bounds.
+local heroOffsets={{-1,-1},{1,-1},{-1,1},{1,1}}
 function B:PaintDungeonHeader(instance,width,height)
     local file=loadingArt[instance]
-    local art=self.headerArt
-    if not file then art:Hide();return end
-    if art.file~=file then
-        art:SetTexture(file)
-        art.file=file
-    end
-    art:SetHeight(height)
-    -- The central band avoids the logo and frame of classic loading screens.
+    local hero=self.hero
+    hero:SetHeight(height)
+    hero.warm:SetShown(not file)
     local half=math.min(0.24,height/(2*math.max(1,width)))
-    art:SetTexCoord(0,1,0.53-half,0.53+half)
-    art:Show()
+    local dx,dy=2/math.max(1,width),4*half/height
+    for i,layer in ipairs(hero.layers) do
+        layer:SetShown(file~=nil)
+        if file then
+            if layer.file~=file then layer:SetTexture(file);layer.file=file end
+            local x,y=heroOffsets[i][1]*dx,heroOffsets[i][2]*dy
+            layer:SetTexCoord(dx+x,1-dx+x,0.53-half+y,0.53+half+y)
+        end
+    end
+    hero:Show()
 end
 
 local wings,wingLabels=A.Dungeon.atlasWings,A.Dungeon.wingLabels
@@ -269,15 +274,16 @@ function B:DungeonMap(view,e,groups,top,width,filter)
             local mask=canvas:CreateMaskTexture()
             mask:SetTexture("Interface\\AddOns\\AiLeveling\\Media\\map-mask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
             mask:SetAllPoints(canvas)
-            if mask.SetTextureSliceMargins then mask:SetTextureSliceMargins(6,6,6,6) end
+            if mask.SetTextureSliceMargins then mask:SetTextureSliceMargins(8,8,8,8) end
             canvas.mapMask=mask
             canvas.maskedTiles=0
         end
         local vignette=canvas:CreateTexture(nil,"ARTWORK",nil,1)
         vignette:SetAllPoints(canvas)
         vignette:SetTexture("Interface\\AddOns\\AiLeveling\\Media\\map-vignette.tga")
+        if vignette.SetTextureSliceMargins then vignette:SetTextureSliceMargins(42,42,42,42) end
         if canvas.mapMask then vignette:AddMaskTexture(canvas.mapMask) end
-        local rim=UI:Hairline(canvas,{0.025,0.03,0.04,0.8},6)
+        local rim=UI:Hairline(canvas,{11/255,12/255,15/255,0.8},8)
         for _,edge in ipairs(rim.edges) do edge:SetDrawLayer("OVERLAY",0) end
         atlas.canvas.pinHeading="副本地点";atlas.canvas.clusterOnly=true
         atlas.canvas.pinOrder={"entry","ready","active","open","site","boss"}

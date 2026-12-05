@@ -268,9 +268,9 @@ corner.resize((32, 32), Image.Resampling.LANCZOS).save(OUT / 'corner.tga')
 rim = Image.new('RGBA', (32*S, 32*S))
 ImageDraw.Draw(rim).ellipse((0, 0, 64*S-1, 64*S-1), outline='white', width=4*S)
 rim.resize((32, 32), Image.Resampling.LANCZOS).save(OUT / 'rim.tga')
-# Shared mask for the tiled dungeon map. The outer six pixels form its sliced corners.
+# Shared mask for the tiled dungeon map. The outer eight pixels form its sliced corners.
 mask = Image.new('RGBA', (512*S, 256*S))
-ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width-1, mask.height-1), radius=6*S, fill='white')
+ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width-1, mask.height-1), radius=8*S, fill='white')
 mask.resize((512, 256), Image.Resampling.LANCZOS).save(OUT / 'map-mask.tga')
 sky = Image.new('RGBA', (512, 64))
 draw = ImageDraw.Draw(sky)
@@ -351,13 +351,25 @@ for slot, name in enumerate(("compass", "entry", "class", "location", "professio
 panel.save(OUT / "panel-icons.tga")
 
 # Keep the centre of the parchment untouched; the shade follows the inside edge.
-vignette = Image.new("RGBA", (256, 256))
-for y in range(256):
-    for x in range(256):
-        dx, dy = min(x, 255-x), min(y, 255-y)
-        edge = 1 - (1 - math.exp(-dx/8)) * (1 - math.exp(-dy/11))
-        vignette.putpixel((x, y), (20, 15, 11, round(106*edge)))
+# The sliced border stays 42 UI units wide at every map size.
+vignette = Image.new("RGBA", (128, 128))
+def shade(distance):
+    t = min(1, distance/42)
+    return (1-t)**2 * (1+2*t) * 0.86
+
+for y in range(128):
+    for x in range(128):
+        dx, dy = min(x, 127-x), min(y, 127-y)
+        alpha = 1 - (1-shade(dx))*(1-shade(dy))
+        vignette.putpixel((x, y), (11, 12, 15, round(255*alpha)))
 vignette.save(OUT / 'map-vignette.tga')
+
+warm = Image.new("RGBA", (128, 64))
+for y in range(64):
+    for x in range(128):
+        falloff = math.exp(-((x-83)/49)**2 - (y/48)**2) * (1-y/63)
+        warm.putpixel((x, y), (169, 108, 53, round(255*falloff)))
+warm.save(OUT / 'hero-warm.tga')
 
 cap = Image.new("RGBA", (32*S,8*S))
 ImageDraw.Draw(cap).rounded_rectangle((0,0,cap.width-1,cap.height-1), radius=4*S, fill="white")
@@ -367,10 +379,10 @@ cap.resize((32,8), Image.Resampling.LANCZOS).save(OUT / 'bar-mask.tga')
 chip = Image.new("RGBA", (16*S,16*S))
 ImageDraw.Draw(chip).rounded_rectangle((0,0,chip.width-1,chip.height-1), radius=7*S, fill="white")
 chip.resize((16,16), Image.Resampling.LANCZOS).save(OUT / 'pill.tga')
-glow = Image.new("L", (32*S,32*S))
-ImageDraw.Draw(glow).rounded_rectangle((5*S,5*S,27*S-1,27*S-1), radius=6*S, fill=86)
+glow = Image.new("L", (64*S,64*S))
+ImageDraw.Draw(glow).rounded_rectangle((16*S,16*S,48*S-1,48*S-1), radius=6*S, fill=255)
 halo = Image.new("RGBA", glow.size, "white")
-halo.putalpha(glow.filter(ImageFilter.GaussianBlur(2*S)))
-halo.resize((32,32), Image.Resampling.LANCZOS).save(OUT / 'button-glow.tga')
+halo.putalpha(glow.filter(ImageFilter.GaussianBlur(7*S)))
+halo.resize((64,64), Image.Resampling.LANCZOS).save(OUT / 'button-glow.tga')
 
 print('Generated UI textures in Media/')

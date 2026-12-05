@@ -96,7 +96,14 @@ function B:Create(parent)
     divider:SetPoint("TOPLEFT",410,0);divider:SetPoint("BOTTOMLEFT",410,0);divider:SetWidth(1)
     divider:SetColorTexture(unpack(colors.line));self.divider=divider
     self.summary=A.UI:Text(self.frame,"body",colors.muted);self.summary:SetPoint("TOPLEFT");self.summary:SetWidth(392)
-    self.search=A.UI:Input(self.frame,{search=true})
+    local directoryBackdrop=CreateFrame("Frame",nil,self.frame)
+    directoryBackdrop:SetFrameLevel(parent:GetFrameLevel());directoryBackdrop:EnableMouse(false)
+    directoryBackdrop:SetAllPoints(self.frame)
+    self.directoryFill=directoryBackdrop:CreateTexture(nil,"BACKGROUND",nil,-7)
+    self.directoryFill:SetPoint("TOPLEFT",-metrics.guidePadding,metrics.guidePadding)
+    self.directoryFill:SetPoint("BOTTOMLEFT",-metrics.guidePadding,-metrics.bottom)
+    A.UI:BindBackground(self.directoryFill,colors.sidebar,"detailTransparency",self.directoryFill.SetColorTexture)
+    self.search=A.UI:Input(self.frame,{search=true},colors.surface)
     self.search:SetPoint("TOPLEFT",0,-32);self.search:SetSize(392,28);self.search:SetAutoFocus(false)
     A.UI:RegisterFont(self.search,"body")
     self.search:SetTextColor(unpack(colors.white))
@@ -120,7 +127,7 @@ function B:Create(parent)
     local shade=fade:CreateTexture(nil,"OVERLAY")
     shade:SetAllPoints();shade:SetTexture("Interface\\Buttons\\WHITE8X8")
     if shade.SetGradient and CreateColor then
-        A.UI:BindBackground(shade,colors.hud,"detailTransparency",function(t,r,g,b,alpha)
+        A.UI:BindBackground(shade,colors.sidebar,"detailTransparency",function(t,r,g,b,alpha)
             t:SetGradient("VERTICAL",CreateColor(r,g,b,math.min(1,alpha*1.25)),CreateColor(r,g,b,0))
         end)
         self.listFade=fade
@@ -128,16 +135,30 @@ function B:Create(parent)
     fade:Hide()
     self.list:SetScript("OnVerticalScroll",function(_,offset) self:DrawRows(offset) end)
     self.questHeader=CreateFrame("Frame",nil,self.frame)
-    self.headerArt=self.frame:CreateTexture(nil,"BACKGROUND",nil,1)
-    self.headerArt:SetPoint("TOPLEFT",self.questHeader,"TOPLEFT")
-    self.headerArt:SetPoint("TOPRIGHT",self.questHeader,"TOPRIGHT")
-    A.UI:BindBackground(self.headerArt,colors.bg,"detailTransparency",function(t,_,_,_,alpha)
-        local strength=0.22*math.min(1,alpha/0.8)
-        if t.SetGradient and CreateColor then
-            t:SetGradient("VERTICAL",CreateColor(1,1,1,0),CreateColor(1,1,1,strength))
-        else t:SetAlpha(strength) end
+    self.hero=CreateFrame("Frame",nil,self.frame)
+    self.hero:SetFrameLevel(self.frame:GetFrameLevel());self.hero:EnableMouse(false)
+    self.hero:SetPoint("TOPLEFT",self.questHeader,"TOPLEFT")
+    self.hero:SetPoint("TOPRIGHT",self.questHeader,"TOPRIGHT")
+    self.hero.layers={}
+    for i=1,4 do
+        local layer=self.hero:CreateTexture(nil,"BACKGROUND")
+        layer:SetAllPoints(self.hero)
+        self.hero.layers[i]=layer
+    end
+    self.hero.warm=self.hero:CreateTexture(nil,"BACKGROUND")
+    self.hero.warm:SetAllPoints(self.hero)
+    self.hero.warm:SetTexture("Interface\\AddOns\\AiLeveling\\Media\\hero-warm.tga")
+    A.UI:BindBackground(self.hero,colors.bg,"detailTransparency",function(hero,_,_,_,alpha)
+        local opacity=0.22*math.min(1,alpha/0.8)
+        local perLayer=1-(1-opacity)^0.25
+        for _,t in ipairs(hero.layers) do
+            if t.SetGradient and CreateColor then
+                t:SetGradient("VERTICAL",CreateColor(1,1,1,0),CreateColor(1,1,1,perLayer))
+            else t:SetAlpha(perLayer) end
+        end
+        hero.warm:SetAlpha(opacity)
     end)
-    self.headerArt:Hide()
+    self.hero:Hide()
     enableDetailLinks(self.questHeader)
     self.questStatus=A.UI:StatusPill(self.questHeader,"detailTransparency")
     self.questStatus.label=A.UI:Text(self.questStatus,"guideNote",colors.blue)
@@ -463,6 +484,7 @@ function B:Refresh(mode,reuse,opening)
     local focused=mode=="quest"
     self.summary:SetShown(not focused);self.search:SetShown(not focused)
     self.searchHint:SetShown(not focused and (not self.query or self.query==""))
+    self.directoryFill:SetShown(mode==4)
     self.list:SetShown(not focused);self.divider:SetShown(not focused)
     local hasStatusFilters=not focused and mode~=4 and mode~=10
     for _,btn in ipairs(self.statusFilters) do
@@ -542,6 +564,7 @@ function B:Refresh(mode,reuse,opening)
     end
     self.summary:SetText(summary)
     local listWidth=mode==4 and math.min(184,math.max(156,156*scale)) or 256
+    self.directoryFill:SetWidth(listWidth+2*metrics.guidePadding)
     self.summary:SetWidth(listWidth)
     local headingHeight=A.UI.detailHeading:GetStringHeight()
     A.UI:LayoutDetailRule(listWidth,headingHeight)
@@ -599,9 +622,11 @@ function B:Refresh(mode,reuse,opening)
 end
 
 local function markRow(row,selected)
-    row.baseColor=selected and colors.selected or colors.panel
+    row.baseColor=selected and (row.entry.dungeon and colors.elevated or colors.selected) or colors.panel
     row:SetBackdropColor(unpack(row.baseColor))
     row.marker:SetShown(selected)
+    row.marker:SetWidth(row.entry.dungeon and 3 or 2.5)
+    row.innerGold:SetShown(selected and row.entry.dungeon)
     if row.selectRim then row.selectRim:SetShown(selected and not row.entry.dungeon) end
     if row.line then row.line:SetShown(not selected and not row.entry.dungeon) end
 end
@@ -610,7 +635,10 @@ function B:DrawRows(offset)
     local rows,pitch=self.filtered,self.rowPitch
     if not rows or not pitch then return end
     local width=self.child:GetWidth()
-    if self.listFade then self.listFade:SetShown(self.mode==4 and offset+self.list:GetHeight()+1<#rows*pitch) end
+    if self.listFade then
+        self.listFade:SetHeight(self.list:GetHeight()*0.12)
+        self.listFade:SetShown(self.mode==4 and offset+self.list:GetHeight()+1<#rows*pitch)
+    end
     local first=math.max(1,math.floor(offset/pitch)+1)
     local last=math.min(#rows,math.ceil((offset+self.list:GetHeight())/pitch))
     local scale=A.UI:FontScale()
@@ -628,6 +656,12 @@ function B:DrawRows(offset)
             row.sub=A.UI:Text(row,"guideNote",colors.muted);row.sub:SetMaxLines(1)
             row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("BOTTOMLEFT",metrics.indent+metrics.gap,0);row.line:SetPoint("BOTTOMRIGHT",-8,0);row.line:SetHeight(1)
             row.line:SetColorTexture(unpack(colors.line))
+            row.innerGold=row:CreateTexture(nil,"BORDER")
+            row.innerGold:SetPoint("TOPLEFT",3,-2);row.innerGold:SetPoint("BOTTOMLEFT",3,2);row.innerGold:SetWidth(22)
+            row.innerGold:SetColorTexture(1,1,1,1)
+            if row.innerGold.SetGradient and CreateColor then
+                row.innerGold:SetGradient("HORIZONTAL",CreateColor(0.96,0.78,0.36,0.12),CreateColor(0.96,0.78,0.36,0))
+            else row.innerGold:SetColorTexture(0.96,0.78,0.36,0.04) end
             row.selectRim=A.UI:Hairline(row,colors.cardBorder)
             row.selectRim:SetShown(false)
             row.marker=row:CreateTexture(nil,"ARTWORK");row.marker:SetPoint("TOPLEFT",0,-metrics.controlRadius);row.marker:SetPoint("BOTTOMLEFT",0,metrics.controlRadius);row.marker:SetWidth(2.5)
@@ -644,7 +678,7 @@ function B:DrawRows(offset)
                 self:Detail()
             end)
             row:HookScript("OnEnter",function(f)
-                f:SetBackdropColor(unpack(colors.rowHover))
+                f:SetBackdropColor(unpack(f.entry.dungeon and colors.elevated or colors.rowHover))
                 GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(f.entry.questId and A.UI.QuestName(f.entry.title,f.entry.dimmed) or f.entry.title)
                 GameTooltip:AddLine(f.entry.sub or "",0.85,0.9,1,true);GameTooltip:Show()
             end)
@@ -711,6 +745,7 @@ end
 function B:PlaceActions(y,rightAligned,rightInset)
     rightInset=rightInset or 0
     local width=self.info:GetWidth()-rightInset
+    local actionGap=rightAligned and self.mode==4 and 10*A.UI:FontScale() or metrics.gap
     local x,bottom=0,y
     for _,button in ipairs(self.buttons) do
         if button:IsShown() then
@@ -721,7 +756,7 @@ function B:PlaceActions(y,rightAligned,rightInset)
             button:ClearAllPoints()
             if rightAligned then button:SetPoint("TOPRIGHT",-rightInset-x,-y) else button:SetPoint("TOPLEFT",x,-y) end
             button:SetSize(w,math.max(metrics.button,math.ceil(button.text:GetStringHeight())+10))
-            x=x+w+metrics.gap;bottom=math.max(bottom,y+button:GetHeight()+metrics.gap)
+            x=x+w+actionGap;bottom=math.max(bottom,y+button:GetHeight()+metrics.gap)
         end
     end
     return bottom
@@ -729,19 +764,30 @@ end
 
 function B:LayoutPageHeading(withActions)
     local close=A.UI.detailClose
-    local inset=close:GetWidth()+(self.mode==4 and metrics.section+metrics.gap or metrics.gap)*A.UI:FontScale()
+    local scale=A.UI:FontScale()
+    local dungeon=withActions and self.mode==4
+    local actionGap=dungeon and 10*scale or metrics.gap
+    local inset=close:GetWidth()+(dungeon and 29 or metrics.gap)*scale
+    if not self.closeDivider then
+        self.closeDivider=self.questHeader:CreateTexture(nil,"ARTWORK")
+        self.closeDivider:SetColorTexture(unpack(colors.line))
+    end
+    self.closeDivider:SetPoint("RIGHT",close,"LEFT",-14*scale,0)
+    self.closeDivider:SetSize(1,18*scale)
+    self.closeDivider:Hide()
     local available=self.info:GetWidth()-inset
     self.title:SetWidth(available)
-    local height=math.max(close:GetHeight(),self.title:GetStringHeight())
+    local height=math.max(close:GetHeight(),self.title:GetStringHeight(),dungeon and 22*1.2*scale or 0)
     if withActions then
         local needed=0
         for _,button in ipairs(self.buttons) do
             if button:IsShown() then
                 button.text:SetWidth(0)
-                needed=needed+math.ceil(button.text:GetStringWidth())+26+metrics.gap
+                needed=needed+math.ceil(button.text:GetStringWidth())+26+actionGap
             end
         end
         if self.title:GetStringWidth()+needed<=available then
+            self.closeDivider:SetShown(dungeon)
             self.title:SetWidth(available-needed)
             height=math.max(height,self:PlaceActions(0,true,inset)-metrics.gap)
         else
@@ -785,19 +831,11 @@ local function newProgressChart(self,parent,states,labels,onFilter)
     chart.compact=onFilter~=nil
     chart.cards,chart.labels,chart.values,chart.segments,chart.legend={},{},{},{},{}
     for i,label in ipairs(labels) do
-        local box
-        if chart.compact then
-            box=A.UI:RoundedRegion(chart)
-            A.UI:BindBackground(box,colors.card,"detailTransparency",function(surface,_,_,_,alpha)
-                surface:SetBackdropColor(1,1,1,colors.card[4]*math.min(1,alpha/0.4))
-            end)
-        else
-            box=CreateFrame("Frame",nil,chart)
-            A.UI:CardSurface(box,colors.card,colors.cardBorder,"detailTransparency")
-        end
+        local box=CreateFrame("Frame",nil,chart)
+        A.UI:CardSurface(box,chart.compact and colors.surface or colors.card,colors.cardBorder,"detailTransparency")
         chart.cards[i]=box
-        chart.labels[i]=A.UI:Text(box,"guideNote",colors.muted);chart.labels[i]:SetText(label)
-        chart.values[i]=A.UI:Text(box,chart.compact and "guideStat" or "guideMetric",i==3 and colors.gold or colors.white)
+        chart.labels[i]=A.UI:Text(box,"guideNote",chart.compact and colors.quiet or colors.muted);chart.labels[i]:SetText(label)
+        chart.values[i]=A.UI:Text(box,chart.compact and "guideStat" or "guideMetric",not chart.compact and i==3 and colors.gold or colors.white)
     end
     chart.barTrack=chart:CreateTexture(nil,"BACKGROUND")
     chart.barTrack:SetColorTexture(1,1,1,0.08)
@@ -823,8 +861,8 @@ local function newProgressChart(self,parent,states,labels,onFilter)
             chart.filter=chart.filter~=key and key or nil
             if onFilter then onFilter() else self.info:SetVerticalScroll(0) end
             self:Detail()
-        end,"guideLabel")
-        if chart.compact then b.rim=A.UI:Hairline(b,colors.cardActiveBorder);b.rim:SetShown(false) end
+        end,"guideLabel",chart.compact and 12)
+        if chart.compact then b.rim=A.UI:Hairline(b,{1,1,1,0.2},12);b.rim:SetShown(false) end
         b:HookScript("OnEnter",function(button)
             GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
             GameTooltip:SetText(chart.filter==key and "清除筛选" or not button:IsEnabled() and "暂无"..status.label.."任务" or "只看"..status.label.."任务")
@@ -848,7 +886,7 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
     local padX,padY=10*scale,7*scale
     local cardWidth=math.floor((width-2*gap)/3)
     chart:SetPoint("TOPLEFT",0,-top);chart:SetWidth(width);chart:Show()
-    local bottom=0
+    local bottom=chart.compact and 46*scale or 0
     for i,value in ipairs(values) do
         local box,label,number=chart.cards[i],chart.labels[i],chart.values[i]
         label:ClearAllPoints();number:ClearAllPoints()
@@ -905,9 +943,9 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
         if chart.compact then
             local selected=chart.filter==status.key
             local enabled=count>0 or selected
-            button:SetEnabled(enabled);button:SetAlpha(enabled and 1 or 0.45)
+            button:SetEnabled(enabled);button:SetAlpha(count>0 and 1 or 0.4)
             button.rim:SetShown(selected)
-            button.baseColor=selected and colors.cardActive or colors.panel
+            button.baseColor=selected and colors.elevated or colors.surface
             button:SetBackdropColor(unpack(button.baseColor))
         end
     end
@@ -1003,7 +1041,8 @@ function B:Detail()
     self.goals:Hide();self.goalsWrap:Hide();self.goalHeading:Hide();self.detailWrap:Hide();if self.meta then self.meta:Hide() end
     for _,box in ipairs(self.questKPIs or {}) do box:Hide() end
     local e=self.selected
-    self.headerArt:Hide()
+    self.hero:Hide()
+    if self.closeDivider then self.closeDivider:Hide() end
     self.title=e and e.dungeon and self.dungeonTitle or self.pageTitle
     self.dungeonTitle:SetShown(self.title==self.dungeonTitle)
     self.pageTitle:SetShown(self.title==self.pageTitle)
@@ -1502,7 +1541,7 @@ local function dungeonQuestText(task)
         elseif A.Data.db and A.Data.db.Quest then goals=A.Data.db.Quest.Get(id,"objectivesText") or {} end
     end
     local function field(label,value)
-        if value and value~="" then lines[#lines+1]=color(muted,label).."\n"..value end
+        if value and value~="" then lines[#lines+1]={label=label,value=value} end
     end
     field("目标",table.concat(goals," / "))
     local function contact(group)
@@ -1529,10 +1568,39 @@ local function dungeonQuestText(task)
         end
     end
     local itemGroups={}
-    for _,reward in ipairs(rewardLines(q,itemGroups)) do lines[#lines+1]=reward end
-    local detailsLink=color(blue,"|Hquest:"..id..":0|h任务原文与详情 >|h")..
+    for _,reward in ipairs(rewardLines(q,itemGroups)) do lines[#lines+1]={value=reward} end
+    local detailsLink=color(muted,"|Hquest:"..id..":0|h任务原文与详情 >|h")..
         (hasChain and "    "..color(blue,"|Hailchain:"..id.."|h完整任务链 >|h") or "")
-    return table.concat(lines,"\n\n"),itemGroups,detailsLink
+    return lines,itemGroups,detailsLink
+end
+
+local function layoutQuestFields(row,fields,left,top,width,scale)
+    if not row.facts then
+        row.facts=CreateFrame("Frame",nil,row)
+        row.facts.fields={}
+        enableDetailLinks(row.facts)
+    end
+    local block=row.facts
+    block:SetPoint("TOPLEFT",left,-top)
+    local y=0
+    for i,field in ipairs(fields) do
+        local line=block.fields[i]
+        if not line then
+            line={label=A.UI:Text(block,"guideNote",colors.quiet),body=A.UI:Text(block,"guideBody",colors.white)}
+            block.fields[i]=line
+        end
+        line.label:SetShown(field.label~=nil)
+        if field.label then
+            line.label:SetPoint("TOPLEFT",0,-y);line.label:SetText(field.label)
+            y=y+line.label:GetStringHeight()+metrics.tight*scale
+        end
+        line.body:SetPoint("TOPLEFT",0,-y);line.body:SetWidth(width);line.body:Show()
+        A.UI:BodyLeading(line.body,1.55);A.UI:FlowText(line.body,field.value,width)
+        y=y+line.body:GetStringHeight()+metrics.gap*scale
+    end
+    for i=#fields+1,#block.fields do block.fields[i].label:Hide();block.fields[i].body:Hide() end
+    block:SetSize(width,math.max(1,y));block:SetShown(#fields>0)
+    return top+y
 end
 
 local function layoutQuestRewards(row,groups,link,left,top,width,scale)
@@ -1548,7 +1616,7 @@ local function layoutQuestRewards(row,groups,link,left,top,width,scale)
     local pad=metrics.iconGap*scale
     local y,count=0,0
     for i,group in ipairs(groups) do
-        local heading=block.headings[i] or A.UI:Text(block,"caption",colors.muted)
+        local heading=block.headings[i] or A.UI:Text(block,"guideNote",colors.quiet)
         block.headings[i]=heading
         heading:SetPoint("TOPLEFT",0,-y);heading:SetText(group.label);heading:Show()
         y=y+heading:GetStringHeight()+gap
@@ -1561,8 +1629,9 @@ local function layoutQuestRewards(row,groups,link,left,top,width,scale)
                     SetItemRef(button.item,button.link,"LeftButton")
                 end,"guideLabel")
                 tag.text:SetWordWrap(false);tag.text:SetMaxLines(1)
-                tag.baseColor=colors.pillActive
-                tag:SetBackdropColor(unpack(tag.baseColor));tag.text:SetTextColor(0.75,0.89,1)
+                tag.baseColor=colors.rareFill
+                tag:SetBackdropColor(unpack(tag.baseColor));tag.text:SetTextColor(unpack(colors.rare))
+                A.UI:Hairline(tag,{colors.rare[1],colors.rare[2],colors.rare[3],0.22})
                 tag:HookScript("OnEnter",function(button)
                     GameTooltip:SetOwner(button,"ANCHOR_RIGHT");GameTooltip:SetHyperlink(button.item);GameTooltip:Show()
                 end)
@@ -1706,7 +1775,7 @@ function B:DungeonDetail(e)
     local note
     if not known then note="正在核对副本任务…" end
     y=drawProgressChart(chart,y,width,stepCounts,#steps,values,note)
-    self:PaintDungeonHeader(e.dungeon.instanceId,width,self.questHeader:GetHeight()+y)
+    self:PaintDungeonHeader(e.dungeon.instanceId,width,170*A.UI:FontScale())
     local hint=not A.state.inInstance and A.state.instanceEntryError or current and
         (batch.returning and "任务已交齐，离开副本后继续练级。" or batch.waiting and "等队时做附近任务；集合后点击「出发去副本」。")
     local journey=choices and plan.taskBatch.journey
@@ -1849,7 +1918,7 @@ function B:DungeonQuestList(view,e,width)
         local i=offset+slot
         local task,row=tasks[i],view.rows[slot]
         if not row then
-            row=A.UI:ListButton(view.questContent,"",width,function() end,"task")
+            row=A.UI:ListButton(view.questContent,"",width,function() end,"dungeonQuest")
             enableDetailLinks(row)
             row.baseColor=colors.panel;row:SetBackdropColor(0,0,0,0)
             row.text:ClearAllPoints();row.text:SetWordWrap(true)
@@ -1858,8 +1927,8 @@ function B:DungeonQuestList(view,e,width)
             row.levelBg:SetBackdropColor(1,1,1,0.07)
             row.status=A.UI:Text(row,"caption");row.status:SetJustifyH("RIGHT")
             row.meta=A.UI:Text(row,"caption",colors.muted)
-            row.line=row:CreateTexture(nil,"ARTWORK");row.line:SetPoint("TOPLEFT");row.line:SetPoint("TOPRIGHT");row.line:SetHeight(1)
-            row.line:SetColorTexture(unpack(colors.line))
+            row.line=row:CreateTexture(nil,"HIGHLIGHT");row.line:SetPoint("TOPLEFT",metrics.controlRadius,0);row.line:SetPoint("TOPRIGHT",-metrics.controlRadius,0);row.line:SetHeight(1)
+            row.line:SetColorTexture(unpack(colors.cardBorder))
             row:RegisterForClicks("LeftButtonUp","RightButtonUp")
             row:SetScript("OnClick",function(f,button)
                 if button=="RightButton" then A.UI:TrackerMenu(f)
@@ -1871,7 +1940,7 @@ function B:DungeonQuestList(view,e,width)
             end)
             row:HookScript("OnLeave",function(f) f:SetBackdropColor(unpack(f.baseColor));GameTooltip:Hide() end)
             row:HookScript("OnEnter",function(f)
-                f:SetBackdropColor(unpack(colors.rowHover))
+                f:SetBackdropColor(unpack(colors.elevated))
                 local task=f.task
                 GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(task.title,A.UI.DungeonQuestColor(task.questLevel,task.group==5 or f.deferred))
                 GameTooltip:AddLine(A.UI.DungeonPickupStatus(task,A.state),unpack(tones[task.group]))
@@ -1894,8 +1963,11 @@ function B:DungeonQuestList(view,e,width)
                 GameTooltip:Hide()
                 local ok,why=A.Dungeon:ContinueTask(self.selected.dungeon,row.questId,true)
                 self.message=not ok and why or nil;self:Refresh(self.mode)
-            end,"caption")
+            end,"caption",12)
             row.route.text:ClearAllPoints()
+            row.route.icon=A.UI:Text(row.route,"caption",colors.blue)
+            row.route.icon:SetPoint("RIGHT",row.route.text,"LEFT",-metrics.tight,0)
+            row.route.icon:SetText(A.UI:Icon("location",12))
             row.route.text:SetWordWrap(true);row.route.text:SetJustifyH("LEFT");row.route.text:SetTextColor(unpack(colors.blue))
             row.route:SetScript("OnEnter",function(f)
                 if f:IsEnabled() then f:SetBackdropColor(unpack(colors.hover)) end
@@ -1910,14 +1982,14 @@ function B:DungeonQuestList(view,e,width)
             local q=A.Data:GetQuest(task.id,A.state)
             if q then A.Gear.TaskBenefits(task,q,A.state,A.Data);task.gearRead=true end
         end
-        row.baseColor=expanded and colors.selected or colors.panel;row:SetBackdropColor(unpack(row.baseColor))
+        row.baseColor=expanded and colors.surface or colors.panel;row:SetBackdropColor(unpack(row.baseColor))
         local rowTop=row.line:GetHeight()+gap
         row.icon:ClearAllPoints();row.icon:SetPoint("RIGHT",row.text,"LEFT",-metrics.iconGap*scale,0)
         local stacked=width<180*scale
         local statusWidth=math.min(width*.34,58*scale)
         local left=(14+metrics.iconGap)*scale
         local inner=width-left-gap
-        row.text:SetWidth(inner-(stacked and 0 or statusWidth+gap));row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
+        row.text:SetWidth(inner-(stacked and 0 or statusWidth+gap));row.text:SetText(task.title);row.text:SetTextColor(unpack((task.group==5 or row.deferred) and colors.muted or colors.quest))
         local active=(A.state.quests or {})[task.id]
         local icon=task.group==5 and "done" or A.UI.QuestIcon(task.group==1 and "turnin" or task.group==2 and "objective" or "accept",nil,active and active.objectives)
         row.icon:SetText(A.UI:Icon(icon,14))
@@ -1950,26 +2022,23 @@ function B:DungeonQuestList(view,e,width)
         row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",left,-h)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
         if expanded then
-            if not row.facts then row.facts=A.UI:Text(row,"body",colors.white) end
-            local text,itemGroups,link=dungeonQuestText(task)
-            row.facts:SetWidth(inner);row.facts:ClearAllPoints();row.facts:SetPoint("TOPLEFT",left,-h)
-            A.UI:BodyLeading(row.facts);A.UI:FlowText(row.facts,text,inner);row.facts:SetShown(text~="")
-            if text~="" then h=h+row.facts:GetStringHeight()+gap end
+            local fields,itemGroups,link=dungeonQuestText(task)
+            h=layoutQuestFields(row,fields,left,h,inner,scale)
             h=layoutQuestRewards(row,itemGroups,link,left,h,inner,scale)
         elseif row.facts then row.facts:Hide();row.rewardBlock:Hide() end
         if row.route then row.route:SetShown(direction~=nil) end
         if direction then
             local canGuide=A.Dungeon.CanContinueTask(task) and not A.refreshAt
             row.route:SetEnabled(canGuide)
-            row.route.baseColor=canGuide and colors.pillActive or colors.card
+            row.route.baseColor=canGuide and colors.routeFill or colors.card
             row.route:SetBackdropColor(unpack(row.route.baseColor))
             local tone=task.allowed and task.group==3 and A.UI.StarterTone(task.pickupItem)
             row.route.text:SetTextColor(unpack(canGuide and (colors[tone] or colors.blue) or colors.muted))
-            row.route.text:SetWidth(0);row.route.text:SetText(A.UI:Icon("location",12).." "..direction)
+            row.route.text:SetWidth(0);row.route.text:SetText(direction)
             local textWidth=math.min(inner-2*gap,math.ceil(row.route.text:GetStringWidth())+1)
-            row.route.text:SetWidth(textWidth);row.route.text:SetPoint("LEFT",gap,0)
-            row.route:ClearAllPoints();row.route:SetPoint("TOPLEFT",left,-h)
-            row.route:SetSize(textWidth+2*gap,math.max(metrics.hit*scale,row.route.text:GetStringHeight()+2*titleGap))
+            row.route.text:SetWidth(textWidth);row.route.text:SetPoint("LEFT",left,0)
+            row.route:ClearAllPoints();row.route:SetPoint("TOPLEFT",0,-h)
+            row.route:SetSize(textWidth+left+gap,math.max(metrics.hit*scale,row.route.text:GetStringHeight()+2*titleGap))
             h=h+row.route:GetHeight()
         end
         h=h+8

@@ -117,6 +117,12 @@ def main():
                 if row.get('rotation'):
                     asset = asset.rotate(math.degrees(row['rotation']), resample=Image.Resampling.BICUBIC)
                 overlay.alpha_composite(asset, (round(x), round(y)))
+            elif gradient and gradient[0] == 'HORIZONTAL':
+                _, left, right = gradient
+                for dx in range(math.ceil(w)):
+                    t = dx / max(1, math.ceil(w)-1)
+                    rgba = [a + (b-a)*t for a,b in zip(left,right)]
+                    d.line((x+dx, y, x+dx, y+h), fill=color(rgba))
             elif gradient and gradient[0] == 'VERTICAL':
                 _, bottom, top = gradient
                 for dy in range(math.ceil(h)):

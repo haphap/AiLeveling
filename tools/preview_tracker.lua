@@ -611,8 +611,8 @@ if A.previewTab then
         end
         assert(pickup and view.pages>=1)
         if not pickup.facts or not pickup.facts:IsShown() then pickup:Click() end
-        assert(pickup.facts:GetText():gsub("\n",""):find("矿业工会会员卡",1,true))
-        assert(pickup.facts:GetText():find("维尔德·蓟草",1,true))
+        assert(pickup.facts.fields[1].body:GetText():gsub("\n",""):find("矿业工会会员卡",1,true))
+        assert(pickup.facts.fields[2].body:GetText():find("维尔德·蓟草",1,true))
         local tags=pickup.rewardBlock.tags
         assert(#tags==3 and tags[2].item=="item:2036" and tags[2].text:GetText()=="[陈旧的矿工手套]")
         assert(tags[2].text:GetStringWidth()<=tags[2]:GetWidth() and view.questScroll:GetWidth()>=315)

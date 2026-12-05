@@ -721,14 +721,14 @@ test("副本接取清单在详情与跟踪框同步区分缺项、前置与交�
         eq(U.tracker.model.queueLabel,summary)
     end
     refresh("已接 6/7 · 待接 1 · 已交 0");eq(U.tracker.rows[1].questId,7);assert(U.tracker.rows[1].progress.value:find("接取人",1,true))
-    eq(view.rows[1].text.color[2],.5);eq(U.tracker.rows[1].title.color[2],.5)
+    eq(view.rows[1].text.color[2],U.colors.quest[2]);eq(U.tracker.rows[1].title.color[2],.5)
     rows[7].group=1;s.quests[7]={ready=true,objectives={}}
     refresh("已接 7/7 · 待接 0 · 已交 0");view.nextPage:Click();eq(view.questPage,2);eq(view.pickups:IsShown(),false)
     local function checkedRow()
         for _,row in ipairs(view.rows) do if row.questId==7 then return row end end
         error("副本清单缺少任务 7")
     end
-    eq(checkedRow().text.color[2],.5);eq(checkedRow().status.color[2],U.colors.green[2])
+    eq(checkedRow().text.color[2],U.colors.quest[2]);eq(checkedRow().status.color[2],U.colors.green[2])
     GetQuestDifficultyColor=oldDifficulty
     s.quests[7]=nil;s.completed[7]=true;rows[7].group=5
     rows[9].group,rows[9].allowed,rows[9].reason=3,true,nil
@@ -787,7 +787,10 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     end
     ui.details:Show();ui:SelectTab(4)
     local view=browser.dungeonDetail
-    eq(browser.headerArt.texture,131876);assert(browser.headerArt:IsShown())
+    for _,layer in ipairs(browser.hero.layers) do eq(layer.texture,131876);assert(layer:IsShown()) end
+    eq(browser.hero:GetHeight(),170*ui:FontScale());assert(not browser.hero.warm:IsShown())
+    eq(view.chart.values[1].fontSize,18*ui:FontScale())
+    eq(view.chart.cards[1]:GetHeight(),46*ui:FontScale())
     assert(browser.title==browser.dungeonTitle and not browser.pageTitle:IsShown())
     assert(view.chart.values[1].useNumberFont and view.chart.cards[2].unit:GetText()=="项")
     eq(direction,0);eq(scored,0);eq(view.tab,"quests");eq(view.loot,nil)
@@ -868,12 +871,12 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     eq(#atlas.pages,2);eq(atlas.pages[1].pins[1].key,"entry");eq(#atlas.pages[1].pins,1)
     eq(#browser:DungeonDropGroups(70)[1].items,1)
     local emptyFilter=view.chart.legend[1]
-    assert(not emptyFilter:IsEnabled());eq(emptyFilter.alpha,0.45)
+    assert(not emptyFilter:IsEnabled());eq(emptyFilter.alpha,0.4)
     emptyFilter:Click();eq(view.chart.filter,nil)
     local empty={id="empty",instanceId=999,title="新副本"}
     browser.selected={key=empty.id,title=empty.title,dungeon=empty,tasks={},levels="推荐 40 级"}
     browser:DungeonDetail(browser.selected)
-    assert(not browser.headerArt:IsShown())
+    assert(not browser.hero.layers[1]:IsShown() and browser.hero.warm:IsShown())
     eq(view.chart.filter,nil);eq(#atlas.pages,0);assert(not atlas.canvas:IsShown() and not atlas.resize:IsShown())
     eq(view.questScroll.point[2],0);eq(view.questScroll:GetWidth(),view:GetWidth())
     eq(view.questScroll:GetHeight(),view.questContent:GetHeight())
