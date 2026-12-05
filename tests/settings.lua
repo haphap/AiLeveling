@@ -237,7 +237,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(slider.percent:GetText(),"沿用各面板设置")
     eq(B.UI.tracker.background.TOPLEFT.color[4],0);eq(B.UI.detailBackground.TOPLEFT.color[4],0.9)
     slider.scripts.OnMouseUp(slider,"LeftButton")
-    eq(slider.percent:GetText(),"20%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
+    eq(slider.percent:GetText(),"10%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.9)
     local side=B.UI.tabs[10]:GetParent()
     local current=B.UI.tracker.activeCardSurface
     assert(B.UI.Browser.search.inputCard.fill.TOPLEFT.texture:find("corner.tga",1,true))
@@ -256,9 +256,9 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     assert(action.glow==glow and not action.buttonLight:IsShown())
     -- The title and objectives touch edge-to-edge and keep only the outer corners.
     current:SetJoined(false,true)
-    eq(current.fill.BOTTOMLEFT.texture,"Interface\\Buttons\\WHITE8X8");eq(current.rim.BOTTOMLEFT.shown,false)
+    eq(current.fill.BOTTOMLEFT.texture,"Interface\\Buttons\\WHITE8X8");eq(current.rim,nil)
     current:SetJoined(false,false)
-    assert(current.fill.BOTTOMLEFT.texture:find("corner.tga",1,true));eq(current.rim.BOTTOMLEFT.shown,true)
+    assert(current.fill.BOTTOMLEFT.texture:find("corner.tga",1,true))
     eq(B.UI.Browser.search.inputCard.fill.TOPLEFT.color[4],B.UI.colors.surface[4])
     for _,percent in ipairs({0,63,100}) do
         slider:SetValue(percent)
@@ -268,11 +268,11 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         eq(B.UI.tracker.background.TOPLEFT.color[4],alpha);eq(B.UI.tracker.navBackground.TOPLEFT.color[4],alpha)
         eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],alpha);eq(B.UI.detailBackground.TOPLEFT.color[4],alpha)
         eq(side.fill.TOPLEFT.color[4],alpha)
-        eq(B.UI.tracker.activeCardSurface.fill.TOPLEFT.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.activeCardSurface.fill.TOPLEFT.color[4],B.UI.hudMaterial.card[4]*math.min(1,alpha/0.4))
         eq(B.UI.tracker.primaryPill.fillTexture.color[4],0.14*math.min(1,alpha/0.4))
-        eq(B.UI.tracker.activeCardSurface.rim.edges[1].color[4],B.UI.colors.cardActiveBorder[4]*math.min(1,alpha/0.4))
-        eq(B.UI.tracker.activeCardBodySurface.fill.TOPLEFT.color[4],B.UI.colors.cardActive[4]*math.min(1,alpha/0.4))
-        eq(B.UI.tracker.thenCardSurface.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.activeCardSurface.light.color[4],0.08*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.activeCardBodySurface.fill.TOPLEFT.color[4],B.UI.hudMaterial.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.tracker.thenCardSurface,nil)
         eq(B.UI.Browser.goalsCard.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
         eq(B.UI.Browser.detailCard.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
         eq(side.surface,nil);eq(B.UI.details.alpha,1)
@@ -346,13 +346,13 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         Switch=function(parent) local b=CreateFrame("Button",nil,parent);b.SetOn=function(on) b.checked=on end;return b end,
         Input=function(parent) return nativeControl("EditBox",parent) end}
     B=setup(true,api);B.UI:Render();local choice=B.action
-    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.8)
+    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.9)
     eq(B.UI.navFrame.daylightOpts,nil)
     eq(B.UI.title.fontFace,face);assert(B.UI.tracker.chapter:IsShown())
-    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.80)
+    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.9)
     B.settings.alpha=0.5;B.UI:ApplyStyle()
     eq(B.UI.details.alpha,1);eq(B.UI.tracker.navBearing.alpha,0.5);eq(B.UI.nav.alpha,0.5);eq(B.UI.navFrame.alpha or 1,1)
-    eq(B.UI.tracker.headerLine.color[2],B.UI.colors.gold[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,15)
+    eq(B.UI.tracker.headerLine.color[2],B.UI.hudMaterial.gold[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,15)
     eq(B.UI.title.fontFlags,"");eq(B.UI.title.shadowColor[4],0.6)
     face="UpdatedDaylightFont";scale=1.2
     for fs,role in pairs(texts) do fs:SetFont(face,sizes[role]*scale,"");fs:SetShadowColor(0,0,0,0) end
@@ -363,14 +363,14 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(B.UI.details.daylightOpts,nil);eq(B.UI.detailBackground.TOPLEFT.color[4],0.8)
     eq(B.UI.detailHeading.fontSize,15*1.2*1.1);eq(B.UI.Browser.detail.fontFlags,"")
     eq(B.UI.Browser.detail.fontSize,13*1.2*1.1);eq(B.UI.Browser.detail.fontFace,face)
-    eq(B.UI.tracker.background.TOPLEFT.color[4],0.8);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.8)
+    eq(B.UI.tracker.background.TOPLEFT.color[4],0.9);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.9)
     local color=control(B,"backgroundStyle").button
     color.scripts.OnClick(color);menuItems["深蓝"]()
     B.UI.Settings.backgroundTransparency:SetValue(30);listeners.StyleChanged();B.UI:LayoutTracker()
     eq(B.UI.tracker.background.TOPLEFT.color[4],0.7);eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.7)
     eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.7);eq(B.UI.detailBackground.TOPLEFT.color[4],0.7)
     eq(B.UI.tracker.navBackground.TOPLEFT.color[3],0.14);eq(B.UI.tracker.background.TOPLEFT.color[3],0.14)
-    B:SetOption("backgroundStyle","default");eq(B.UI.tracker.navBackground.TOPLEFT.color[3],B.UI.colors.navigation[3])
+    B:SetOption("backgroundStyle","default");eq(B.UI.tracker.navBackground.TOPLEFT.color[3],B.UI.hudMaterial.canvas[3])
     local link=B.UI.tracker.career.view
     eq(link.hiddenLayer,"BACKGROUND");eq(link.fill.color[4],0)
     link.scripts.OnEnter(link);eq(link.fill.color[4],0.40)
@@ -978,7 +978,7 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     Q:Update();eq(Q.targetActive.id,10)
     local list=Q.targetList;local row=list.rows[1]
     assert(row.markerPill:IsShown() and row.markerPill.tint==B.UI.colors.gold)
-    eq(row.markerPill.fillTexture.color[4],0.14)
+    eq(row.markerPill.fillTexture.color[4],0.12)
     assert(row.marker:GetText():find("星星标记",1,true));eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.face.creature,10)
     B.UI:SetTrackerNavigation(nil,nil,nil,B.action)
     eq(list:GetWidth(),B.UI.navFrame:GetWidth());eq(list.point[5],0)

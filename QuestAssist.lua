@@ -206,7 +206,11 @@ local function createTargetRow(self,index)
     end)
     row.label=A.UI:Text(row,"guideBody")
     row.label:SetMaxLines(1)
-    row.markerPill=A.UI:StatusPill(row,"hudTransparency")
+    -- A tinted backing remains visible around the portrait when its model loads.
+    row.portraitBadge=A.UI:StatusPill(row,"hudTransparency",0.18)
+    row.portraitBadge:SetPoint("TOPLEFT",row.fallback,"TOPLEFT",-2,2)
+    row.portraitBadge:SetPoint("BOTTOMRIGHT",row.fallback,"BOTTOMRIGHT",2,-2)
+    row.markerPill=A.UI:StatusPill(row,"hudTransparency",0.12)
     row.marker=A.UI:Text(row.markerPill,"guideNote",A.UI.colors.muted)
     row.marker:SetPoint("CENTER")
     row.marker:SetMaxLines(1)
@@ -233,7 +237,7 @@ function Q:LayoutTargetList(mark)
         -- Secure rows share the card's fixed lower edge while the guide above resizes in combat.
         list=CreateFrame("Frame",nil,A.UI.navAnchor)
         list:SetPoint("TOPLEFT",A.UI.navAnchor,"BOTTOMLEFT",0,0)
-        list.fill=A.UI:PanelBackground(list,A.UI.colors.navigation,"hudTransparency")
+        list.fill=A.UI:HUDWindow(list,"hudTransparency")
         -- Round the outside of the stack, including when either card is visible on its own.
         local nav=A.UI.navFrame
         list.rule=list:CreateTexture(nil,"ARTWORK")
@@ -286,6 +290,8 @@ function Q:LayoutTargetList(mark)
             local markerWidth=0
             if marked then
                 local tint=npc.reaction and (hostile and A.UI.colors.red or A.UI.colors.gold) or A.UI.colors.muted
+                row.portraitBadge:SetTint(tint)
+                row.fallback:SetVertexColor(unpack(tint))
                 row.marker:SetText(npc.reaction and (hostile and "骷髅标记" or "星星标记") or "点击标记")
                 row.marker:SetTextColor(unpack(tint))
                 row.markerPill:SetTint(tint)
@@ -293,6 +299,8 @@ function Q:LayoutTargetList(mark)
                 row.markerPill:SetPoint("RIGHT",-inset,0)
                 row.markerPill:SetSize(markerWidth,row.marker:GetStringHeight()+4*scale)
             end
+            row.portraitBadge:SetShown(marked==true)
+            if not marked then row.fallback:SetVertexColor(1,1,1) end
             row.label:SetPoint("RIGHT",row,"RIGHT",-inset-(marked and markerWidth+pageGap or 0),0)
             row.npcName,row.mark=npc.name,marked
             row.label:SetText(npc.name)
@@ -561,6 +569,17 @@ function Q:Create()
         end)
     end
     self.info = CreateFrame("Frame",nil,nav)
+    local material=A.UI.hudMaterial
+    local itemSurface=A.UI:CardSurface(self.info,material.raised,material.rim,"hudTransparency")
+    self.info.itemSurface=itemSurface
+    local function itemHover(on)
+        local alpha=math.min(1,(100-(A.settings.hudTransparency or 10))/40)
+        local c=on and material.gold or material.rim
+        itemSurface:SetBorder(c[1],c[2],c[3],(on and 0.65 or 0.12)*alpha)
+        local base=material.raised
+        local light=on and 0.035 or 0
+        itemSurface:SetFill(base[1]+light,base[2]+light,base[3]+light,base[4]*alpha)
+    end
     self.info.text = A.UI:Text(self.info,"guideLabel")
     self.info.hint=A.UI:Text(self.info,"guideNote",A.UI.colors.muted)
     self.info.hint:SetMaxLines(1)
@@ -626,11 +645,12 @@ function Q:Create()
         button.cooldown:SetAllPoints()
         button:SetScript("OnEnter", function(b)
             if b.itemId then
+                itemHover(true)
                 GameTooltip:SetOwner(b,"ANCHOR_RIGHT");GameTooltip:SetItemByID(b.itemId)
                 GameTooltip:AddLine("左键使用，战斗外右键拖动导航框。",0.75,0.8,0.85,true);GameTooltip:Show()
             end
         end)
-        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        button:SetScript("OnLeave", function() itemHover(false);GameTooltip:Hide() end)
         button:Hide()
         self.buttons[i] = button
     end
@@ -821,6 +841,11 @@ function Q:NavigationItems(action,show)
     local space=self.container:IsShown() and count*30 or 0
     local help=visible and space>0 and not self.itemChangePending or false
     local info=self.info
+    local raised=help or held or false
+    if info.itemRaised~=raised then
+        info.itemRaised=raised
+        info.itemSurface:SetShown(raised)
+    end
     if info.hint:IsShown()~=help then info.hint:SetShown(help) end
     if info.text:GetText()~=summary then info.text:SetText(summary) end
     local hintHeight=help and info.hint:GetStringHeight()+gap or 0
@@ -838,12 +863,12 @@ function Q:NavigationItems(action,show)
     if self.itemSpace~=space or self.itemPaging~=paging or self.itemHintHeight~=hintHeight or self.itemScale~=scale then
         self.itemSpace,self.itemPaging,self.itemHintHeight,self.itemScale=space,paging,hintHeight,scale
         info:ClearAllPoints()
-        info:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset,0)
-        info:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset,0)
-        local textX=space>0 and space-4+metrics.iconGap*scale or 0
+        info:SetPoint("BOTTOMLEFT",A.UI.navFrame,"BOTTOMLEFT",inset-4*scale,0)
+        info:SetPoint("BOTTOMRIGHT",A.UI.navFrame,"BOTTOMRIGHT",-inset+4*scale,0)
+        local textX=4*scale+(space>0 and space-4+metrics.iconGap*scale or 0)
         info.text:ClearAllPoints()
         info.text:SetPoint("LEFT",info,"LEFT",textX,(hintHeight-ruleHeight)/2)
-        info.text:SetPoint("RIGHT",info,"RIGHT",paging and -42 or 0,(hintHeight-ruleHeight)/2)
+        info.text:SetPoint("RIGHT",info,"RIGHT",paging and -42 or -4*scale,(hintHeight-ruleHeight)/2)
         info.hint:ClearAllPoints()
         info.hint:SetPoint("TOPLEFT",info.text,"BOTTOMLEFT",0,-gap)
     end

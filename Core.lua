@@ -6,7 +6,7 @@ A.defaults = { minutes = 60, dungeons = true, role = "DAMAGER",
     scale = 1, alpha = 0.94, arrow = true, pins = true, items = true, highlight = true, worldHighlight = true, scanRares = true,
     combatFold = true, learn = true, waitMinutes = 10, damageStyle = "auto",
     fontScale=1,density="normal",lockWindow=false,trackerDocked=true,trackerWidth=0,trackerHeight=0,routes=true,minimapPins=true,mapTaskScope="all",waypointUI=true,maxSoulShards=100,
-    backgroundStyle="default",trackerTransparency=20,hudTransparency=20,detailTransparency=20,
+    backgroundStyle="default",trackerTransparency=10,hudTransparency=10,detailTransparency=20,
     partySync=true,autoShareQuests=false,partyAnnouncements=false,dangerMap=true,emergency=true,markTargets=true,
     distanceUnits="yards",transportHints=true,quantity=true,missingChecks=true,rewardAdvice=true,sound=false,gearPreference="nearby",autoAccept=true,autoTurnIn=true,autoGossip=true,autoTaxi=true,autoTrain=true,autoBind=true,autoSellJunk=false,targets=true,levelingStats=true }
 A.jobs, A.dirty, A.requestedItems = {}, false, {}
@@ -540,6 +540,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "PLAYER_XP_UPDATE" then
         if (...)=="player" then
             A.state.xp,A.state.maxXP=UnitXP("player"),UnitXPMax("player")
+            if A.UI and A.UI.UpdateTrackerXP then A.UI:UpdateTrackerXP(A.state) end
             if UnitLevel("player")~=A.state.level then A:RequestRefresh() end
         end
     elseif event=="TAXIMAP_OPENED" then

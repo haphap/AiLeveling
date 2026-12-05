@@ -35,7 +35,7 @@ local function widget(kind,parent)
     function w:SetFont(_,size,flags) self.size,self.fontFlags=size,flags end
     function w:SetSpacing(value) self.spacing=value end
     function w:GetEffectiveScale() return 1 end
-    function w:GetFrameLevel() return self.frameLevel or 0 end
+    function w:GetFrameLevel() return self.frameLevel or (self.parent and self.parent:GetFrameLevel()+1) or 0 end
     function w:SetFrameLevel(level) self.frameLevel=level end
     function w:GetCenter()
         boxes={};local r=box(self)
@@ -100,7 +100,9 @@ local function widget(kind,parent)
     end
     function w:SetDrawLayer(layer) self.layer=layer end
     function w:AddMaskTexture(mask) self.mask=mask end
-    function w:CreateTexture(_,layer) local n=widget("Texture",self);n.layer=layer;return n end
+    function w:CreateTexture(name,layer,template,sublevel)
+        local n=widget("Texture",self);n.layer,n.sublevel=layer,sublevel or 0;return n
+    end
     function w:CreateFontString(_,layer) local n=widget("Text",self);n.layer=layer;return n end
     function w:CreateLine(_,layer) local n=widget("Line",self);n.layer=layer;return n end
     function w:SetThickness(value) self.thickness=value end
@@ -166,7 +168,7 @@ if os.getenv("AILEVELING_PREVIEW_DAYLIGHT")=="1" then
     DaylightUI={API=api}
 end
 
-local A={settings={fontScale=1,density="normal",arrow=true,distanceUnits="yards",trackerTransparency=20,hudTransparency=20,detailTransparency=20},char={},indexReady=true,
+local A={settings={fontScale=1,density="normal",arrow=true,distanceUnits="yards",trackerTransparency=10,hudTransparency=10,detailTransparency=20},char={},indexReady=true,
     state={completed={},class="PALADIN",level=8,xp=3200,maxXP=5040,runSpeed=7,position={map=1429,x=0.46,y=0.42},quests={
         [7]={title="狗头人的威胁",level=8,objectives={{text="消灭狗头人歹徒",type="monster",numFulfilled=6,numRequired=10},{text="消灭狗头人苦力",type="monster",numFulfilled=4,numRequired=4,finished=true}}},
         [33]={title="林中的群狼",level=9,objectives={{type="item",text="收集狼肉",numFulfilled=3,numRequired=8}}},
@@ -520,11 +522,16 @@ if dungeonHUD then
         assert(T.rows[7]:IsShown() and T.rows[7].parent==T.queueChild)
         assert(not A.UI.title:IsShown() and T.rows[2].track:IsShown() and not T.rows[7].track:IsShown())
         T.rows[2].track:Click();assert(A.previewTracked==T.rows[2].questId)
+        for i=1,6 do
+            assert(T.rows[i].icon:IsShown() and not T.rows[i].objectives[1].icon:IsShown())
+            assert(T.rows[i].objectives[1].count.useNumberFont)
+        end
         local last=T.rows[7]
         local function checkGroupColor(expected)
-            assert(last.section:IsShown() and last.groupAccent:IsShown())
+            assert(last.section:IsShown() and last.groupAccent:IsShown()==(expected==A.UI.colors.purple))
             for channel=1,3 do
-                assert(last.section.color[channel]==expected[channel] and last.groupAccent.color[channel]==expected[channel])
+                assert(last.section.color[channel]==expected[channel])
+                if last.groupAccent:IsShown() then assert(last.groupAccent.fadeColor[channel]==expected[channel]) end
             end
         end
         checkGroupColor(A.UI.colors.gold)
@@ -721,6 +728,16 @@ if A.previewTab and browser.frame:IsShown() then
         end
     end
 end
+if arg[1]=="folded" then
+    GetSubZoneText=function() return "北郡矿洞" end
+    GetRealZoneText=function() return "艾尔文森林" end
+    A.UI.folded=true
+    A.UI:RenderTracker()
+    local tracker=A.UI.tracker
+    assert(not tracker.card:IsShown() and tracker.headerLine:IsShown() and tracker.experience:IsShown())
+    assert(tracker.location:GetText()=="北郡矿洞" and tracker.area:GetText()=="艾尔文森林")
+end
+
 local records={}
 local function visit(w,visible,clip,parentAlpha)
     visible=visible and w.shown and w.layer~="HIGHLIGHT"
@@ -743,7 +760,11 @@ local function visit(w,visible,clip,parentAlpha)
     table.sort(children,function(a,b)
         local order={BACKGROUND=0,ARTWORK=1,OVERLAY=3}
         local aa,bb=order[a.layer] or 2,order[b.layer] or 2
-        return aa==bb and a.id<b.id or aa<bb
+        if a.frameLevel and a.frameLevel<w:GetFrameLevel() then aa=-1 end
+        if b.frameLevel and b.frameLevel<w:GetFrameLevel() then bb=-1 end
+        if aa~=bb then return aa<bb end
+        if (a.sublevel or 0)~=(b.sublevel or 0) then return (a.sublevel or 0)<(b.sublevel or 0) end
+        return a.id<b.id
     end)
     for _,child in ipairs(children) do visit(child,visible,w.kind=="ScrollFrame" and rect or clip,opacity) end
 end

@@ -216,6 +216,7 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     local actions=B.Flights.Actions(route,action,B.Navigation)
     eq(#actions,1);eq(actions[1],action)
     local savedMap=C_Map;C_Map={GetMapInfo=function() return {name="艾尔文森林"} end}
+    B.state.xp,B.state.maxXP=420,1000
     B.action=actions[1];B.UI:RenderTracker()
     C_Map=savedMap
     assert(not B.UI.body.value:find(action.text,1,true));assert(not B.UI.body.value:find("60.0, 50.0",1,true))
@@ -224,7 +225,11 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(#T.model.rows,2);eq(T.rows[1].title.value,"后续交付");eq(T.rows[1].status,"可交付")
     eq(T.queuePanel.width,T.card.width)
     eq(T.rows[1].title.shown,true);eq(T.rows[2].objectiveFrame.shown,true);eq(T.rows[2].progress.shown,false)
-    eq(T.objectives[1].check.shown,false);eq(T.progressRatio,0.3);eq(T.progress.shown,true)
+    eq(T.objectives[1].check.shown,false);eq(T.progressRatio,0.42);eq(T.progress.shown,true)
+    B.UI:UpdateTrackerXP({level=8,xp=600,maxXP=1000})
+    eq(T.progressText:GetText(),"60%");eq(T.objectives[1].count:GetText(),"3/10")
+    B.UI:UpdateTrackerXP({level=60,xp=0,maxXP=0});eq(T.progressText:GetText(),"满级")
+    B.UI:UpdateTrackerXP(B.state)
     eq(T.rows[1].title.color[2],B.UI.colors.quest[2])
     eq(T.rows[2].title.color[2],B.UI.colors.quest[2])
     eq(T.queueScroll.width,T.queuePanel.width);eq(T.currentChild.width,T.content.width)

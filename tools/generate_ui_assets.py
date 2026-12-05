@@ -385,4 +385,11 @@ halo = Image.new("RGBA", glow.size, "white")
 halo.putalpha(glow.filter(ImageFilter.GaussianBlur(7*S)))
 halo.resize((64,64), Image.Resampling.LANCZOS).save(OUT / 'button-glow.tga')
 
+# A floating HUD needs only the outside falloff. The transparent centre
+# leaves the window opacity controlled by the player's background setting.
+halo_alpha=halo.getchannel("A")
+ImageDraw.Draw(halo_alpha).rounded_rectangle((16*S,16*S,48*S-1,48*S-1),radius=6*S,fill=0)
+halo.putalpha(halo_alpha)
+halo.resize((64,64), Image.Resampling.LANCZOS).save(OUT / 'hud-halo.tga')
+
 print('Generated UI textures in Media/')

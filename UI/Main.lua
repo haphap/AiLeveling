@@ -24,6 +24,13 @@ UI.colors={
     line={1,1,1,0.06}, border={1,1,1,0.12},
     gearText={0.765,0.793,0.868},
 }
+UI.hudMaterial={
+    canvas={20/255,20/255,22/255}, card={29/255,28/255,30/255,0.9},
+    raised={38/255,37/255,40/255,0.95}, rim={1,1,1,0.12},
+    gold={245/255,211/255,120/255,1}, bronze={194/255,146/255,46/255,1},
+    note={122/255,120/255,117/255}, done={0.49,0.67,0.54},
+    camp={245/255,180/255,80/255,0.08}, gear={80/255,200/255,120/255,0.08}
+}
 local colors=UI.colors
 colors.place=colors.blue
 UI.daylight=DaylightUI and DaylightUI.API and DaylightUI.API.major==1 and DaylightUI.API
@@ -458,7 +465,53 @@ function UI:FadeMark(t,color,upper,lower)
     else t:SetColorTexture(r,g,b,upper) end
 end
 
-function UI:StatusPill(parent,transparencyKey)
+-- Decorative layers never own mouse input. Keep them bound to the same
+-- opacity preference as their window, including the fully transparent setting.
+function UI:HUDGlow(frame,key,color,opacity,inset,offsetY)
+    local glow=slicedTexture(frame,"hud-halo.tga",25,inset,-8,offsetY)
+    self:BindBackground(glow,color,key,function(t,_,_,_,alpha)
+        t:SetVertexColor(color[1],color[2],color[3],opacity*math.min(1,alpha/0.4))
+    end)
+    return glow
+end
+
+function UI:HUDWindow(frame,key,toast)
+    self:HUDGlow(frame,key,{0,0,0},0.55,24,-8)
+    if toast then self:HUDGlow(frame,key,self.hudMaterial.gold,0.18,20,0) end
+    local fill=self:PanelBackground(frame,self.hudMaterial.canvas,key)
+    local light=topLight(frame,metrics.radius)
+    self:BindBackground(light,colors.cardBorder,key,function(t,_,_,_,alpha)
+        t:SetVertexColor(1,1,1,0.08*math.min(1,alpha/0.4))
+    end)
+    return fill
+end
+
+function UI:HUDGradient(texture,direction,first,last)
+    if texture.SetGradient and CreateColor then
+        texture:SetTexture(whiteTexture)
+        texture:SetGradient(direction,CreateColor(first[1],first[2],first[3],first[4] or 1),
+            CreateColor(last[1],last[2],last[3],last[4] or 1))
+    else
+        texture:SetColorTexture(first[1],first[2],first[3],first[4] or 1)
+    end
+end
+
+function UI:HUDFocus(frame)
+    frame:SetFrameLevel(math.max(0,frame:GetParent():GetFrameLevel()-1))
+    local material=self.hudMaterial
+    local surface=self:CardSurface(frame,material.card,colors.cardBorder,"trackerTransparency")
+    self:HUDGlow(frame,"trackerTransparency",material.gold,0.12,8,0)
+    local wash=frame:CreateTexture(nil,"BACKGROUND",nil,-4)
+    wash:SetPoint("TOPLEFT",3,-1);wash:SetPoint("BOTTOMRIGHT",-3,1)
+    self:HUDGradient(wash,"HORIZONTAL",{material.gold[1],material.gold[2],material.gold[3],0.10},
+        {material.gold[1],material.gold[2],material.gold[3],0})
+    self:BindBackground(wash,material.card,"trackerTransparency",function(t,_,_,_,alpha)
+        t:SetAlpha(math.min(1,alpha/0.4))
+    end)
+    return surface
+end
+
+function UI:StatusPill(parent,transparencyKey,opacity)
     local pill=CreateFrame("Frame",nil,parent)
     pill:SetFrameLevel(parent:GetFrameLevel())
     pill:EnableMouse(false)
@@ -468,7 +521,7 @@ function UI:StatusPill(parent,transparencyKey)
         self.fillTexture:SetVertexColor(color[1],color[2],color[3],self.tintAlpha)
     end
     self:BindBackground(pill,colors.card,transparencyKey,function(target,_,_,_,alpha)
-        target.tintAlpha=0.14*math.min(1,alpha/0.4)
+        target.tintAlpha=(opacity or 0.14)*math.min(1,alpha/0.4)
         target:SetTint(target.tint or colors.muted)
     end)
     return pill
@@ -1200,7 +1253,7 @@ function UI.DungeonPickupSummary(rows,state,dungeon,compact)
             if counts["需前置"] then return "需前置 "..counts["需前置"] end
             return "当前无待接任务"
         end
-        return string.format("已接 %d/%d · 待接 %d · 已交 %d",held,held+missing,missing,counts["已交付"] or 0)
+        return string.format("已接 %d/%d · 待接 %d · 已交 %d",held,held+missing,missing,counts["已交付"] or 0),counts
     end
     local parts={}
     if held+missing>0 then
