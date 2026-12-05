@@ -233,7 +233,7 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.rows[1].title.color[2],B.UI.colors.quest[2])
     eq(T.rows[2].title.color[2],B.UI.colors.quest[2])
     eq(T.queueScroll.width,T.queuePanel.width);eq(T.currentChild.width,T.content.width)
-    eq((B.UI.frame.width-T.currentChild.width)/2,B.UI.metrics.guidePadding);assert(T.card.width<=360)
+    eq((B.UI.frame.width-T.currentChild.width)/2,B.UI.metrics.padding);assert(T.card.width<=360)
     local controls=T.menu:GetWidth()+T.collapse:GetWidth()+B.UI.metrics.tight+B.UI.metrics.iconGap
     eq(T.location.width+T.placeIconBox:GetWidth()+B.UI.metrics.gap+controls,T.card.width)
     eq(T.placeIconBox.point[1],"RIGHT");eq(T.placeIconBox.point[2],T.location);eq(T.placeIconBox.point[3],"LEFT")
@@ -251,7 +251,7 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.rows[2].objectives[1].text.value,"物品");eq(T.rows[2].objectives[1].count.value,"2/4");eq(T.rows[1].enabled,true)
     B.state.quests[3].objectives[1].text="收集物品";B.state.quests[3].objectives[1].type="item";B.UI:RenderTracker()
     eq(T.rows[2].objectives[1].text.value,"收集物品");eq(T.rows[2].objectives[1].count.value,"2/4")
-    eq(T.rows[2].objectives[1].check.shown,false);eq(T.rows[2].objectives[1].text.color[2],B.UI.colors.white[2])
+    eq(T.rows[2].objectives[1].check.shown,false);eq(T.rows[2].objectives[1].text.color[2],B.UI.hudMaterial.body[2])
     for _,id in ipairs({1,3}) do
         B.plan.taskChoices[id].stages={{kind="objective",objectiveIndex=1,purchase={npcId=8,name="任务商人",map=1}}}
     end
@@ -500,7 +500,7 @@ test("后续任务按真实日志区分已接和未接且接取后更新进度",
     B.state.quests[4]={objectives={{type="item",text="一捆木材：3/10",numRequired=10,numFulfilled=3}}}
     B.UI:RenderTracker();eq(T.model.rows[1].along,true);eq(T.rows[1].objectives[1].count.value,"3/10");eq(T.rows[1].progress.shown,false)
     local notice=T.nearby
-    eq(notice.shown,true);eq(notice.body.value,"从焦焚残骸收集一捆木材，还差 |cff"..B.UI.hex.gold.."7|r");eq(notice.distance.value,"100 码")
+    eq(notice.shown,true);eq(notice.body.value,"从焦焚残骸收集一捆木材，还差 7");eq(notice.heading.value,"顺便完成 · |cff8b919e100 码|r")
     eq(notice.point[1],"TOP");eq(notice.point[2],UIParent);eq(notice.point[5],-150)
     notice.scripts.OnMouseDown();notice.scripts.OnDragStart();eq(notice.moving,true)
     notice.scripts.OnDragStop();notice.scripts.OnClick(nil,"LeftButton")
@@ -1146,7 +1146,7 @@ test("交错行程按任务数汇总并显示每个目标与交付步骤",functi
     assert(T.thenText.value:find("已接取",1,true));eq(T.thenButton.title.value,"[9] 后续目标")
     eq(T.thenButton.title.color[1],B.UI.colors.quest[1]);assert(T.thenButton.progress.value:find("林地",1,true))
     eq(T.thenButton.objectives[1].text.value,"物品");eq(T.thenButton.objectives[1].count.value,"2/4")
-    eq(T.thenButton.objectives[1].text.color[1],B.UI.colors.white[1])
+    eq(T.thenButton.objectives[1].text.color[1],B.UI.hudMaterial.body[1])
     eq(T.thenText.shown,true);eq(T.thenButton.questId,3)
     assert(T.thenText.point[3]>T.queuePanel.point[3],"下一步应在其他任务之前")
     local steps=B.plan.taskQueue.steps
@@ -1338,7 +1338,7 @@ test("装备和奖励留在任务列表，一键忽略且右键换装只处理�
     local function refresh() B.Gear:ScanBagOffers(B.state);B.UI:RenderTracker() end
     refresh();eq(T.gear.shown,false);eq(T.reward.shown,false)
     B.state.bags[100]=2;refresh()
-    eq(T.gear.shown,true);assert(T.gear.text.value:find(bag.link,1,true));assert(T.gear.text.value:find("建议换装",1,true))
+    eq(T.gear.shown,true);assert(T.gear.text.value:find("|cff5be584"..bag.link:sub(11),1,true));assert(T.gear.text.value:find("建议换装",1,true))
     eq(T.gear.parent,T.currentChild);eq(T.gear.shade,nil);eq(T.gear.equip,nil)
     assert(T.gear.text.value:find("基础评分 6.00",1,true))
     eq(T.reward.shown,false);eq(T.model.questId,1);eq(T.objectives[1].count.value,"3/10")

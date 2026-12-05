@@ -237,7 +237,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(slider.percent:GetText(),"沿用各面板设置")
     eq(B.UI.tracker.background.TOPLEFT.color[4],0);eq(B.UI.detailBackground.TOPLEFT.color[4],0.9)
     slider.scripts.OnMouseUp(slider,"LeftButton")
-    eq(slider.percent:GetText(),"10%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.9)
+    eq(slider.percent:GetText(),"6%");eq(B.UI.tracker.background.TOPLEFT.color[4],0.94)
     local side=B.UI.tabs[10]:GetParent()
     local current=B.UI.tracker.activeCardSurface
     assert(B.UI.Browser.search.inputCard.fill.TOPLEFT.texture:find("corner.tga",1,true))
@@ -346,13 +346,13 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         Switch=function(parent) local b=CreateFrame("Button",nil,parent);b.SetOn=function(on) b.checked=on end;return b end,
         Input=function(parent) return nativeControl("EditBox",parent) end}
     B=setup(true,api);B.UI:Render();local choice=B.action
-    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.9)
+    eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.94)
     eq(B.UI.navFrame.daylightOpts,nil)
     eq(B.UI.title.fontFace,face);assert(B.UI.tracker.chapter:IsShown())
-    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.9)
+    eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.94)
     B.settings.alpha=0.5;B.UI:ApplyStyle()
     eq(B.UI.details.alpha,1);eq(B.UI.tracker.navBearing.alpha,0.5);eq(B.UI.nav.alpha,0.5);eq(B.UI.navFrame.alpha or 1,1)
-    eq(B.UI.tracker.headerLine.color[2],B.UI.hudMaterial.gold[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,15)
+    eq(B.UI.tracker.headerLine.color[2],B.UI.hudMaterial.gold[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,14)
     eq(B.UI.title.fontFlags,"");eq(B.UI.title.shadowColor[4],0.6)
     face="UpdatedDaylightFont";scale=1.2
     for fs,role in pairs(texts) do fs:SetFont(face,sizes[role]*scale,"");fs:SetShadowColor(0,0,0,0) end
@@ -363,7 +363,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(B.UI.details.daylightOpts,nil);eq(B.UI.detailBackground.TOPLEFT.color[4],0.8)
     eq(B.UI.detailHeading.fontSize,15*1.2*1.1);eq(B.UI.Browser.detail.fontFlags,"")
     eq(B.UI.Browser.detail.fontSize,13*1.2*1.1);eq(B.UI.Browser.detail.fontFace,face)
-    eq(B.UI.tracker.background.TOPLEFT.color[4],0.9);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.9)
+    eq(B.UI.tracker.background.TOPLEFT.color[4],0.94);eq(B.UI.tracker.nearby.fill.TOPLEFT.color[4],0.94)
     local color=control(B,"backgroundStyle").button
     color.scripts.OnClick(color);menuItems["深蓝"]()
     B.UI.Settings.backgroundTransparency:SetValue(30);listeners.StyleChanged();B.UI:LayoutTracker()
@@ -700,7 +700,7 @@ test("窗口锁定阻止拖动且主详情分别保存位置并恢复",function(
     T.resize.scripts.OnMouseDown(nil,"LeftButton");eq(U.frame.sizing,"BOTTOMRIGHT");eq(B.settings.trackerDocked,false)
     U.frame:SetSize(420,400);T.resize.scripts.OnUpdate()
     eq(U.frame.width,420);eq(U.frame.height,400)
-    eq(T.content.width,420-2*14);eq(T.currentScroll.width,T.content.width);eq(T.progress.width,T.content.width);eq(U.title.width,T.content.width-U.metrics.icon-U.metrics.iconGap-U.metrics.gap)
+    eq(T.content.width,420-2*12);eq(T.currentScroll.width,T.content.width);eq(T.progress.width,T.content.width);eq(U.title.width,T.content.width-U.metrics.icon-U.metrics.iconGap-U.metrics.gap)
     T.resize.scripts.OnMouseUp();eq(T.resizing,nil);eq(T.resize.scripts.OnUpdate,nil)
     eq(B.settings.trackerWidth,420);eq(B.settings.trackerHeight,400);eq(B.settings.position[3],25)
     U:RenderTracker();eq(U.frame.width,420);eq(U.frame.height,400)
@@ -977,9 +977,9 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     B.action={kind="accept",questId=1,position={entityKind="npc",entityId=10}}
     Q:Update();eq(Q.targetActive.id,10)
     local list=Q.targetList;local row=list.rows[1]
-    assert(row.markerPill:IsShown() and row.markerPill.tint==B.UI.colors.gold)
-    eq(row.markerPill.fillTexture.color[4],0.12)
-    assert(row.marker:GetText():find("星星标记",1,true));eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.face.creature,10)
+    assert(row.markerPill:IsShown() and row.markerPill.tint==B.UI.hudMaterial.focus)
+    eq(row.markerPill.fillTexture.color[4],0.15)
+    assert(row.marker:GetText():find("星星标记",1,true));eq(list.parent,B.UI.navAnchor);eq(row.label:GetText(),"矿工约翰");eq(row.npcId,10)
     B.UI:SetTrackerNavigation(nil,nil,nil,B.action)
     eq(list:GetWidth(),B.UI.navFrame:GetWidth());eq(list.point[5],0)
     eq(row:GetWidth(),list:GetWidth());eq(row.label.fontSize,13)
@@ -989,7 +989,8 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     eq(B.UI.tracker.navBackground.BOTTOMLEFT.texture,list.fill.TOPRIGHT.texture)
     assert(list.fill.TOPRIGHT.texture:find("WHITE8X8",1,true))
     eq(list.fill.BOTTOMRIGHT.texture,B.UI.IconTexture("corner"))
-    row.face.scripts.OnModelLoaded(row.face);eq(row.face.zoom,1);eq(row.fallback.shown,false)
+    eq(row.raidGlyph,"raid-star");assert(not row.face:IsShown())
+    row.face.scripts.OnModelLoaded(row.face);assert(row.fallback:IsShown())
     assert(row.macrotext1:find("/cleartarget\n/targetexact 矿工约翰\n/tm",1,true))
     local written=row.attributeWrites;Q:Update();eq(row.attributeWrites,written)
     local manual=Q.targetButton.macrotext2
@@ -1000,13 +1001,14 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     eq(badge.shown,true);eq(badge.point[2],plate);eq(Q.plateIcon,"accept")
     local pickup=B.action
     B.action={kind="transit",mode="tram",questId=1,questAction=pickup,position={entityKind="npc",entityId=30}}
-    Q:Update();eq(list.shown,true);eq(row.face.creature,10);eq(Q.plateIcon,"accept");eq(row.attributeWrites,written)
+    Q:Update();eq(list.shown,true);eq(row.npcId,10);eq(Q.plateIcon,"accept");eq(row.attributeWrites,written)
     B.action={kind="transit",mode="tram"};Q:Update();eq(list.shown,false)
     list.scripts.OnHide(list)
     eq(B.UI.tracker.navBackground.BOTTOMLEFT.texture,B.UI.IconTexture("corner"))
     B.action=pickup;Q:Update()
     B:SetOption("markTargets",false);eq(badge.shown,false);eq(Q.targetButton.macrotext1,"/targetexact 矿工约翰")
-    eq(row.macrotext1,"/targetexact 矿工约翰")
+    eq(row.macrotext1,"/targetexact 矿工约翰");eq(row.face.creature,10);assert(row.face:IsShown())
+    row.face.scripts.OnModelLoaded(row.face);eq(row.face.zoom,1);assert(not row.fallback:IsShown())
     B:SetOption("markTargets",true);eq(badge.shown,true)
     local raid,leader,assistant=IsInRaid,UnitIsGroupLeader,UnitIsGroupAssistant
     IsInRaid=function() return true end;UnitIsGroupLeader=function() return false end
@@ -1061,13 +1063,13 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     B.Data.ObjectiveTargets=function() return {{objectiveIndex=1,entityKind="npc",entityId=20},{objectiveIndex=2,entityKind="npc",entityId=22}} end
     B.Data.ObjectiveIdentities=function() return {[1]={kind="killcredit",npcIds={20,21,21}},[2]={kind="npc",id=22}} end
     Q:Update();eq(#Q.targetChoices,3);eq(Q.targetActive.id,20)
-    eq(list.rows[2].face.creature,21);assert(list.rows[2].macrotext1:find("/targetexact 黑熊\n",1,true))
+    eq(list.rows[2].npcId,21);assert(list.rows[2].macrotext1:find("/targetexact 黑熊\n",1,true))
     entities[23],entities[24]="小蜘蛛","大蜘蛛"
     local identities=B.Data.ObjectiveIdentities
     B.Data.ObjectiveIdentities=function() return {[1]={kind="killcredit",npcIds={20,21,23,24}},[2]={kind="npc",id=22}} end
     Q:Update();eq(#list.rows,4);eq(list.page.shown,true)
-    row.scripts.OnMouseWheel(row,-1);eq(row.face.creature,22);eq(list.rows[2].shown,false)
-    row.scripts.OnMouseWheel(row,1);eq(row.face.creature,20)
+    row.scripts.OnMouseWheel(row,-1);eq(row.npcId,22);eq(list.rows[2].shown,false)
+    row.scripts.OnMouseWheel(row,1);eq(row.npcId,20)
     B.Data.ObjectiveIdentities=identities;Q:Update()
     local wheel=assert(Q.targetButton.scripts.OnMouseWheel)
     wheel(nil,-1);eq(Q.targetActive.id,21);eq(Q.targetButton.macrotext1,markMacro("黑熊"))
@@ -1095,11 +1097,11 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     B.action=handin;Q:Update();eq(Q.targetActive.id,10);eq(badge.shown,false)
     B.state.quests[1].ready=true;Q:Update()
     Q.container.scripts.OnEvent(nil,"NAME_PLATE_UNIT_ADDED","nameplate1")
-    eq(badge.shown,false);eq(row.face.creature,10);eq(row.macrotext1,selectAndMark)
+    eq(badge.shown,false);eq(row.npcId,10);eq(row.macrotext1,selectAndMark)
     B.action={kind="accept",questId=2,position=pickup.position};Q:Update();eq(badge.shown,true)
     B.action=handin;Q:Update();eq(badge.shown,false)
     B.state.quests[1].ready=nil
-    B.action.targetKind,B.action.targetId="npc",30;Q:Update();eq(row.face.creature,30)
+    B.action.targetKind,B.action.targetId="npc",30;Q:Update();eq(row.npcId,30)
     assert(row.macrotext1:find("/targetexact 旅店老板\n/tm",1,true))
     B.action.targetKind,B.action.targetId="object",30;Q:Update();eq(list.shown,false)
     B.action={kind="accept",questId=1,startItemId=100};Q:Update();eq(list.shown,false)

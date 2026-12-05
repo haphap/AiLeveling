@@ -385,11 +385,23 @@ halo = Image.new("RGBA", glow.size, "white")
 halo.putalpha(glow.filter(ImageFilter.GaussianBlur(7*S)))
 halo.resize((64,64), Image.Resampling.LANCZOS).save(OUT / 'button-glow.tga')
 
-# A floating HUD needs only the outside falloff. The transparent centre
-# leaves the window opacity controlled by the player's background setting.
-halo_alpha=halo.getchannel("A")
-ImageDraw.Draw(halo_alpha).rounded_rectangle((16*S,16*S,48*S-1,48*S-1),radius=6*S,fill=0)
-halo.putalpha(halo_alpha)
-halo.resize((64,64), Image.Resampling.LANCZOS).save(OUT / 'hud-halo.tga')
+def raid_skull(poly, oval, line, base, shade, light):
+    oval((3, 3, 29, 24))
+    poly([(8,18),(24,18),(22,28),(10,28)])
+    oval((7,12,14,18),shade); oval((18,12,25,18),shade)
+    poly([(16,17),(14,21),(18,21)],shade)
+    line([(13,25),(13,28)],1,shade); line([(19,25),(19,28)],1,shade)
+
+def raid_star(poly, oval, line, base, shade, light):
+    points = []
+    for i in range(10):
+        angle = math.pi*i/5 - math.pi/2
+        radius = 14 if i % 2 == 0 else 6
+        points.append((16+radius*math.cos(angle),16+radius*math.sin(angle)))
+    poly(points)
+    poly([points[0],points[1],(16,17)],light)
+
+glyph('raid-skull', '#EF706B #551E23 #FCA5A5', raid_skull)
+glyph('raid-star', '#F6CF54 #986925 #FFF2A0', raid_star)
 
 print('Generated UI textures in Media/')

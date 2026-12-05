@@ -25,11 +25,17 @@ UI.colors={
     gearText={0.765,0.793,0.868},
 }
 UI.hudMaterial={
-    canvas={20/255,20/255,22/255}, card={29/255,28/255,30/255,0.9},
-    raised={38/255,37/255,40/255,0.95}, rim={1,1,1,0.12},
-    gold={245/255,211/255,120/255,1}, bronze={194/255,146/255,46/255,1},
-    note={122/255,120/255,117/255}, done={0.49,0.67,0.54},
-    camp={245/255,180/255,80/255,0.08}, gear={80/255,200/255,120/255,0.08}
+    canvas={17/255,18/255,22/255}, card={27/255,29/255,35/255,1},
+    raised={32/255,35/255,43/255,1}, arrow={30/255,33/255,40/255,1}, rim={1,1,1,0.12},
+    primary={243/255,244/255,246/255}, body={198/255,203/255,212/255}, note={139/255,145/255,158/255},
+    dungeonTitle={234/255,236/255,239/255}, dungeonGoal={155/255,161/255,174/255},
+    emptyCount={123/255,130/255,144/255}, completeText={126/255,134/255,148/255}, done={0.49,0.67,0.54},
+    focus={234/255,185/255,73/255}, gold={245/255,211/255,120/255,1}, bronze={194/255,146/255,46/255,1},
+    active={121/255,184/255,1}, activeFill={88/255,166/255,1},
+    camp={234/255,185/255,73/255,0.09}, gear={74/255,222/255,128/255,0.09},
+    gearText={91/255,229/255,132/255}, itemHint={148/255,155/255,168/255},
+    hostile={252/255,165/255,165/255}, hostileFill={239/255,68/255,68/255},
+    friendly={253/255,224/255,71/255},
 }
 local colors=UI.colors
 colors.place=colors.blue
@@ -61,7 +67,7 @@ function UI.DungeonQuestColor(level,dimmed)
 end
 
 UI.fontSizes={caption=12,body=14,task=15,heading=18,brand=18,title=20}
-local guideSizes={questHeading=19,dungeonHeading=22,dungeonQuest=14,guideMetric=21,guideStat=18,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
+local guideSizes={questHeading=19,dungeonHeading=22,dungeonQuest=14,guideMetric=21,guideStat=18,guideName=15,hudHeading=14,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
 local detailRoles={title="guideName",heading="guideName",task="guideAction",body="guideBody",caption="guideLabel"}
 local function inDetails(frame)
     if not UI.details then return false end
@@ -224,7 +230,7 @@ end
 function UI:RegisterFont(text,size,role,flags)
     local daylightRole=daylightRoles[size] or (type(size)=="number" and size<=12 and "small" or "body")
     local guide=guideSizes[size] or (inDetails(text) and guideSizes[detailRoles[size]])
-    local heading=size=="dungeonHeading" or size=="dungeonQuest"
+    local heading=size=="dungeonHeading" or size=="dungeonQuest" or size=="hudHeading"
     size=guide or self.fontSizes[size] or size
     self.fonts[#self.fonts+1]={text=text,size=size,role=role,flags=flags,daylightRole=daylightRole,guide=guide,heading=heading}
     text.fontEntry=self.fonts[#self.fonts]
@@ -465,24 +471,24 @@ function UI:FadeMark(t,color,upper,lower)
     else t:SetColorTexture(r,g,b,upper) end
 end
 
--- Decorative layers never own mouse input. Keep them bound to the same
--- opacity preference as their window, including the fully transparent setting.
-function UI:HUDGlow(frame,key,color,opacity,inset,offsetY)
-    local glow=slicedTexture(frame,"hud-halo.tga",25,inset,-8,offsetY)
-    self:BindBackground(glow,color,key,function(t,_,_,_,alpha)
-        t:SetVertexColor(color[1],color[2],color[3],opacity*math.min(1,alpha/0.4))
-    end)
-    return glow
-end
-
 function UI:HUDWindow(frame,key,toast)
-    self:HUDGlow(frame,key,{0,0,0},0.55,24,-8)
-    if toast then self:HUDGlow(frame,key,self.hudMaterial.gold,0.18,20,0) end
     local fill=self:PanelBackground(frame,self.hudMaterial.canvas,key)
+    local color=toast and self.hudMaterial.focus or {1,1,1}
+    local rim=self:Hairline(frame,nil,metrics.radius)
     local light=topLight(frame,metrics.radius)
-    self:BindBackground(light,colors.cardBorder,key,function(t,_,_,_,alpha)
-        t:SetVertexColor(1,1,1,0.08*math.min(1,alpha/0.4))
+    self:BindBackground(rim,color,key,function(_,_,_,_,alpha)
+        local opacity=math.min(1,alpha/0.4)
+        rim:SetColor(color[1],color[2],color[3],(toast and 0.35 or 0.10)*opacity)
+        light:SetVertexColor(1,1,1,0.12*opacity)
     end)
+    function fill:Join(atTop,joined)
+        local part=atTop and "TOP" or "BOTTOM"
+        local path=joined and whiteTexture or media.."corner.tga"
+        self[part.."LEFT"]:SetTexture(path)
+        self[part.."RIGHT"]:SetTexture(path)
+        rim:Join(atTop,joined)
+        if atTop then light:SetShown(not joined) end
+    end
     return fill
 end
 
@@ -499,8 +505,7 @@ end
 function UI:HUDFocus(frame)
     frame:SetFrameLevel(math.max(0,frame:GetParent():GetFrameLevel()-1))
     local material=self.hudMaterial
-    local surface=self:CardSurface(frame,material.card,colors.cardBorder,"trackerTransparency")
-    self:HUDGlow(frame,"trackerTransparency",material.gold,0.12,8,0)
+    local surface=self:CardSurface(frame,material.card,colors.cardBorder,"trackerTransparency",5)
     local wash=frame:CreateTexture(nil,"BACKGROUND",nil,-4)
     wash:SetPoint("TOPLEFT",3,-1);wash:SetPoint("BOTTOMRIGHT",-3,1)
     self:HUDGradient(wash,"HORIZONTAL",{material.gold[1],material.gold[2],material.gold[3],0.10},

@@ -202,15 +202,11 @@ local function createTargetRow(self,index)
     row.face:EnableMouse(false);row.face:SetAllPoints(row.fallback)
     row.face:SetScript("OnModelLoaded",function(face)
         face:SetPortraitZoom(1)
-        row.fallback:Hide()
+        if not row.raidGlyph then row.fallback:Hide() end
     end)
-    row.label=A.UI:Text(row,"guideBody")
+    row.label=A.UI:Text(row,"guideBody",A.UI.hudMaterial.body)
     row.label:SetMaxLines(1)
-    -- A tinted backing remains visible around the portrait when its model loads.
-    row.portraitBadge=A.UI:StatusPill(row,"hudTransparency",0.18)
-    row.portraitBadge:SetPoint("TOPLEFT",row.fallback,"TOPLEFT",-2,2)
-    row.portraitBadge:SetPoint("BOTTOMRIGHT",row.fallback,"BOTTOMRIGHT",2,-2)
-    row.markerPill=A.UI:StatusPill(row,"hudTransparency",0.12)
+    row.markerPill=A.UI:StatusPill(row,"hudTransparency",0.15)
     row.marker=A.UI:Text(row.markerPill,"guideNote",A.UI.colors.muted)
     row.marker:SetPoint("CENTER")
     row.marker:SetMaxLines(1)
@@ -244,10 +240,9 @@ function Q:LayoutTargetList(mark)
         list.rule:SetColorTexture(unpack(A.UI.colors.line));list.rule:SetHeight(1)
         local function joinCards()
             list.rule:SetShown(nav:IsShown())
-            local path=nav:IsShown() and list:IsShown() and "Interface\\Buttons\\WHITE8X8" or A.UI.IconTexture("corner")
-            local upper=A.UI.tracker.navBackground
-            upper.BOTTOMLEFT:SetTexture(path);upper.BOTTOMRIGHT:SetTexture(path)
-            list.fill.TOPLEFT:SetTexture(path);list.fill.TOPRIGHT:SetTexture(path)
+            local joined=nav:IsShown() and list:IsShown()
+            A.UI.tracker.navBackground:Join(false,joined)
+            list.fill:Join(true,joined)
         end
         nav:HookScript("OnShow",joinCards);nav:HookScript("OnHide",joinCards)
         list:HookScript("OnShow",joinCards);list:HookScript("OnHide",joinCards)
@@ -262,10 +257,9 @@ function Q:LayoutTargetList(mark)
     local visible=list:IsShown()
     if visible and list:GetWidth()==width and list.key==self.targetActiveKey and list.first==first and list.scaleUsed==scale and list.mark==mark then return end
     list.key,list.first,list.scaleUsed,list.mark=self.targetActiveKey,first,scale,mark
-    local padding=A.UI.metrics.cardY*scale
-    local y=list.rule:GetHeight()
+    local y=12*scale+list.rule:GetHeight()
     local paged=#choices>rowsPerPage
-    local inset=A.UI.metrics.guidePadding*scale
+    local inset=A.UI.metrics.padding*scale
     local labelLeft=inset+(A.UI.metrics.headerIcon+A.UI.metrics.iconGap)*scale
     local pageGap=A.UI.metrics.tight*scale
     if paged then list.page:SetText(string.format("%d–%d / %d · 滚轮翻页",first,first+count-1,#choices)) end
@@ -288,39 +282,41 @@ function Q:LayoutTargetList(mark)
             local hostile=npc.reaction=="hostile"
             row.markerPill:SetShown(marked==true)
             local markerWidth=0
+            local material=A.UI.hudMaterial
+            local glyph=marked and npc.reaction and (hostile and "raid-skull" or "raid-star")
+            local glyphChanged=row.raidGlyph~=glyph
+            row.raidGlyph=glyph
             if marked then
-                local tint=npc.reaction and (hostile and A.UI.colors.red or A.UI.colors.gold) or A.UI.colors.muted
-                row.portraitBadge:SetTint(tint)
-                row.fallback:SetVertexColor(unpack(tint))
+                local tint=npc.reaction and (hostile and material.hostile or material.friendly) or material.note
                 row.marker:SetText(npc.reaction and (hostile and "骷髅标记" or "星星标记") or "点击标记")
                 row.marker:SetTextColor(unpack(tint))
-                row.markerPill:SetTint(tint)
+                row.markerPill:SetTint(npc.reaction and (hostile and material.hostileFill or material.focus) or material.note)
                 markerWidth=math.ceil(row.marker:GetStringWidth())+12*scale
                 row.markerPill:SetPoint("RIGHT",-inset,0)
                 row.markerPill:SetSize(markerWidth,row.marker:GetStringHeight()+4*scale)
             end
-            row.portraitBadge:SetShown(marked==true)
-            if not marked then row.fallback:SetVertexColor(1,1,1) end
+            row.fallback:SetTexture(A.UI.IconTexture(glyph or "target"))
+            row.face:SetShown(not glyph)
             row.label:SetPoint("RIGHT",row,"RIGHT",-inset-(marked and markerWidth+pageGap or 0),0)
             row.npcName,row.mark=npc.name,marked
             row.label:SetText(npc.name)
             local textHeight=math.max(row.label:GetStringHeight(),marked and row.markerPill:GetHeight() or 0)
-            local height=math.max(A.UI.metrics.headerIcon*scale,textHeight)+2*padding
+            local height=math.max(24*scale,textHeight)
             row:SetHeight(height)
-            y=y+height
+            y=y+height+(i<count and 8*scale or 0)
             row:SetAttribute("macrotext1",macro)
             row:Show()
-            if row.npcId~=npc.id or not visible then
+            if row.npcId~=npc.id or glyphChanged or not visible then
                 row.npcId=npc.id;row.face:ClearModel()
                 row.fallback:Show()
-                row.face:SetCreature(npc.id)
+                if not glyph then row.face:SetCreature(npc.id) end
             end
         else
             row:Hide();row:SetAttribute("macrotext1",nil)
             row.npcId=nil
         end
     end
-    list:SetSize(width,y+pageHeight);list:Show()
+    list:SetSize(width,y+pageHeight+12*scale);list:Show()
     A.UI:ClampNavigation()
 end
 
@@ -570,10 +566,10 @@ function Q:Create()
     end
     self.info = CreateFrame("Frame",nil,nav)
     local material=A.UI.hudMaterial
-    local itemSurface=A.UI:CardSurface(self.info,material.raised,material.rim,"hudTransparency")
+    local itemSurface=A.UI:CardSurface(self.info,material.raised,material.rim,"hudTransparency",5)
     self.info.itemSurface=itemSurface
     local function itemHover(on)
-        local alpha=math.min(1,(100-(A.settings.hudTransparency or 10))/40)
+        local alpha=math.min(1,(100-(A.settings.hudTransparency or A.defaults.hudTransparency))/40)
         local c=on and material.gold or material.rim
         itemSurface:SetBorder(c[1],c[2],c[3],(on and 0.65 or 0.12)*alpha)
         local base=material.raised
@@ -581,7 +577,7 @@ function Q:Create()
         itemSurface:SetFill(base[1]+light,base[2]+light,base[3]+light,base[4]*alpha)
     end
     self.info.text = A.UI:Text(self.info,"guideLabel")
-    self.info.hint=A.UI:Text(self.info,"guideNote",A.UI.colors.muted)
+    self.info.hint=A.UI:Text(self.info,"guideNote",material.itemHint)
     self.info.hint:SetMaxLines(1)
     self.info.hint:SetText("点击图标使用")
     self.info.text:SetMaxLines(1);self.info.text:SetJustifyH("LEFT")

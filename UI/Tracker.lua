@@ -19,6 +19,22 @@ local function trackerDivider(parent)
     return rule
 end
 
+local function roundBar(frame,texture,radius,vertical)
+    if not frame.CreateMaskTexture or not texture.AddMaskTexture then return end
+    local mask=frame:CreateMaskTexture()
+    mask:SetTexture(media..(vertical and "pill.tga" or "bar-mask.tga"),"CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+    if mask.SetTextureSliceMargins then mask:SetTextureSliceMargins(radius,radius,radius,radius) end
+    mask:SetAllPoints(texture);texture:AddMaskTexture(mask)
+end
+
+local function hintTint(frame,color)
+    local fill=frame:CreateTexture(nil,"BACKGROUND")
+    fill:SetAllPoints()
+    UI:BindBackground(fill,color,"trackerTransparency",function(t,_,_,_,alpha)
+        t:SetColorTexture(color[1],color[2],color[3],color[4]*math.min(1,alpha/0.4))
+    end)
+end
+
 local function setHUDIcon(texture,icon,muted)
     texture:SetTexture(UI.IconTexture(icon))
     texture:SetAlpha(muted and 0.72 or 1)
@@ -1020,14 +1036,9 @@ function UI:CreateTracker()
     notice.fill=self:HUDWindow(notice,"hudTransparency",true)
     notice.mark=notice:CreateTexture(nil,"ARTWORK");self:HUDGradient(notice.mark,"VERTICAL",hud.bronze,hud.gold)
     notice.iconBox=CreateFrame("Frame",nil,notice)
-    self:CardSurface(notice.iconBox,palette.pillGold,palette.cardBorder,"hudTransparency")
     notice.icon=notice.iconBox:CreateTexture(nil,"ARTWORK")
-    notice.distanceBox=self:StatusPill(notice,"hudTransparency",0.12)
-    notice.distanceBox:SetTint(palette.muted)
-    notice.distance=text(notice.distanceBox,"guideLabel",palette.muted)
-    notice.distance:SetPoint("CENTER")
-    notice.heading=text(notice,"caption",palette.gold);notice.heading:SetText("顺便完成")
-    notice.body=text(notice,"body",palette.white);notice.body:SetMaxLines(1)
+    notice.heading=text(notice,"guideNote",hud.focus);notice.heading:SetText("顺便完成")
+    notice.body=text(notice,"guideBody",hud.primary);notice.body:SetMaxLines(1)
     notice.ignored={};notice:RegisterForClicks("LeftButtonUp","RightButtonUp")
     notice:SetScript("OnEnter",function()
         GameTooltip:SetOwner(notice,"ANCHOR_BOTTOM");GameTooltip:SetText(notice.heading:GetText())
@@ -1091,7 +1102,7 @@ function UI:CreateTracker()
     T.resize=CreateFrame("Button",nil,f);T.resize:SetSize(18,18);T.resize:SetPoint("BOTTOMRIGHT",-2,2)
     T.resize.lines={}
     for _,length in ipairs({5,10}) do
-        local line=T.resize:CreateLine(nil,"OVERLAY");line:SetThickness(1.2);line:SetColorTexture(1,1,1,0.28)
+        local line=T.resize:CreateLine(nil,"OVERLAY");line:SetThickness(1.2);line:SetColorTexture(1,1,1,0)
         line:SetStartPoint("BOTTOMRIGHT",T.resize,-length,2);line:SetEndPoint("BOTTOMRIGHT",T.resize,-2,length)
         T.resize.lines[#T.resize.lines+1]=line
     end
@@ -1117,7 +1128,7 @@ function UI:CreateTracker()
         GameTooltip:AddLine("按住左键拖动，松开保存尺寸",1,1,1,true);GameTooltip:Show()
     end)
     T.resize:SetScript("OnLeave",function()
-        for _,line in ipairs(T.resize.lines) do line:SetColorTexture(1,1,1,0.28) end
+        for _,line in ipairs(T.resize.lines) do line:SetColorTexture(1,1,1,0) end
         GameTooltip:Hide()
     end)
     T.content=CreateFrame("Frame",nil,f)
@@ -1125,10 +1136,10 @@ function UI:CreateTracker()
     T.chapterRule=trackerDivider(T.content)
     T.footerRule=trackerDivider(f)
     T.pace=text(f,"guideNote",palette.muted);T.pace:SetMaxLines(1)
-    T.location=text(T.content,"guideName",palette.white)
+    T.location=text(T.content,"hudHeading",hud.primary)
+    T.location.fontEntry.heading=true;self:StyleFont(T.location.fontEntry)
     T.location:SetJustifyV("MIDDLE");T.location:SetMaxLines(2)
     T.placeIconBox=CreateFrame("Frame",nil,T.content)
-    T.placeIconBoxSurface=self:CardSurface(T.placeIconBox,palette.pillActive,{0.49,0.77,0.98,0.26},"trackerTransparency",4)
     T.placeIconBox:Hide()
     T.placeIcon=T.content:CreateTexture(nil,"ARTWORK")
     setHUDIcon(T.placeIcon,"location")
@@ -1149,10 +1160,6 @@ function UI:CreateTracker()
     T.divider=trackerDivider(T.content)
     T.headerLine=T.content:CreateTexture(nil,"ARTWORK");self:HUDGradient(T.headerLine,"HORIZONTAL",hud.gold,hud.bronze)
     T.headerLine:SetPoint("TOPLEFT",T.divider,"TOPLEFT")
-    T.headerGlow=T.content:CreateTexture(nil,"BACKGROUND")
-    T.headerGlow:SetColorTexture(hud.gold[1],hud.gold[2],hud.gold[3],0.10)
-    T.headerGlow:SetPoint("TOPLEFT",T.headerLine,"TOPLEFT",0,1)
-    T.headerGlow:SetPoint("BOTTOMRIGHT",T.headerLine,"BOTTOMRIGHT",0,-1)
     T.career=noticeLine(T.content,"guideBody",palette.white)
     T.career.heading=text(T.career,"guideNote",palette.gold)
     T.career.view=self:Button(T.career,"查看",48,function() self:ClassReminderMenu(T.career) end,"guideNote")
@@ -1231,10 +1238,11 @@ function UI:CreateTracker()
     T.focusLabel:SetText("当前追踪")
     T.actionIcon=T.card:CreateTexture(nil,"ARTWORK")
     T.currentMark=T.card:CreateTexture(nil,"ARTWORK")
+    roundBar(T.card,T.currentMark,2,true)
     T.primaryPill=self:StatusPill(T.card,"trackerTransparency")
     T.primaryPill:Hide()
     T.primaryLabel=text(T.card,"guideNote",palette.blue)
-    self.title=text(T.card,"guideAction",palette.gold)
+    self.title=text(T.card,"hudHeading",hud.primary)
     T.questTitle=CreateFrame("Button",nil,T.card);T.questTitle:SetAllPoints(self.title)
     T.questTitle:RegisterForClicks("LeftButtonUp","RightButtonUp")
     T.questTitle:SetScript("OnClick",function(_,mouse)
@@ -1260,14 +1268,15 @@ function UI:CreateTracker()
     T.activeCardBodySurface=self:HUDFocus(T.activeCardBody)
     T.activeCardBodySurface:SetJoined(true,true)
     T.currentMarkBody=T.activeCardBody:CreateTexture(nil,"ARTWORK")
+    roundBar(T.activeCardBody,T.currentMarkBody,2,true)
     T.activeCardBody:Hide()
     T.career:SetParent(T.currentChild)
     T.camp=CreateFrame("Frame",nil,T.currentChild)
-    self:CardSurface(T.camp,hud.camp,palette.cardBorder,"trackerTransparency")
+    hintTint(T.camp,hud.camp)
     T.camp.text=text(T.camp,"guideLabel",palette.gold)
-    T.gear=noticeLine(T.currentChild,"guideNote",palette.gearText)
+    T.gear=noticeLine(T.currentChild,"guideNote",hud.gearText)
     T.gear.hint="右键换装 · 点击 × 忽略这件"
-    self:CardSurface(T.gear,hud.gear,palette.cardBorder,"trackerTransparency")
+    hintTint(T.gear,hud.gear)
     T.gear:EnableMouse(true);T.gear.text:SetMaxLines(1)
     T.gear.icon=T.gear:CreateTexture(nil,"ARTWORK");T.gear.icon:SetTexture(media.."hud-equip.tga")
     T.gear.icon:SetVertexColor(unpack(palette.gold))
@@ -1310,7 +1319,6 @@ function UI:CreateTracker()
     T.objectiveFrame=CreateFrame("Frame",nil,T.currentChild)
     T.dungeonTip=CreateFrame("Frame",nil,T.currentChild)
     T.dungeonTip:SetFrameLevel(T.currentChild:GetFrameLevel())
-    self:CardSurface(T.dungeonTip,palette.card,palette.cardBorder,"trackerTransparency")
     T.dungeonTip:Hide()
     self.textMeasure=T.currentChild:CreateFontString(nil,"ARTWORK");self.textMeasure:Hide()
     self.body=text(T.currentChild,"guideNote",palette.muted);self.body:SetMaxLines(2)
@@ -1377,14 +1385,8 @@ function UI:CreateTracker()
     T.progress:SetScript("OnLeave",function() GameTooltip:Hide() end)
     T.progressBack=T.progress:CreateTexture(nil,"BACKGROUND");T.progressBack:SetColorTexture(1,1,1,0.10)
     T.progressFill=T.progress:CreateTexture(nil,"ARTWORK");T.progressFill:SetColorTexture(unpack(palette.gold))
-    for _,texture in ipairs({T.progressBack,T.progressFill}) do
-        if T.progress.CreateMaskTexture and texture.AddMaskTexture then
-            local mask=T.progress:CreateMaskTexture()
-            mask:SetTexture(media.."bar-mask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
-            if mask.SetTextureSliceMargins then mask:SetTextureSliceMargins(4,3,4,3) end
-            mask:SetAllPoints(texture);texture:AddMaskTexture(mask)
-        end
-    end
+    roundBar(T.progress,T.progressBack,2)
+    roundBar(T.progress,T.progressFill,2)
     self:HUDGradient(T.progressFill,"HORIZONTAL",hud.bronze,hud.gold)
     T.progressLabel=text(T.progress,"guideNote",palette.muted);T.progressLabel:SetPoint("LEFT");T.progressLabel:SetText("本级经验")
     T.progressText=text(T.progress,"guideLabel",palette.white);T.progressText:SetPoint("RIGHT");T.progressText:SetWidth(40);T.progressText:SetJustifyH("RIGHT")
@@ -1406,19 +1408,17 @@ function UI:CreateTracker()
     nav:SetSize(spacing.navigationWidth,48)
     T.navBackground=self:HUDWindow(nav,"hudTransparency")
     T.navIconBox=CreateFrame("Frame",nil,nav)
-    self:CardSurface(T.navIconBox,hud.card,palette.cardBorder,"hudTransparency",6)
-    self:HUDGlow(T.navIconBox,"hudTransparency",hud.gold,0.12,6,0)
+    self:CardSurface(T.navIconBox,hud.arrow,palette.cardBorder,"hudTransparency",6)
     T.navIcon=T.navIconBox:CreateTexture(nil,"ARTWORK")
-    T.navTitle=text(nav,"guideAction",palette.white)
+    T.navTitle=text(nav,"hudHeading",hud.primary)
     T.navComplete=completionCheckbox(nav)
     T.navETA=text(nav,"guideNote",palette.muted);T.navETA:SetJustifyH("CENTER")
-    T.navDetail=text(nav,"guideLabel",palette.muted)
+    T.navDetail=text(nav,"guideLabel",hud.body)
     T.navRule=nav:CreateTexture(nil,"ARTWORK")
     T.navNextIcon=nav:CreateTexture(nil,"ARTWORK")
     T.navNext=text(nav,"guideLabel",palette.muted)
     T.navCount=text(nav,"guideNote",palette.muted);T.navCount:SetJustifyH("RIGHT")
-    self.nav=text(nav,"guideAction",palette.white);self.nav:SetJustifyH("RIGHT")
-    self.nav.fontEntry.heading=true;self:StyleFont(self.nav.fontEntry)
+    self.nav=text(nav,"hudHeading",hud.primary);self.nav:SetJustifyH("RIGHT")
     T.navBearing=T.navIconBox:CreateTexture(nil,"ARTWORK")
     T.navBearing:SetTexture(media.."bearing.tga")
     nav:Hide()
@@ -1453,6 +1453,7 @@ local function renderObjectives(owner,parent,pool,objectives,sharedIndex,detail,
             row.active=row:CreateTexture(nil,"ARTWORK");row.active:SetColorTexture(unpack(palette.focus))
             row.barBack=row:CreateTexture(nil,"BACKGROUND");row.barBack:SetColorTexture(1,1,1,0.09);row.barBack:Hide()
             row.barFill=row:CreateTexture(nil,"ARTWORK");row.barFill:SetColorTexture(unpack(palette.gold));row.barFill:Hide()
+            if not detail then roundBar(row,row.barBack,2);roundBar(row,row.barFill,2) end
             pool[i]=row
         end
         local done=objective.done or objective.finished==true
@@ -1468,46 +1469,53 @@ local function renderObjectives(owner,parent,pool,objectives,sharedIndex,detail,
         end
         row.purchase=not done and (not row.known or have<need) and UI.PurchaseText(purchase) or nil
         local label=objective.text or "任务目标"
-        if row.known then label=label:gsub("%s*%d+%s*/%s*%d+",""):gsub("^%s+","") end
+        if row.known then label=label:gsub("%s*%d+%s*/%s*%d+",""):match("^%s*(.-)%s*$") end
         row.text:SetText(label)
         row.purchaseText:SetText(row.purchase and ("可购买 · "..(purchase.name or ("商人 #"..purchase.npcId))) or "")
         row.purchaseText:SetShown(row.purchase~=nil)
-        row.text:SetTextColor(unpack(done and hud.done or palette.white))
+        local bodyColor=detail and (done and hud.done or palette.white) or (done and hud.completeText or dungeonRow and hud.dungeonGoal or hud.body)
+        row.text:SetTextColor(unpack(bodyColor))
         setHUDIcon(row.icon,done and "done" or icon or "target")
-        row.icon:SetShown(not dungeonRow)
+        row.icon:SetShown(not dungeonRow and not (UI.tracker and owner==UI.tracker.thenButton))
         if done then row.icon:SetVertexColor(unpack(hud.done)) else row.icon:SetVertexColor(1,1,1) end
         row.count:SetText(row.known and string.format("%d/%d",have,need) or "")
-        row.count:SetTextColor(unpack(done and palette.green or palette.gold))
-        row.check:SetText(done and "✓" or "");row.check:SetShown(done and (dungeonRow or not row.known));row.check:SetTextColor(unpack(hud.done))
+        local countColor=done and (detail and palette.green or hud.completeText) or dungeonRow and (have>0 and hud.primary or hud.emptyCount) or palette.gold
+        row.count:SetTextColor(unpack(countColor))
+        row.check:SetText(done and "✓" or "");row.check:SetShown(done and (not row.icon:IsShown() or not row.known));row.check:SetTextColor(unpack(hud.done))
         row.active:SetShown(detail and not done and owner.activeObjective==i)
         local showBar=row.known and not done and (need or 0)>1
         row.showBar=showBar
         row.barBack:SetShown(showBar)
         row.barFill:SetShown(showBar and row.ratio>0)
-        if showBar then row.barFill:SetColorTexture(unpack(palette.gold)) end
+        if showBar then row.barFill:SetColorTexture(unpack(hud.focus)) end
         row:Show()
     end
     for i=#objectives+1,#pool do pool[i]:Hide() end
 end
 
-local function layoutObjectives(pool,width,scale)
+local function layoutObjectives(pool,width,scale,mergedTitle,alignLabel)
     local y,contentBottom=0,0
     for _,row in ipairs(pool) do
         if row:IsShown() then
             local countWidth=(row.count:GetText() or "")~="" and math.ceil(row.count:GetStringWidth())+6*scale or 0
             row:SetWidth(width);row.text:SetWidth(width-countWidth-(row.check:IsShown() and 42 or 20)*scale);row.count:SetWidth(countWidth)
-            row.count:ClearAllPoints();row.count:SetPoint("TOPRIGHT",0,0)
+            row.text:SetShown(not mergedTitle)
+            row.count:ClearAllPoints()
+            if mergedTitle then row.count:SetPoint("LEFT",mergedTitle,"RIGHT",spacing.gap*scale,0)
+            else row.count:SetPoint("TOPRIGHT",0,0) end
             row.check:ClearAllPoints();row.check:SetPoint("TOPRIGHT",-countWidth,0);row.check:SetWidth(18*scale)
-            row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",(row.icon:IsShown() and 20 or 18)*scale,0)
+            local indent=alignLabel and 0 or (row.icon:IsShown() and 20 or 18)*scale
+            row.text:ClearAllPoints();row.text:SetPoint("TOPLEFT",indent,0)
             row.icon:ClearAllPoints();row.icon:SetPoint("TOPLEFT",0,-2);row.icon:SetSize(14*scale,14*scale)
             row.active:ClearAllPoints();row.active:SetWidth(2*scale)
             row.active:SetPoint("TOPLEFT",-10*scale,0);row.active:SetPoint("BOTTOMLEFT",-10*scale,6*scale)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-y)
-            local height=math.max(18*scale,row.text:GetStringHeight())
+            local height=mergedTitle and 0 or math.max(18*scale,row.text:GetStringHeight())
             if row.showBar then
-                local barW=math.max(1,width-20*scale)
-                row.barBack:ClearAllPoints();row.barBack:SetPoint("TOPLEFT",20*scale,-height-1*scale);row.barBack:SetSize(barW,2*scale)
-                row.barFill:ClearAllPoints();row.barFill:SetPoint("TOPLEFT",20*scale,-height-1*scale);row.barFill:SetSize(math.max(1,barW*(row.ratio or 0)),2*scale)
+                local barX=mergedTitle and 0 or indent
+                local barW=math.max(1,width-barX)
+                row.barBack:ClearAllPoints();row.barBack:SetPoint("TOPLEFT",barX,-height-1*scale);row.barBack:SetSize(barW,3*scale)
+                row.barFill:ClearAllPoints();row.barFill:SetPoint("TOPLEFT",barX,-height-1*scale);row.barFill:SetSize(math.max(1,barW*(row.ratio or 0)),3*scale)
                 height=height+5*scale
             end
             row.purchaseText:ClearAllPoints();row.purchaseText:SetPoint("TOPLEFT",20*scale,-height)
@@ -1554,16 +1562,13 @@ end
 
 local function showNearby(notice,distance)
     local scale=UI:FontScale()
-    local width,inset,left=374*scale,16*scale,65*scale
+    local width,inset,left=374*scale,12*scale,44*scale
     notice.mark:ClearAllPoints();notice.mark:SetPoint("TOPLEFT",0,-spacing.radius);notice.mark:SetPoint("BOTTOMLEFT",0,spacing.radius);notice.mark:SetWidth(3*scale)
-    notice.iconBox:SetSize(36*scale,36*scale);notice.iconBox:SetPoint("LEFT",inset,0)
+    notice.iconBox:SetSize(24*scale,24*scale);notice.iconBox:SetPoint("LEFT",inset,0)
     notice.icon:SetPoint("CENTER");notice.icon:SetSize(18*scale,18*scale)
     notice.heading:SetPoint("TOPLEFT",left,-12*scale)
-    notice.distanceBox:SetShown(distance~=nil)
     if distance then
-        notice.distance:SetText(nearbyDistance(distance))
-        notice.distanceBox:SetSize(notice.distance:GetStringWidth()+16*scale,22*scale)
-        notice.distanceBox:SetPoint("TOPRIGHT",-12-notice.dismiss:GetWidth()-12*scale,-10*scale)
+        notice.heading:SetText("顺便完成 · |cff8b919e"..nearbyDistance(distance).."|r")
     end
     notice.body:ClearAllPoints();notice.body:SetPoint("TOPLEFT",left,-12*scale-notice.heading:GetStringHeight()-spacing.tight*scale)
     notice.body:SetWidth(width-left-40*scale)
@@ -1688,7 +1693,7 @@ function UI:UpdateNearby(along)
     if type(need)=="number" and need>0 then title=string.format("%s，还差 %d",title,math.max(0,need-have)) end
     notice.key,notice.action,notice.title=bestKey,best.action,title
     notice.heading:SetText("顺便完成");notice.body:SetMaxLines(2)
-    notice.body:SetText((title:gsub("(还差 )(%d+)$","%1|cff"..UI.hex.gold.."%2|r")))
+    notice.body:SetText(title)
     UI.PanelIcon(notice.icon,UI.ObjectiveIcon(goal) or UI.ObjectiveIcon(step) or "target",palette.gold)
     showNearby(notice,best.distance)
 end
@@ -1763,6 +1768,10 @@ function UI:UpdateTrackerXP(state)
     local capped=(state.level or 0)>=60
     T.progressRatio=capped and 1 or (state.maxXP or 0)>0 and type(state.xp)=="number"
         and math.max(0,math.min(1,state.xp/state.maxXP)) or nil
+    if T.foldedHeader then
+        T.headerLine:SetWidth(math.max(1,T.divider:GetWidth()*(T.progressRatio or 0)))
+        T.headerLine:SetShown((T.progressRatio or 0)>0)
+    end
     local digits=not capped and T.progressRatio~=nil
     if T.progressText.useNumberFont~=digits then
         T.progressText.useNumberFont=digits
@@ -1853,7 +1862,8 @@ function UI:RenderTracker(along)
         (suggested.recommendation and " · "..suggested.recommendation or "")) or "")
     local bag=A.settings.rewardAdvice~=false and A.Gear and A.Gear.BagUpgrade(state,A.char.ignoredGear) or nil
     T.gear.advice=bag
-    T.gear.text:SetText(bag and ("装备："..(bag.item.link or bag.item.name).." |cff"..UI.hex.green..A.Gear.UpgradeText(bag).."|r") or "")
+    local gearName=bag and (bag.item.link or bag.item.name or ""):gsub("^|cff1eff00","|cff5be584")
+    T.gear.text:SetText(bag and ("装备："..gearName.." |cff"..UI.hex.green..A.Gear.UpgradeText(bag).."|r") or "")
     local rewardLines=A.QuestAssist and A.QuestAssist.rewardLines or {}
     T.reward.advice=not rewardLines[1] and model.reward or nil
     T.reward.details=rewardLines[1] and table.concat(rewardLines,"\n") or nil
@@ -1894,8 +1904,7 @@ function UI:RenderTracker(along)
     T.currentMark:SetShown(hasActiveStep)
     local currentIcon=model.dungeonName and not model.questId and "entry" or UI.QuestIcon(model.kind,action,model.objectives)
     self.title:SetText(questTitle(model.questId,model.title))
-    local namedQuest=model.questId and not A.error and (model.kind=="accept" or model.kind=="objective" or model.kind=="turnin")
-    self.title:SetTextColor(unpack(namedQuest and palette.quest or palette.white))
+    self.title:SetTextColor(unpack(hud.primary))
     T.focusLabel:SetTextColor(unpack(palette.gold))
     local place,name,area
     if model.kind and not A.error then place,name,area=destination(action,true) end
@@ -1919,8 +1928,8 @@ function UI:RenderTracker(along)
         or (model.kind=="flight" and "交通中") or ""
     T.primaryLabel:SetText(statusTag)
     local pillText=model.kind=="turnin" and palette.green or model.kind=="accept" and palette.gold or palette.blue
-    T.primaryLabel:SetTextColor(unpack(pillText))
-    T.primaryPill:SetTint(pillText)
+    T.primaryLabel:SetTextColor(unpack(statusTag=="进行中" and hud.active or pillText))
+    T.primaryPill:SetTint(statusTag=="进行中" and hud.activeFill or pillText)
     local nextRow=T.thenButton
     local nextQuest=(state.quests or {})[nextId]
     local taskStep=nextStep and (nextStep.kind=="accept" or nextStep.kind=="objective" or nextStep.kind=="turnin")
@@ -2084,7 +2093,8 @@ function UI:RenderTracker(along)
         local tone=item.kind=="turnin" and "green" or item.kind=="accept" and "gold" or group and "purple" or "white"
         local color=(item.deferred or item.candidate and item.candidate.lowValue) and palette.muted or item.questId and palette.quest or palette[tone]
         row.title:SetText(group and (title..(group=="focus" and "  |cff"..self.hex[tone]..item.status.."|r" or "")) or title)
-        if group and color~=palette.muted then row.title:SetTextColor(UI.DungeonQuestColor(item.questLevel))
+        if group=="objective" and color~=palette.muted then row.title:SetTextColor(unpack(hud.dungeonTitle))
+        elseif group and color~=palette.muted then row.title:SetTextColor(UI.DungeonQuestColor(item.questLevel))
         else row.title:SetTextColor(unpack(color)) end
         if group and item.number==1 then
             if not row.section then
@@ -2100,7 +2110,7 @@ function UI:RenderTracker(along)
         end
         if group=="focus" then
             if not row.focusMark then
-                row.focusMark=row:CreateTexture(nil,"ARTWORK");self:HUDGradient(row.focusMark,"VERTICAL",hud.bronze,hud.gold)
+                row.focusMark=row:CreateTexture(nil,"ARTWORK");roundBar(row,row.focusMark,2,true);self:HUDGradient(row.focusMark,"VERTICAL",hud.bronze,hud.gold)
             end
             if not row.focusBg then
                 row.focusBg=CreateFrame("Frame",nil,row)
@@ -2115,7 +2125,6 @@ function UI:RenderTracker(along)
             if not row.groupCard then
                 row.groupCard=CreateFrame("Frame",nil,row)
                 row.groupCard:SetFrameLevel(math.max(0,row:GetFrameLevel()-1))
-                row.groupSurface=self:CardSurface(row.groupCard,hud.card,palette.cardBorder,"trackerTransparency")
                 row.groupAccent=row.groupCard:CreateTexture(nil,"ARTWORK")
                 row.groupAccent:SetPoint("TOPLEFT",0,-spacing.controlRadius)
                 row.track=CreateFrame("Button",nil,row)
@@ -2136,7 +2145,6 @@ function UI:RenderTracker(along)
                 row.badgeLabel=text(row.badge,"guideNote",palette.blue);row.badgeLabel:SetPoint("CENTER")
             end
             row.groupCard:SetShown(group~="focus")
-            row.groupSurface:SetShown(group~="objective" and group~="focus")
             row.groupAccent:SetShown(group=="related" and groupColor~=nil)
             if groupColor then
                 self:FadeMark(row.groupAccent,groupColor,0.8)
@@ -2150,8 +2158,8 @@ function UI:RenderTracker(along)
                 local accept=group=="accept"
                 local tint=ready and palette.green or accept and palette.gold or palette.blue
                 row.badgeLabel:SetText(ready and "待交付" or accept and "本内" or item.status)
-                row.badgeLabel:SetTextColor(unpack(tint))
-                row.badge:SetTint(tint)
+                row.badgeLabel:SetTextColor(unpack(item.status=="进行中" and hud.active or tint))
+                row.badge:SetTint(item.status=="进行中" and hud.activeFill or tint)
             end
             row.title:SetText(title)
         elseif row.groupCard then row.groupCard:Hide();row.badge:Hide();row.track:Hide();row.trackHint:Hide() end
@@ -2194,6 +2202,9 @@ function UI:RenderTracker(along)
         local icon=item.serviceStop and "flight" or item.dungeonId and not item.questId and "entry" or UI.QuestIcon(item.kind,step,objectives)
         setHUDIcon(row.icon,icon,color==palette.muted)
         renderObjectives(row,row.objectiveFrame,row.objectives,objectives,item.sharedObjective,nil,group~=nil)
+        local first=row.objectives[1]
+        row.mergedGoal=group=="focus" and #objectives==1 and first.known and first.text:GetText()==item.title
+        if row.mergedGoal then row.badge:Hide() end
         if #objectives>0 and not item.objectives and not item.delivery and not (item.candidate and item.candidate.itemShortage) then row.progress:SetText("") end
         row.detail=table.concat({row.status,item.groupTitle or "",item.delivery or item.progress},"\n")
         if isCurrent then T.questTitle.candidate=item.candidate;T.questTitle.revision=plan.revision end
@@ -2236,7 +2247,7 @@ function UI:LayoutTracker()
     local requestedHeight=T.resizing and self.frame:GetHeight() or A.settings.trackerHeight or 0
     self.frame:SetWidth(width)
     local scale=self:FontScale()
-    local pad=spacing.guidePadding*scale
+    local pad=spacing.padding*scale
     width=width-2*pad
     local indent=spacing.guideIndent*scale
     local bodyWidth=width-indent
@@ -2282,9 +2293,12 @@ function UI:LayoutTracker()
         T.placeIcon:ClearAllPoints();T.placeIcon:SetPoint("CENTER",T.placeIconBox,"CENTER");T.placeIcon:SetSize(14*scale,14*scale)
     end
     local dungeonSummary=T.model and T.model.dungeonName and T.model.queueLabel and T.model.queueLabel~="" and not collapsed
-    T.headerLine:SetShown(not dungeonSummary)
-    T.divider:Hide()
-    T.headerGlow:SetShown(not dungeonSummary)
+    T.divider:SetShown(not dungeonSummary)
+    T.foldedHeader=collapsed
+    T.divider:SetHeight(collapsed and 2*scale or 1)
+    if collapsed then T.divider:SetColorTexture(37/255,40/255,48/255,1)
+    else T.divider:SetColorTexture(unpack(palette.line)) end
+    T.headerLine:SetShown(collapsed and (T.progressRatio or 0)>0)
     local controlOffset=(T.menu:GetHeight()-titleHeight)/2
     T.menu:SetPoint("TOPRIGHT",-(spacing.hit+controlGap)*scale,controlOffset)
     T.collapse:SetPoint("TOPRIGHT",0,controlOffset)
@@ -2304,8 +2318,8 @@ function UI:LayoutTracker()
         end
         headerBottom=headerBottom+gap
         T.divider:SetPoint("TOPLEFT",0,-headerBottom)
-        T.headerLine:SetSize(width,2*scale)
-        cardTop=headerBottom+T.headerLine:GetHeight()+gap
+        T.headerLine:SetSize(math.max(1,width*(T.progressRatio or 0)),2*scale)
+        cardTop=headerBottom+T.divider:GetHeight()+gap
     else
         T.content:ClearAllPoints();T.content:SetPoint("TOPLEFT",pad,-pad)
         placeWidth=math.min(placeWidth,nameRoom)+locationInset
@@ -2319,7 +2333,7 @@ function UI:LayoutTracker()
             showArea and 3*scale+T.area:GetStringHeight() or 0,
             T.experience:IsShown() and 3*scale+T.experience:GetStringHeight() or 0)
         T.divider:SetPoint("TOPLEFT",0,-headerHeight-gap)
-        T.headerLine:SetSize(width,2*scale)
+        T.headerLine:SetSize(math.max(1,width*(T.progressRatio or 0)),2*scale)
         if dungeonSummary then
             cardTop=titleHeight+gap
         else
@@ -2380,6 +2394,11 @@ function UI:LayoutTracker()
             row.badge:SetPoint("LEFT",row.title,"RIGHT",gap,0)
             titleWidth=math.max(1,avail-badgeWidth-gap)
         end
+        if row.mergedGoal then
+            local count=row.objectives[1].count
+            count:SetWidth(0)
+            titleWidth=math.max(1,titleWidth-math.ceil(count:GetStringWidth())-6*scale-gap)
+        end
         row.title:SetWidth(titleWidth);row.title:SetMaxLines(2)
         if row.questHeadline then self:FlowText(row.title,row.questHeadline,titleWidth) end
         local titleHeight=row.title:GetStringHeight()
@@ -2388,7 +2407,7 @@ function UI:LayoutTracker()
         row.title:SetPoint("TOPLEFT",textX,-rowTop-(bandHeight-titleHeight)/2)
         local height=rowTop+bandHeight+spacing.tight*scale
         row.objectiveFrame:ClearAllPoints();row.objectiveFrame:SetPoint("TOPLEFT",textX,-height);row.objectiveFrame:SetWidth(avail)
-        local goals,lastGoalBottom=layoutObjectives(row.objectives,avail,scale)
+        local goals,lastGoalBottom=layoutObjectives(row.objectives,avail,scale,row.mergedGoal and row.title,row==T.thenButton)
         local contentBottom=goals>0 and height+lastGoalBottom or height-spacing.tight*scale
         row.objectiveFrame:SetHeight(math.max(1,goals));row.objectiveFrame:SetShown(goals>0)
         height=height+goals
@@ -2405,7 +2424,7 @@ function UI:LayoutTracker()
         if dungeonRow then height=contentBottom+spacing.cardY*scale end
         if focused then
             local cardH=height-top
-            row.focusMark:ClearAllPoints();row.focusMark:SetPoint("TOPLEFT",0,-top-spacing.controlRadius);row.focusMark:SetSize(3*scale,cardH-2*spacing.controlRadius)
+            row.focusMark:ClearAllPoints();row.focusMark:SetPoint("TOPLEFT",0,-top-6*scale);row.focusMark:SetSize(3*scale,math.max(1,cardH-12*scale))
             if row.focusBg then
                 row.focusBg:ClearAllPoints();row.focusBg:SetPoint("TOPLEFT",0,-top);row.focusBg:SetSize(width,cardH)
             end
@@ -2500,7 +2519,7 @@ function UI:LayoutTracker()
     local activeTop=sectionH
     local activeHeight=top-activeTop
     local travelling=guide and T.model.journey~=nil
-    T.currentMark:ClearAllPoints();T.currentMark:SetPoint("TOPLEFT",0,-activeTop-spacing.controlRadius)
+    T.currentMark:ClearAllPoints();T.currentMark:SetPoint("TOPLEFT",0,-activeTop-6*scale)
     T.activeCard:SetShown(showActive)
     if showActive then
         T.activeCard:ClearAllPoints();T.activeCard:SetPoint("TOPLEFT",0,-activeTop);T.activeCard:SetSize(width,activeHeight)
@@ -2647,7 +2666,7 @@ function UI:LayoutTracker()
         body:SetPoint("TOPLEFT",tip and spacing.padding*scale or bodyIndent,-y-(tip and spacing.cardY*scale or 0))
         body:SetWidth(tip and width-2*spacing.padding*scale or activeBodyW);body:SetShown(visible)
         if visible and T.guidance then
-            self:BodyLeading(body)
+            self:BodyLeading(body,1.45)
             self:FlowText(body,T.guidance,body:GetWidth())
         end
         if not visible then return y end
@@ -2688,13 +2707,14 @@ function UI:LayoutTracker()
         end
     end
     if not travelling and not T.exitPrompt then childHeight=placeBody(childHeight) end
+    if (T.footer:GetText() or "")~="" and childHeight>0 then childHeight=childHeight+6*scale end
     T.footer:ClearAllPoints();T.footer:SetPoint("TOPLEFT",bodyIndent,-childHeight);T.footer:SetWidth(activeBodyW)
     T.footer:SetShown((T.footer:GetText() or "")~="")
     if T.footer:IsShown() then childHeight=childHeight+math.max(18*scale,T.footer:GetStringHeight()+spacing.gap*scale) end
     local cardBodyH=not travelling and showActive and childHeight>0 and (childHeight+6*scale) or 0
-    local markHeight=activeHeight-spacing.controlRadius-(cardBodyH>0 and 0 or spacing.controlRadius)
+    local markHeight=activeHeight-6*scale-(cardBodyH>0 and 0 or 6*scale)
     T.currentMark:SetSize(3*scale,math.max(1,markHeight))
-    local bodyMarkHeight=cardBodyH>0 and math.max(1,cardBodyH-spacing.controlRadius) or 0
+    local bodyMarkHeight=cardBodyH>0 and math.max(1,cardBodyH-6*scale) or 0
     local seam=bodyMarkHeight/math.max(1,markHeight+bodyMarkHeight)
     if seam~=T.markSeam then
         T.markSeam=seam
@@ -2707,21 +2727,21 @@ function UI:LayoutTracker()
     T.activeCardSurface:SetJoined(false,cardBodyH>0)
     if cardBodyH>0 then
         T.activeCardBody:ClearAllPoints();T.activeCardBody:SetPoint("TOPLEFT",0,0);T.activeCardBody:SetSize(width,cardBodyH)
-        T.currentMarkBody:ClearAllPoints();T.currentMarkBody:SetPoint("TOPLEFT",0,0);T.currentMarkBody:SetSize(3*scale,math.max(1,cardBodyH-spacing.controlRadius))
+        T.currentMarkBody:ClearAllPoints();T.currentMarkBody:SetPoint("TOPLEFT",0,0);T.currentMarkBody:SetSize(3*scale,math.max(1,cardBodyH-6*scale))
         childHeight=cardBodyH
     end
     local noticeGap=spacing.padding*scale
     T.camp:SetShown((T.camp.text:GetText() or "")~="")
     T.gear:SetShown(T.gear.advice~=nil)
     if T.camp:IsShown() then
-        if childHeight>0 or showActive then childHeight=childHeight+gap end
+        if childHeight>0 or showActive then childHeight=childHeight+10*scale end
         T.camp:ClearAllPoints();T.camp:SetPoint("TOPLEFT",0,-childHeight);T.camp:SetWidth(width)
-        T.camp.text:ClearAllPoints();T.camp.text:SetPoint("TOPLEFT",noticeGap,-spacing.cardY*scale);T.camp.text:SetWidth(width-2*noticeGap)
-        T.camp:SetHeight(T.camp.text:GetStringHeight()+2*spacing.cardY*scale)
+        T.camp.text:ClearAllPoints();T.camp.text:SetPoint("LEFT",noticeGap,0);T.camp.text:SetWidth(width-2*noticeGap)
+        T.camp:SetHeight(math.max(28*scale,T.camp.text:GetStringHeight()+8*scale))
         childHeight=childHeight+T.camp:GetHeight()
     end
     if T.gear:IsShown() then
-        if childHeight>0 or showActive then childHeight=childHeight+gap end
+        if childHeight>0 or showActive then childHeight=childHeight+10*scale end
         local iconSize=spacing.smallIcon*scale
         local closeSize=spacing.hit*scale
         local textX=noticeGap+iconSize+gap
@@ -2731,7 +2751,7 @@ function UI:LayoutTracker()
         T.gear.text:SetWidth(math.max(1,width-textX-closeSize-gap))
         T.gear.close:ClearAllPoints();T.gear.close:SetPoint("RIGHT",-gap/2,0);T.gear.close:SetSize(closeSize,closeSize)
         T.gear.close.icon:SetSize(iconSize,iconSize)
-        T.gear:SetHeight(math.max(closeSize,T.gear.text:GetStringHeight()+2*spacing.cardY*scale))
+        T.gear:SetHeight(math.max(closeSize,28*scale,T.gear.text:GetStringHeight()+8*scale))
         childHeight=childHeight+T.gear:GetHeight()
     end
     if T.gear:IsShown() or T.camp:IsShown() or cardBodyH>0 then childHeight=childHeight+spacing.tight*scale end
@@ -2827,7 +2847,12 @@ function UI:LayoutTracker()
         T.footerRule:ClearAllPoints();T.footerRule:SetPoint("BOTTOMLEFT",pad,footerHeight);T.footerRule:SetWidth(width)
     end
     T.card:SetShown(not collapsed)
-    local fixed=collapsed and cardTop+pad or cardTop+top+pad+spacing.bottom*scale+footerHeight
+    local fixed=cardTop+top+pad+spacing.bottom*scale+footerHeight
+    if collapsed then
+        fixed=38*scale
+        T.content:ClearAllPoints();T.content:SetPoint("TOPLEFT",pad,-(fixed-titleHeight)/2)
+        T.divider:ClearAllPoints();T.divider:SetPoint("BOTTOMLEFT",self.frame,"BOTTOMLEFT",pad,1)
+    end
     available=math.max(fixed+1,math.floor(available))
     local minHeight=math.min(available,math.max(200,fixed+40*scale))
     self.frame:SetResizeBounds(260,collapsed and fixed or minHeight,800,math.max(1200,minHeight))
@@ -2838,7 +2863,7 @@ function UI:LayoutTracker()
     T.currentChild:SetHeight(math.max(1,bottom))
     T.currentScroll:SetVerticalScroll(math.min(T.currentScroll:GetVerticalScroll(),math.max(0,bottom-(total-fixed))))
     T.card:SetHeight(top+(collapsed and 0 or total-fixed))
-    T.content:SetHeight(total-20);self.frame:SetHeight(total)
+    T.content:SetHeight(collapsed and titleHeight or total-20);self.frame:SetHeight(total)
     if A.QuestAssist then A.QuestAssist:LayoutTarget() end
 end
 
@@ -3416,7 +3441,7 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         T.navMetaWidth=meta and math.ceil(self.nav:GetStringWidth())+spacing.gap*scale or 0
     end
     local nextText=following and ("下一步  "..following) or ""
-    local inset=spacing.guidePadding*scale
+    local inset=spacing.padding*scale
     local checkWidth=complete.step and (spacing.hit+spacing.tight)*scale or 0
     local metaRight=inset+checkWidth
     local reserved=T.navMetaWidth+metaRight
@@ -3427,7 +3452,7 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         T.navWidth,T.navItemHeight=width,itemHeight
         T.navCentered,T.navHasETA,T.navCheckWidth=bearing,showETA,checkWidth
         T.navRawTitle,T.navRawDetail,T.navRawNext=title,detail,nextText
-        local boxSize=32*scale
+        local boxSize=34*scale
         local left=inset+boxSize+spacing.gap*scale
         local textWidth=width-left-inset
         local function place(widget,x,y)
@@ -3447,7 +3472,7 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         T.navBearing:SetSize(21*scale,21*scale);T.navBearing:SetPoint("CENTER")
         T.navBearing:SetVertexColor(unpack(hud.gold))
         self.nav:SetPoint("TOPRIGHT",self.navFrame,"TOPRIGHT",-metaRight,-center+self.nav:GetStringHeight()/2)
-        self.nav:SetJustifyH("RIGHT");self.nav:SetTextColor(unpack(palette.white))
+        self.nav:SetJustifyH("RIGHT");self.nav:SetTextColor(unpack(hud.primary))
         if complete.step then
             complete:SetSize(spacing.hit*scale,spacing.hit*scale)
             complete:ClearAllPoints();complete:SetPoint("TOPRIGHT",-inset,-center+complete:GetHeight()/2)
@@ -3463,7 +3488,7 @@ function UI:SetTrackerNavigation(distance,angle,unverified,action)
         if T.navDetail:IsShown() then
             T.navDetail:SetJustifyH("LEFT")
             y=y+spacing.tight*scale
-            T.navDetail:SetWidth(textWidth);self:BodyLeading(T.navDetail);self:FlowText(T.navDetail,detail,textWidth)
+            T.navDetail:SetWidth(textWidth);self:BodyLeading(T.navDetail,1.45);self:FlowText(T.navDetail,detail,textWidth)
             place(T.navDetail,left,y);y=y+T.navDetail:GetStringHeight()
         end
         T.navCount:SetText(stepCount);T.navCount:SetShown(stepCount~="")

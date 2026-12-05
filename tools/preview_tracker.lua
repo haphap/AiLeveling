@@ -168,7 +168,7 @@ if os.getenv("AILEVELING_PREVIEW_DAYLIGHT")=="1" then
     DaylightUI={API=api}
 end
 
-local A={settings={fontScale=1,density="normal",arrow=true,distanceUnits="yards",trackerTransparency=10,hudTransparency=10,detailTransparency=20},char={},indexReady=true,
+local A={settings={fontScale=1,density="normal",arrow=true,distanceUnits="yards",trackerTransparency=6,hudTransparency=6,detailTransparency=20},char={},indexReady=true,
     state={completed={},class="PALADIN",level=8,xp=3200,maxXP=5040,runSpeed=7,position={map=1429,x=0.46,y=0.42},quests={
         [7]={title="狗头人的威胁",level=8,objectives={{text="消灭狗头人歹徒",type="monster",numFulfilled=6,numRequired=10},{text="消灭狗头人苦力",type="monster",numFulfilled=4,numRequired=4,finished=true}}},
         [33]={title="林中的群狼",level=9,objectives={{type="item",text="收集狼肉",numFulfilled=3,numRequired=8}}},
@@ -461,7 +461,7 @@ end
 if arg[1]=="gear" then
     local T=A.UI.tracker
     assert(T.gear:IsShown() and T.reward:IsShown() and T.objectiveFrame:IsShown())
-    assert(T.gear.parent==T.currentChild and T.gear:GetHeight()>=T.gear.text:GetStringHeight()+2*A.UI.metrics.gap*A.UI:FontScale())
+    assert(T.gear.parent==T.currentChild and T.gear:GetHeight()>=math.max(28*A.UI:FontScale(),T.gear.text:GetStringHeight()+8*A.UI:FontScale()))
     assert(T.gear.text:GetText():find(A.Gear.UpgradeText(T.gear.advice),1,true))
     assert(T.reward.text:GetText():find("卫兵胸甲",1,true))
 end
@@ -526,6 +526,11 @@ if dungeonHUD then
             assert(T.rows[i].icon:IsShown() and not T.rows[i].objectives[1].icon:IsShown())
             assert(T.rows[i].objectives[1].count.useNumberFont)
         end
+        local focus=T.rows[1]
+        local goal=focus.objectives[1]
+        assert(focus.mergedGoal and not goal.text:IsShown() and not focus.badge:IsShown())
+        assert(goal.count:GetText()=="2/12" and goal.barFill:IsShown() and goal.barFill:GetHeight()==3*A.UI:FontScale())
+        assert(not T.rows[2].mergedGoal and T.rows[2].objectives[1].text:IsShown())
         local last=T.rows[7]
         local function checkGroupColor(expected)
             assert(last.section:IsShown() and last.groupAccent:IsShown()==(expected==A.UI.colors.purple))
@@ -677,7 +682,7 @@ elseif arg[1]=="tracker" and not A.UI.folded then
     local tracker=A.UI.tracker
     checkCenter(tracker.actionIcon,A.UI.title)
     if tracker.primaryPill:IsShown() then checkCenter(tracker.primaryPill,A.UI.title) end
-    local expected=A.UI.metrics.gap*A.UI:FontScale()
+    local expected=10*A.UI:FontScale()
     assert(math.abs(verticalGap(tracker.activeCardBody,tracker.camp)-expected)<0.01)
     assert(math.abs(verticalGap(tracker.camp,tracker.gear)-expected)<0.01)
 end
@@ -735,6 +740,7 @@ if arg[1]=="folded" then
     A.UI:RenderTracker()
     local tracker=A.UI.tracker
     assert(not tracker.card:IsShown() and tracker.headerLine:IsShown() and tracker.experience:IsShown())
+    assert(math.abs(A.UI.frame:GetHeight()-38*A.UI:FontScale())<0.01)
     assert(tracker.location:GetText()=="北郡矿洞" and tracker.area:GetText()=="艾尔文森林")
 end
 
