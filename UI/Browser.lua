@@ -128,6 +128,16 @@ function B:Create(parent)
     fade:Hide()
     self.list:SetScript("OnVerticalScroll",function(_,offset) self:DrawRows(offset) end)
     self.questHeader=CreateFrame("Frame",nil,self.frame)
+    self.headerArt=self.frame:CreateTexture(nil,"BACKGROUND",nil,1)
+    self.headerArt:SetPoint("TOPLEFT",self.questHeader,"TOPLEFT")
+    self.headerArt:SetPoint("TOPRIGHT",self.questHeader,"TOPRIGHT")
+    A.UI:BindBackground(self.headerArt,colors.bg,"detailTransparency",function(t,_,_,_,alpha)
+        local strength=0.22*math.min(1,alpha/0.8)
+        if t.SetGradient and CreateColor then
+            t:SetGradient("VERTICAL",CreateColor(1,1,1,0),CreateColor(1,1,1,strength))
+        else t:SetAlpha(strength) end
+    end)
+    self.headerArt:Hide()
     enableDetailLinks(self.questHeader)
     self.questStatus=A.UI:RoundedRegion(self.questHeader)
     self.questStatus.label=A.UI:Text(self.questStatus,"guideNote",colors.blue)
@@ -154,6 +164,9 @@ function B:Create(parent)
     self.rewardHeading:SetText("任务奖励")
     self.rewardTiles={}
     self.title=A.UI:Text(self.questHeader,"questHeading",colors.white);self.title:SetPoint("TOPLEFT");self.title:SetWidth(326)
+    self.pageTitle=self.title
+    self.dungeonTitle=A.UI:Text(self.questHeader,"dungeonHeading",colors.white)
+    self.dungeonTitle:Hide()
     self.detailWrap=CreateFrame("Frame",nil,self.infoChild)
     self.detailCard=A.UI:CardSurface(self.detailWrap,colors.card,colors.cardBorder,"detailTransparency")
     self.detailWrap:Hide()
@@ -589,8 +602,8 @@ local function markRow(row,selected)
     row.baseColor=selected and colors.selected or colors.panel
     row:SetBackdropColor(unpack(row.baseColor))
     row.marker:SetShown(selected)
-    if row.selectRim then row.selectRim:SetShown(selected) end
-    if row.line then row.line:SetShown(not selected) end
+    if row.selectRim then row.selectRim:SetShown(selected and not row.entry.dungeon) end
+    if row.line then row.line:SetShown(not selected and not row.entry.dungeon) end
 end
 
 function B:DrawRows(offset)
@@ -788,9 +801,24 @@ local function newProgressChart(self,parent,states,labels,onFilter)
     end
     chart.barTrack=chart:CreateTexture(nil,"BACKGROUND")
     chart.barTrack:SetColorTexture(1,1,1,0.08)
+    if chart.CreateMaskTexture then
+        chart.barMask=chart:CreateMaskTexture()
+        chart.barMask:SetTexture("Interface\\AddOns\\AiLeveling\\Media\\bar-mask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+        chart.barMask:SetAllPoints(chart.barTrack)
+        if chart.barMask.SetTextureSliceMargins then chart.barMask:SetTextureSliceMargins(4,3,4,3) end
+        chart.barTrack:AddMaskTexture(chart.barMask)
+    end
+    local bevel=chart:CreateTexture(nil,"OVERLAY")
+    bevel:SetAllPoints(chart.barTrack)
+    bevel:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if bevel.SetGradient and CreateColor then
+        bevel:SetGradient("VERTICAL",CreateColor(0,0,0,0.16),CreateColor(1,1,1,0.08))
+    else bevel:Hide() end
+    if chart.barMask then bevel:AddMaskTexture(chart.barMask) end
     for i,status in ipairs(states) do
         local key=status.key
         local segment=chart:CreateTexture(nil,"ARTWORK");segment:SetColorTexture(unpack(status.tint))
+        if chart.barMask then segment:AddMaskTexture(chart.barMask) end
         local b=A.UI:ListButton(chart,"",100,function()
             chart.filter=chart.filter~=key and key or nil
             if onFilter then onFilter() else self.info:SetVerticalScroll(0) end
@@ -824,10 +852,24 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
     for i,value in ipairs(values) do
         local box,label,number=chart.cards[i],chart.labels[i],chart.values[i]
         label:ClearAllPoints();number:ClearAllPoints()
+        local unit
+        if chart.compact then
+            local digits,suffix=value:match("^([%d.,%%]+)%s*(.*)$")
+            if number.useNumberFont~=(digits~=nil) then
+                number.useNumberFont=digits~=nil
+                A.UI:StyleFont(number.fontEntry)
+            end
+            if digits and suffix~="" then
+                box.unit=box.unit or A.UI:Text(box,"guideLabel",colors.muted)
+                unit=box.unit;unit:SetText(suffix)
+                value=digits
+            end
+            if box.unit then box.unit:SetShown(unit~=nil) end
+        end
         number:SetText(value)
         label:SetWidth(0);number:SetWidth(0)
         local labelWidth=math.ceil(label:GetStringWidth())+1
-        local valueWidth=math.ceil(number:GetStringWidth())+1
+        local valueWidth=math.ceil(number:GetStringWidth())+1+(unit and unit:GetStringWidth()+4*scale or 0)
         if chart.compact and labelWidth+padX+valueWidth<=cardWidth-2*padX then
             label:SetWidth(labelWidth);number:SetWidth(cardWidth-3*padX-labelWidth);number:SetJustifyH("LEFT")
             label:SetPoint("LEFT",padX,0);number:SetPoint("LEFT",label,"RIGHT",padX,0)
@@ -836,6 +878,10 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
             label:SetPoint("TOPLEFT",padX,-padY);label:SetWidth(cardWidth-2*padX)
             number:SetJustifyH("LEFT");number:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-metrics.tight*scale);number:SetWidth(cardWidth-2*padX)
             bottom=math.max(bottom,2*padY+label:GetStringHeight()+metrics.tight*scale+number:GetStringHeight())
+        end
+        if unit then
+            number:SetWidth(math.ceil(number:GetStringWidth())+1)
+            unit:ClearAllPoints();unit:SetPoint("LEFT",number,"RIGHT",4*scale,0)
         end
     end
     for i,box in ipairs(chart.cards) do
@@ -861,7 +907,7 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
             local enabled=count>0 or selected
             button:SetEnabled(enabled);button:SetAlpha(enabled and 1 or 0.45)
             button.rim:SetShown(selected)
-            button.baseColor=selected and colors.cardActive or colors.card
+            button.baseColor=selected and colors.cardActive or colors.panel
             button:SetBackdropColor(unpack(button.baseColor))
         end
     end
@@ -957,6 +1003,10 @@ function B:Detail()
     self.goals:Hide();self.goalsWrap:Hide();self.goalHeading:Hide();self.detailWrap:Hide();if self.meta then self.meta:Hide() end
     for _,box in ipairs(self.questKPIs or {}) do box:Hide() end
     local e=self.selected
+    self.headerArt:Hide()
+    self.title=e and e.dungeon and self.dungeonTitle or self.pageTitle
+    self.dungeonTitle:SetShown(self.title==self.dungeonTitle)
+    self.pageTitle:SetShown(self.title==self.pageTitle)
     local quest=e and e.choice
     local regionPage=e and self.mode==10
     local headerActions=e and (e.dungeon or regionPage)
@@ -1656,6 +1706,7 @@ function B:DungeonDetail(e)
     local note
     if not known then note="正在核对副本任务…" end
     y=drawProgressChart(chart,y,width,stepCounts,#steps,values,note)
+    self:PaintDungeonHeader(e.dungeon.instanceId,width,self.questHeader:GetHeight()+y)
     local hint=not A.state.inInstance and A.state.instanceEntryError or current and
         (batch.returning and "任务已交齐，离开副本后继续练级。" or batch.waiting and "等队时做附近任务；集合后点击「出发去副本」。")
     local journey=choices and plan.taskBatch.journey

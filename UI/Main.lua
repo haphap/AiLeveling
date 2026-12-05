@@ -4,18 +4,18 @@ local UI = A.UI
 local backgroundAlpha=0.40 -- 60% transparent controls/hover
 local panelAlpha=0.80 -- 20% transparent obsidian panels
 UI.colors={
-    bg={0.051,0.067,0.102,panelAlpha},
-    panel={0,0,0,0}, button={0.12,0.15,0.22,backgroundAlpha}, buttonBorder={1,1,1,0.14},
+    bg={14/255,15/255,18/255,panelAlpha},
+    panel={0,0,0,0}, button={31/255,32/255,38/255,backgroundAlpha}, buttonBorder={1,1,1,0.14},
     primary={0.93,0.76,0.41,1}, primaryHover={0.98,0.84,0.52,1}, primaryBorder={1,0.91,0.68,0.55}, ink={0.085,0.070,0.045},
-    hover={0.20,0.24,0.34,backgroundAlpha}, selected={0.16,0.20,0.29,backgroundAlpha},
-    rowHover={0.22,0.27,0.38,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
-    hud={0.051,0.067,0.102,panelAlpha},
-    navigation={0.051,0.067,0.102,panelAlpha},
-    card={1,1,1,0.05}, cardBorder={1,1,1,0.075},
+    hover={0.24,0.24,0.26,backgroundAlpha}, selected={0.25,0.24,0.23,backgroundAlpha},
+    rowHover={0.27,0.27,0.28,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
+    hud={14/255,15/255,18/255,panelAlpha},
+    navigation={14/255,15/255,18/255,panelAlpha},
+    card={1,1,1,0.05}, cardBorder={1,1,1,0.06},
     cardActive={0.24,0.52,0.63,0.16}, cardActiveBorder={0.38,0.66,0.79,0.26},
     inputBorder={1,1,1,0.15},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
-    white={244/255,246/255,252/255}, muted={152/255,165/255,189/255},
+    white={244/255,246/255,252/255}, muted={169/255,168/255,172/255},
     quest={1,0.84,0.45}, gold={0.95,0.79,0.42}, green={0.43,0.91,0.66}, blue={0.49,0.77,0.98}, purple={0.81,0.65,1},
     focus={0.27,0.78,0.90}, red={0.95,0.58,0.58},
     line={1,1,1,0.10}, border={1,1,1,0.12},
@@ -51,7 +51,7 @@ function UI.DungeonQuestColor(level,dimmed)
 end
 
 UI.fontSizes={caption=12,body=14,task=15,heading=18,brand=18,title=20}
-local guideSizes={questHeading=19,guideMetric=21,guideStat=16,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
+local guideSizes={questHeading=19,dungeonHeading=25,guideMetric=21,guideStat=19,guideName=15,guideAction=14,guideBody=13,guideLabel=12,guideNote=11}
 local detailRoles={title="guideName",heading="guideName",task="guideAction",body="guideBody",caption="guideLabel"}
 local function inDetails(frame)
     if not UI.details then return false end
@@ -194,15 +194,23 @@ function UI:StyleFont(entry)
         entry.text:SetShadowOffset(1,-1)
         entry.text:SetShadowColor(0,0,0,1)
     end
+    if entry.text.useNumberFont then face=media.."stat-digits.ttf" end
+    if entry.heading then
+        -- Add a subpixel stroke in the glyph colour while retaining the localized skin face.
+        entry.text:SetShadowOffset(0.65,0)
+        entry.text:SetShadowColor(colors.white[1],colors.white[2],colors.white[3],0.8)
+    end
     entry.text:SetFont(face,size*(A.settings.fontScale or 1),flags or "")
 end
 
 function UI:RegisterFont(text,size,role,flags)
     local daylightRole=daylightRoles[size] or (type(size)=="number" and size<=12 and "small" or "body")
     local guide=guideSizes[size] or (inDetails(text) and guideSizes[detailRoles[size]])
+    local heading=size=="dungeonHeading"
     size=guide or self.fontSizes[size] or size
-    self.fonts[#self.fonts+1]={text=text,size=size,role=role,flags=flags,daylightRole=daylightRole,guide=guide}
-    self:StyleFont(self.fonts[#self.fonts])
+    self.fonts[#self.fonts+1]={text=text,size=size,role=role,flags=flags,daylightRole=daylightRole,guide=guide,heading=heading}
+    text.fontEntry=self.fonts[#self.fonts]
+    self:StyleFont(text.fontEntry)
 end
 
 local objectiveIcons={item="collect",monster="objective",talkto="talk",object="interact",spell="spell",
@@ -356,7 +364,7 @@ function UI:Rounded(frame,radius,border)
     frame.SetBackdropColor=function(self,...)
         tintFill(self.surface,...)
         local _,_,_,alpha=...
-        material:SetVertexColor(0.65,0.70,0.82,(alpha or 1)*0.12)
+        material:SetVertexColor(0.72,0.70,0.66,(alpha or 1)*0.12)
         if border then
             for _,t in ipairs(trim) do t:SetVertexColor(border[1],border[2],border[3],(alpha or 1)*border[4]) end
         end
@@ -392,8 +400,10 @@ function UI:Hairline(frame,borderColor,radius)
         handle[corner[1]]=t
         handle.edges[#handle.edges+1]=t
     end
-    function handle:SetColor(...)
-        for _,t in ipairs(self.edges) do t:SetVertexColor(...) end
+    function handle:SetColor(r,g,b,a)
+        for i,t in ipairs(self.edges) do
+            t:SetVertexColor(r,g,b,(self.topOnly and i~=1) and 0 or (a or 1))
+        end
     end
     function handle:SetShown(shown)
         for _,t in ipairs(self.edges) do t:SetShown(shown) end
@@ -426,6 +436,8 @@ function UI:CardSurface(frame,fillColor,borderColor,transparencyKey,radius)
     local fill=roundedFill(frame,radius or metrics.controlRadius)
     tintFill(fill,unpack(fillColor))
     local card={fill=fill,rim=self:Hairline(frame,borderColor,radius),fillColor=fillColor,borderColor=borderColor}
+    card.rim.topOnly=borderColor==colors.cardBorder or borderColor==colors.inputBorder
+    card.rim:SetColor(unpack(borderColor))
     function card:SetFill(...) tintFill(self.fill,...) end
     function card:SetBorder(...) self.rim:SetColor(...) end
     function card:SetShown(shown)
@@ -549,8 +561,8 @@ function UI:Input(parent,opts,color)
     local card=self:CardSurface(input,color,colors.inputBorder)
     input.SetBackdropColor=function(_,...) card:SetFill(...) end
     input.inputCard=card
-    input:HookScript("OnEditFocusGained",function() card:SetBorder(colors.gold[1],colors.gold[2],colors.gold[3],0.55) end)
-    input:HookScript("OnEditFocusLost",function() card:SetBorder(unpack(colors.inputBorder)) end)
+    input:HookScript("OnEditFocusGained",function() card.rim.topOnly=false;card:SetBorder(colors.gold[1],colors.gold[2],colors.gold[3],0.55) end)
+    input:HookScript("OnEditFocusLost",function() card.rim.topOnly=true;card:SetBorder(unpack(colors.inputBorder)) end)
     local inset=opts.search and 10 or 6
     input:SetTextInsets(inset,inset,0,0)
     if opts.numeric then input:SetNumeric(true) end
@@ -634,6 +646,24 @@ end
 
 function UI:StyleButton(b,variant,enabled)
     enabled=enabled~=false
+    if variant=="primary" and enabled and not b.metal then
+        local function finish(file,inset,layer,slice)
+            local t=b:CreateTexture(nil,"BACKGROUND",nil,layer)
+            t:SetTexture(media..file)
+            t:SetPoint("TOPLEFT",-inset,inset);t:SetPoint("BOTTOMRIGHT",inset,-inset)
+            if t.SetTextureSliceMargins then t:SetTextureSliceMargins(slice,slice,slice,slice) end
+            return t
+        end
+        b.glow=finish("button-glow.tga",6,-8,14)
+        b.metal=finish("button-gold.tga",0,-1,6)
+        b:HookScript("OnEnter",function() b.glow:SetAlpha(1);b.metal:SetAlpha(0.82) end)
+        b:HookScript("OnLeave",function() b.glow:SetAlpha(0.72);b.metal:SetAlpha(1) end)
+        b.glow:SetAlpha(0.72)
+    end
+    if b.metal then
+        b.metal:SetShown(enabled and variant=="primary")
+        b.glow:SetShown(enabled and variant=="primary")
+    end
     b.hoverColor,b.hoverTextColor,b.restTextColor=nil,nil,nil
     if not b.rim and (variant=="primary" or variant=="secondary") then
         b.rim=self:Hairline(b,colors.buttonBorder)
@@ -650,13 +680,13 @@ function UI:StyleButton(b,variant,enabled)
         b:SetBackdropColor(unpack(colors.primary))
         b.text:SetTextColor(unpack(colors.ink))
         b.restTextColor=colors.ink
-        if b.rim then b.rim:SetColor(unpack(colors.primaryBorder));b.rim:SetShown(true) end
+        if b.rim then b.rim:SetShown(false) end
     elseif variant=="secondary" then
         b.baseColor=colors.button
         b:SetBackdropColor(unpack(colors.button))
         b.text:SetTextColor(unpack(colors.white))
         b.restTextColor=colors.white
-        if b.rim then b.rim:SetColor(unpack(colors.buttonBorder));b.rim:SetShown(true) end
+        if b.rim then b.rim.topOnly=true;b.rim:SetColor(unpack(colors.cardBorder));b.rim:SetShown(true) end
     elseif variant=="ghost" then
         b.baseColor=colors.panel
         b.hoverColor=colors.ghostHover

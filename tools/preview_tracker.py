@@ -42,9 +42,15 @@ def main():
         return tuple(round(v * 255) for v in (value + [1])[:4])
 
     def texture(path, width, height, tint=None, uv=None, tile_x=False, tile_y=False):
-        path = path.replace('\\', '/')
+        path = str(path).replace('\\', '/')
         native = path.removeprefix('Interface/')
-        if native in NATIVE_TEXTURES:
+        if path.isdecimal():
+            file_id = path
+            path = ROOT / '.dependencies/ui-textures/loading' / (file_id + '.blp')
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                urlretrieve('https://wago.tools/api/casc/' + file_id + '?version=1.60.1.70862', path)
+        elif native in NATIVE_TEXTURES:
             path = ROOT / '.dependencies/ui-textures' / (native + '.PNG')
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -83,8 +89,15 @@ def main():
         if row.get('border'):
             d.rectangle((x, y, x + w, y + h), outline=color(row['border']), width=1)
         if row['kind'] == 'Texture':
-            path = row.get('texture', '').replace('\\', '/')
-            if row.get('gradient') and row['gradient'][0] == 'VERTICAL':
+            path = str(row.get('texture') or '').replace('\\', '/')
+            if path.isdecimal() and row.get('gradient'):
+                art = texture(path, w, h, row.get('color'), row.get('uv'))
+                _, bottom, top = row['gradient']
+                ramp = Image.linear_gradient('L').resize((1, art.height)).point(
+                    lambda v: round(255*top[3] + v*(bottom[3]-top[3])))
+                art.putalpha(ImageChops.multiply(art.getchannel('A'), ramp.resize(art.size)))
+                overlay.alpha_composite(art, (round(x), round(y)))
+            elif row.get('gradient') and row['gradient'][0] == 'VERTICAL':
                 _, bottom, top = row['gradient']
                 for dy in range(math.ceil(h)):
                     t = dy / max(1, math.ceil(h) - 1)
@@ -101,7 +114,8 @@ def main():
             d.line(tuple(v * SCALE for pt in [row['start'], row['finish']] for v in pt),
                    fill=color(row.get('color')), width=round(row['thickness'] * SCALE))
         if row.get('text'):
-            font = ImageFont.truetype(FONT, max(1, round(row['size'] * SCALE)))
+            face = ROOT / 'Media/stat-digits.ttf' if row.get('digits') else FONT
+            font = ImageFont.truetype(face, max(1, round(row['size'] * SCALE)))
             outlined = "OUTLINE" in (row.get("fontFlags") or "")
             lines, line_width = [[]], 0
             ink = color(row.get('color'))
@@ -137,7 +151,7 @@ def main():
                         overlay.alpha_composite(char, (round(xx), round(yy+(row['size']*SCALE-char.height)/2)))
                     else:
                         d.text((xx, yy + row['size'] * SCALE), char, font=font, fill=ink, anchor='ls',
-                               stroke_width=SCALE if outlined else 1, stroke_fill=(0, 0, 0, 255 if outlined else 150))
+                               stroke_width=SCALE if outlined else 1, stroke_fill=ink if row.get("heading") else (0, 0, 0, 255 if outlined else 150))
                     xx += advance
         if row.get('mask'):
             mask = Image.new('L', canvas.size)

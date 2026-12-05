@@ -2,6 +2,64 @@ local _,A=...
 local UI=A.UI
 local B=UI.Browser
 
+-- Forever 1.60.1.70862: Map.LoadingScreenID → LoadingScreens image FileDataID.
+-- Some instances intentionally share their continent's loading screen.
+local loadingArt={
+    [33]=131869, -- 影牙城堡
+    [34]=131870, -- 暴风城监狱
+    [36]=131833, -- 死亡矿井
+    [43]=131882, -- 哀嚎洞穴
+    [47]=131865, -- 剃刀沼泽
+    [48]=131823, -- 黑暗深渊
+    [70]=131876, -- 奥达曼
+    [90]=131841, -- 诺莫瑞根
+    [109]=131872, -- 沉没的神庙
+    [129]=131864, -- 剃刀高地
+    [189]=131852, -- 血色修道院
+    [209]=131885, -- 祖尔法拉克
+    [229]=131825, -- 黑石塔
+    [230]=131824, -- 黑石深渊
+    [269]=7963776, -- 时光之穴
+    [289]=131868, -- 通灵学院
+    [329]=131871, -- 斯坦索姆
+    [349]=131850, -- 玛拉顿
+    [389]=131862, -- 怒焰裂谷
+    [429]=131835, -- 厄运之槌
+    [2720]=7963776, -- 灼热盆地
+    [2784]=6213069, -- 屠魔峡谷
+    [2806]=7963779, -- 暗影堡
+    [2807]=131866, -- 燃烧的安多哈尔
+    [2817]=7963779, -- 星陨兽穴
+    [2853]=7963776, -- 逆风小径
+    [2875]=6514589, -- 卡拉赞墓穴
+    [2921]=131854, -- 纳克萨玛斯
+    [2959]=7963775, -- 达拉然城
+    [2970]=7963741, -- 沉没之城
+    [2974]=7963784, -- 黑喉要塞
+    [2994]=7963734, -- 奥卡兹监狱
+    [2998]=7963777, -- 挖掘场：湿地
+    [2999]=7963782, -- 洛丹伦废墟
+    [3001]=7963783, -- 塑造者之台
+    [3039]=7963780, -- 克罗多克要塞
+    [3065]=7963781, -- 领主大厅
+    [3109]=7963776, -- 密斯特曼托庄园
+}
+
+function B:PaintDungeonHeader(instance,width,height)
+    local file=loadingArt[instance]
+    local art=self.headerArt
+    if not file then art:Hide();return end
+    if art.file~=file then
+        art:SetTexture(file)
+        art.file=file
+    end
+    art:SetHeight(height)
+    -- The central band avoids the logo and frame of classic loading screens.
+    local half=math.min(0.24,height/(2*math.max(1,width)))
+    art:SetTexCoord(0,1,0.53-half,0.53+half)
+    art:Show()
+end
+
 local wings,wingLabels=A.Dungeon.atlasWings,A.Dungeon.wingLabels
 local function atlasIDs(instance,ns)
     return wings[instance] or {ns and ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[instance]}
@@ -215,6 +273,10 @@ function B:DungeonMap(view,e,groups,top,width,filter)
             canvas.mapMask=mask
             canvas.maskedTiles=0
         end
+        local vignette=canvas:CreateTexture(nil,"ARTWORK",nil,1)
+        vignette:SetAllPoints(canvas)
+        vignette:SetTexture("Interface\\AddOns\\AiLeveling\\Media\\map-vignette.tga")
+        if canvas.mapMask then vignette:AddMaskTexture(canvas.mapMask) end
         local rim=UI:Hairline(canvas,{0.025,0.03,0.04,0.8},6)
         for _,edge in ipairs(rim.edges) do edge:SetDrawLayer("OVERLAY",0) end
         atlas.canvas.pinHeading="副本地点";atlas.canvas.clusterOnly=true

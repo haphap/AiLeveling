@@ -725,7 +725,7 @@ local function visit(w,visible,clip,parentAlpha)
     visible=visible and w.shown
     if not visible then return end
     local rect=box(w)
-    local record={gradient=w.gradient,kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
+    local record={gradient=w.gradient,kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,digits=w.useNumberFont,heading=w.fontEntry and w.fontEntry.heading or nil,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
     local opacity=(parentAlpha or 1)*(w.alpha or 1)
     if opacity<1 then record.opacity=opacity end
     if w.mask then record.mask={rect=box(w.mask.frame),radius=w.mask.radius or 6} end

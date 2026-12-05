@@ -293,19 +293,23 @@ dash = Image.new('RGBA', (8, 2))
 ImageDraw.Draw(dash).rectangle((0, 0, 3, 1), fill='white')
 dash.save(OUT / 'map-dash.tga')
 
-# Monochrome panel icons share one atlas so the UI can tint the same shape in
-# selected, muted and active states. Each cell has a four-unit sampling gutter.
+# Filled silhouettes with a warmer, pale upper edge. Vertex tint still expresses selection.
 panel = Image.new("RGBA", (16 * 64, 64))
 for slot, name in enumerate(("compass", "entry", "class", "location", "profession",
                              "mount", "chain", "talk", "settings", "xp", "collect", "bearing")):
     cell = Image.new("RGBA", (32*S, 32*S))
     pen = ImageDraw.Draw(cell)
+    light = (255, 246, 224, 255)
+    shade = (162, 169, 181, 220)
     def stroke(points):
-        pen.line([(int(x*S), int(y*S)) for x, y in points], fill="white", width=2*S, joint="curve")
+        pts = [(round(x*S), round(y*S)) for x, y in points]
+        if points[0] == points[-1]:
+            pen.polygon(pts, fill=shade)
+        pen.line(pts, fill=light, width=3*S, joint="curve")
     def box(bounds, radius=0):
-        pen.rounded_rectangle([int(v*S) for v in bounds], radius=radius*S, outline="white", width=2*S)
+        pen.rounded_rectangle([int(v*S) for v in bounds], radius=radius*S, fill=shade, outline=light, width=3*S)
     def ring(bounds):
-        pen.ellipse([int(v*S) for v in bounds], outline="white", width=2*S)
+        pen.ellipse([int(v*S) for v in bounds], fill=shade, outline=light, width=3*S)
     if name == "compass":
         ring((3, 3, 29, 29))
         stroke([(21,10),(18,18),(10,22),(14,14),(21,10)])
@@ -345,5 +349,35 @@ for slot, name in enumerate(("compass", "entry", "class", "location", "professio
         pen.polygon([(26*S,4*S),(19*S,29*S),(15*S,19*S),(5*S,16*S)], fill="white")
     panel.paste(cell.resize((64,64),Image.Resampling.LANCZOS), (slot*64,0))
 panel.save(OUT / "panel-icons.tga")
+
+# Keep the centre of the parchment untouched; the shade follows the inside edge.
+vignette = Image.new("RGBA", (256, 256))
+for y in range(256):
+    for x in range(256):
+        dx, dy = min(x, 255-x), min(y, 255-y)
+        edge = 1 - (1 - math.exp(-dx/8)) * (1 - math.exp(-dy/11))
+        vignette.putpixel((x, y), (20, 15, 11, round(106*edge)))
+vignette.save(OUT / 'map-vignette.tga')
+
+cap = Image.new("RGBA", (32*S,8*S))
+ImageDraw.Draw(cap).rounded_rectangle((0,0,cap.width-1,cap.height-1), radius=4*S, fill="white")
+cap.resize((32,8), Image.Resampling.LANCZOS).save(OUT / 'bar-mask.tga')
+
+# A sliced finish keeps the corner radius constant as translated button labels grow.
+gold = Image.new("RGBA", (128*S, 32*S))
+shape = Image.new("L", gold.size)
+ImageDraw.Draw(shape).rounded_rectangle((0, 0, gold.width-1, gold.height-1), radius=6*S, fill=255)
+ink = ImageDraw.Draw(gold)
+for y in range(gold.height):
+    t = y / (gold.height-1)
+    rgb = tuple(round(a+(b-a)*t) for a,b in zip((247,215,116), (207,160,56)))
+    ink.line((0,y,gold.width-1,y), fill=rgb)
+gold.putalpha(shape)
+gold.resize((128,32), Image.Resampling.LANCZOS).save(OUT / 'button-gold.tga')
+glow = Image.new("L", (128*S,64*S))
+ImageDraw.Draw(glow).rounded_rectangle((8*S,8*S,120*S-1,56*S-1), radius=6*S, fill=86)
+halo = Image.new("RGBA", glow.size, (246,194,83))
+halo.putalpha(glow.filter(ImageFilter.GaussianBlur(3*S)))
+halo.resize((128,64), Image.Resampling.LANCZOS).save(OUT / 'button-glow.tga')
 
 print('Generated UI textures in Media/')

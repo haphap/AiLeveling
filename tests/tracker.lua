@@ -787,6 +787,9 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     end
     ui.details:Show();ui:SelectTab(4)
     local view=browser.dungeonDetail
+    eq(browser.headerArt.texture,131876);assert(browser.headerArt:IsShown())
+    assert(browser.title==browser.dungeonTitle and not browser.pageTitle:IsShown())
+    assert(view.chart.values[1].useNumberFont and view.chart.cards[2].unit:GetText()=="项")
     eq(direction,0);eq(scored,0);eq(view.tab,"quests");eq(view.loot,nil)
     assert(view.questScroll:IsShown() and view.rows[1]:GetParent()==view.questContent)
     eq(view.questScroll.template,nil)
@@ -870,6 +873,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     local empty={id="empty",instanceId=999,title="新副本"}
     browser.selected={key=empty.id,title=empty.title,dungeon=empty,tasks={},levels="推荐 40 级"}
     browser:DungeonDetail(browser.selected)
+    assert(not browser.headerArt:IsShown())
     eq(view.chart.filter,nil);eq(#atlas.pages,0);assert(not atlas.canvas:IsShown() and not atlas.resize:IsShown())
     eq(view.questScroll.point[2],0);eq(view.questScroll:GetWidth(),view:GetWidth())
     eq(view.questScroll:GetHeight(),view.questContent:GetHeight())
