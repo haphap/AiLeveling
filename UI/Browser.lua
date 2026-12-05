@@ -692,18 +692,18 @@ function B:Action(index,label,run,enabled)
     A.UI:StyleButton(b,variant,enabled~=false)
 end
 
-function B:PlaceActions(y,startX,reverse)
-    local width=self.info:GetWidth()
-    local x,bottom=startX or 0,y
-    for i=1,#self.buttons do
-        local button=self.buttons[reverse and #self.buttons-i+1 or i]
+function B:PlaceActions(y,rightAligned,rightInset)
+    rightInset=rightInset or 0
+    local width=self.info:GetWidth()-rightInset
+    local x,bottom=0,y
+    for _,button in ipairs(self.buttons) do
         if button:IsShown() then
             button.text:SetWidth(0)
             local w=math.min(width,math.ceil(button.text:GetStringWidth())+26)
             button.text:SetWidth(w-20)
             if x>0 and x+w>width then x=0;y=bottom end
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT",x,-y)
+            if rightAligned then button:SetPoint("TOPRIGHT",-rightInset-x,-y) else button:SetPoint("TOPLEFT",x,-y) end
             button:SetSize(w,math.max(metrics.button,math.ceil(button.text:GetStringHeight())+10))
             x=x+w+metrics.gap;bottom=math.max(bottom,y+button:GetHeight()+metrics.gap)
         end
@@ -725,17 +725,11 @@ function B:LayoutPageHeading(withActions)
                 needed=needed+math.ceil(button.text:GetStringWidth())+26+metrics.gap
             end
         end
-        local groupWidth=math.max(0,needed-metrics.gap)
-        local dungeon=self.mode==4
-        local gap=dungeon and metrics.guidePadding or metrics.gap
-        local titleWidth=math.ceil(self.title:GetStringWidth())
-        if titleWidth+gap+groupWidth<=available then
-            local x=dungeon and titleWidth+gap or available-groupWidth
-            self.title:SetWidth(x-gap)
-            height=math.max(height,self:PlaceActions(0,x,true)-metrics.gap)
+        if self.title:GetStringWidth()+needed<=available then
+            self.title:SetWidth(available-needed)
+            height=math.max(height,self:PlaceActions(0,true,inset)-metrics.gap)
         else
-            local x=dungeon and 0 or math.max(0,self.info:GetWidth()-groupWidth)
-            height=self:PlaceActions(height+metrics.gap,x,true)-metrics.gap
+            height=self:PlaceActions(height+metrics.gap,true)-metrics.gap
         end
     end
     self.questHeader:SetHeight(height)
