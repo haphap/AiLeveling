@@ -1535,6 +1535,31 @@ end
 
 local dungeonPageSize=6
 
+local function fitDungeonWindow(browser,contentHeight,insets)
+    local ui=A.UI
+    -- Leave room for the navigation buttons and character footer on short pages.
+    local height=math.min(ui.dungeonHeightLimit,math.max(520,math.ceil(contentHeight+insets)))
+    local delta=height-ui.details:GetHeight()
+    if delta==0 then return end
+    local list=browser.list
+    local oldListHeight=list:GetHeight()
+    ui.details:SetHeight(height);ui.sidebar:SetHeight(height)
+    browser.frame:SetHeight(browser.frame:GetHeight()+delta)
+    browser.info:SetHeight(height-insets)
+    list:SetHeight(oldListHeight+delta)
+    local offset=list:GetVerticalScroll()
+    local pitch=browser.rowPitch
+    if delta<0 then
+        -- A selected row near the old bottom edge should stay in sight.
+        for i=math.floor(offset/pitch)+1,math.min(#browser.filtered,math.ceil((offset+oldListHeight)/pitch)) do
+            if browser.filtered[i]==browser.selected then offset=math.max(offset,i*pitch-list:GetHeight());break end
+        end
+    end
+    offset=math.min(offset,math.max(0,browser.child:GetHeight()-list:GetHeight()))
+    if list:GetVerticalScroll()~=offset then list:SetVerticalScroll(offset) end
+    browser:DrawRows(offset)
+end
+
 function B:DungeonDetail(e)
     local width=self.info:GetWidth()
     local view=self.dungeonDetail
@@ -1677,8 +1702,11 @@ function B:DungeonDetail(e)
         A.UI:MarkChoice(button,view.tab==key)
     end
     local bodyTop=y+tabHeight+metrics.tight
-    local bottom=math.max(mapBottom,y+205*A.UI:FontScale(),self.info:GetHeight()-metrics.gap)
-    local height=bottom-bodyTop
+    local insets=A.UI.details:GetHeight()-self.info:GetHeight()
+    local bottom=mapBottom-metrics.gap -- The map already includes a gap after its legend.
+    local available=A.UI.dungeonHeightLimit-insets
+    if not stacked and view.atlas.canvas:IsShown() then available=math.min(available,bottom) end
+    local height=math.max(y+205*scale,available)-bodyTop
     view.questScroll:SetShown(not view.mapWide and view.tab~="loot")
     view.pager:Hide()
     if view.mapWide then
@@ -1697,13 +1725,17 @@ function B:DungeonDetail(e)
         end
         view.pickups:Show();view.pickups:SetWidth(sideWidth);view.pickups:SetText(view.routeText)
         view.questContent:SetSize(sideWidth,view.pickups:GetStringHeight()+metrics.gap)
+        height=math.min(height,view.questContent:GetHeight())
         view.questScroll:ClearAllPoints();view.questScroll:SetPoint("TOPLEFT",x,-bodyTop);view.questScroll:SetSize(sideWidth,height)
+        bottom=math.max(bottom,bodyTop+height)
     elseif view.tab=="quests" then
         if view.loot then view.loot:Hide() end
         self:DungeonQuestList(view,e,sideWidth)
+        local pagerSpace=view.pages>1 and tabHeight+metrics.tight or 0
+        height=math.min(height-pagerSpace,view.questContent:GetHeight())
+        bottom=math.max(bottom,bodyTop+height+pagerSpace)
         if view.pages>1 then
-            height=height-tabHeight-metrics.tight
-            view.pager:SetPoint("TOPLEFT",x,-(bottom-tabHeight))
+            view.pager:SetPoint("TOPLEFT",x,-(bodyTop+height+metrics.tight))
             view.pager:SetSize(sideWidth,tabHeight);view.pager:Show()
             view.prevPage:SetSize(sideWidth/3,tabHeight);view.nextPage:SetSize(sideWidth/3,tabHeight)
             view.prevPage:SetEnabled(view.questPage>1);view.nextPage:SetEnabled(view.questPage<view.pages)
@@ -1715,7 +1747,8 @@ function B:DungeonDetail(e)
     else
         bottom=math.max(bottom,self:DungeonLoot(view,groups,x,bodyTop,sideWidth,height))
     end
-    view:SetHeight(bottom+metrics.gap);self.infoChild:SetHeight(view:GetHeight())
+    view:SetHeight(bottom);self.infoChild:SetHeight(bottom)
+    fitDungeonWindow(self,bottom,insets)
 end
 
 function B:DungeonQuestList(view,e,width)

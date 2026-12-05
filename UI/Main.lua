@@ -953,7 +953,8 @@ function UI:SizeDetails(dungeon)
         -- Keep room for both catalogs and the full-width map at high UI scales.
         scale=math.min(scale,screenWidth/(860+margin),screenHeight/(560+margin))
         width=math.min(1260,math.floor(screenWidth/scale)-margin)
-        height=math.min(680,math.floor(screenHeight/scale)-margin)
+        self.dungeonHeightLimit=math.min(680,math.floor(screenHeight/scale)-margin)
+        height=math.min(self.details:GetHeight(),self.dungeonHeightLimit)
     end
     self.details:SetScale(scale)
     self.details:SetSize(width,height);self.sidebar:SetHeight(height)
