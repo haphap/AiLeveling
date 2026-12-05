@@ -1079,7 +1079,10 @@ function UI:CreateTracker()
     f:SetScript("OnEvent",function()
         local scale=self:WindowScale()
         f:SetScale(scale)
-        if self.details then self.details:SetScale(scale) end
+        if self.details then
+            if self.details:IsShown() and self.selectedTab==4 and not self.exporting then self:SelectTab(4,true)
+            else self.details:SetScale(scale) end
+        end
         self:PlaceNavigation()
         self:LayoutTracker()
     end)

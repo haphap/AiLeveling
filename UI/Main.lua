@@ -778,6 +778,7 @@ function UI:Create()
     self:CreateTracker()
     self.details=CreateFrame("Frame","AiLevelingDetails",UIParent)
     self.details:SetSize(1000,600)
+    self.details:SetClampedToScreen(true)
     self.detailBackground=self:PanelBackground(self.details,colors.hud,"detailTransparency")
     self.details:SetPoint("CENTER")
     local p=A.settings.detailPosition
@@ -896,7 +897,8 @@ function UI:ApplyStyle()
     self:ApplyBackgrounds()
     self.frame:SetScale(self:WindowScale())
     self.frame:SetAlpha(1)
-    self.details:SetScale(self:WindowScale())
+    if self.selectedTab==4 and not self.exporting then self:SizeDetails(true)
+    else self.details:SetScale(self:WindowScale()) end
     self.details:SetAlpha(1)
     for _,entry in ipairs(self.fonts) do
         self:StyleFont(entry)
@@ -942,9 +944,25 @@ function UI:LayoutDetailRule(width,height)
     self.detailRule:SetWidth(width)
 end
 
+function UI:SizeDetails(dungeon)
+    local width,height=1000,600
+    local scale=self:WindowScale()
+    if dungeon then
+        local screenWidth,screenHeight=UIParent:GetWidth(),UIParent:GetHeight()
+        local margin=2*metrics.guidePadding
+        -- Keep room for both catalogs and the full-width map at high UI scales.
+        scale=math.min(scale,screenWidth/(860+margin),screenHeight/(560+margin))
+        width=math.min(1260,math.floor(screenWidth/scale)-margin)
+        height=math.min(680,math.floor(screenHeight/scale)-margin)
+    end
+    self.details:SetScale(scale)
+    self.details:SetSize(width,height);self.sidebar:SetHeight(height)
+    return width
+end
+
 function UI:ShowText(text,heading)
     self.details:Show(); self.Settings.frame:Hide(); self.scroll:Show()
-    self.details:SetSize(1000,600);self.sidebar:SetHeight(600)
+    self:SizeDetails(false)
     self.Browser.frame:Hide()
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
     self.detailHeading:SetText(heading or "报告");self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
@@ -996,10 +1014,9 @@ function UI:SelectTab(index,reuse)
     end
     self.detailHeading:SetText(selected and selected.heading or "任务详情")
     local browse=questDetail or index==4 or index>=8
+    local width=self:SizeDetails(index==4)
     if not browse then self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding) end
-    local height=600
-    self.details:SetSize(1000,height);self.sidebar:SetHeight(height)
-    self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(1000-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
+    self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(width-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
     self.Settings.frame:SetShown(index==5)
     self.Chains.frame:SetShown(index==2)
     self.Services.frame:SetShown(index==7)

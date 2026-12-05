@@ -236,17 +236,18 @@ function B:DungeonMap(view,e,groups,top,width,filter)
     end
     local page=view.mapPage or atlas.pages[1]
     view.mapPage=page
-    if not page then view.mapWide=false end
+    local canExpand=page and width and width<view:GetWidth()
+    if not canExpand then view.mapWide=false end
     width=(not page or view.mapWide) and view:GetWidth() or width or view:GetWidth()
     atlas:SetPoint("TOPLEFT",0,-top);atlas:SetWidth(width);atlas:Show()
     atlas.layer:SetShown(page~=nil)
-    atlas.resize:SetShown(page~=nil)
+    atlas.resize:SetShown(canExpand and true or false)
     local y,height=0,0
     if page then
         atlas.resize.text:SetText(view.mapWide and "还原地图" or "放大地图")
         local buttonWidth=math.ceil(atlas.resize.text:GetStringWidth())+2*UI.metrics.padding
         atlas.resize:SetWidth(buttonWidth)
-        atlas.layer:SetPoint("TOPLEFT");atlas.layer:SetWidth(width-buttonWidth-UI.metrics.tight)
+        atlas.layer:SetPoint("TOPLEFT");atlas.layer:SetWidth(canExpand and width-buttonWidth-UI.metrics.tight or width)
         atlas.layer.text:SetWidth(atlas.layer:GetWidth()-UI.metrics.gap)
         atlas.layer.text:SetText(page.label..(#atlas.pages>1 and "  ▼" or ""))
         atlas.layer:SetEnabled(#atlas.pages>1)
@@ -266,6 +267,10 @@ function B:DungeonMap(view,e,groups,top,width,filter)
                     if pin.task then view.tab="quests";view.expanded=pin.task.id
                     else view.tab="loot";view.boss=pin.boss end
                     self:DungeonDetail(self.selected)
+                    if view.stackedTabsTop then
+                        local limit=math.max(0,view:GetHeight()-self.info:GetHeight())
+                        self.info:SetVerticalScroll(math.min(view.stackedTabsTop,limit))
+                    end
                     local row
                     if pin.task then
                         for _,r in ipairs(view.rows) do if r.questId==pin.task.id and r:IsShown() then row=r;break end end

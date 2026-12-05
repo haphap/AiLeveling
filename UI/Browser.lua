@@ -532,10 +532,13 @@ function B:Refresh(mode,reuse,opening)
     self.summary:SetWidth(listWidth)
     local headingHeight=A.UI.detailHeading:GetStringHeight()
     A.UI:LayoutDetailRule(listWidth,headingHeight)
-    if modeChanged or self.layoutScale~=scale or self.layoutHeadingHeight~=headingHeight then
+    local frameWidth=A.UI.details:GetWidth()-metrics.detailInset-metrics.guidePadding
+    local frameHeight=A.UI.details:GetHeight()-metrics.guidePadding-metrics.bottom
+    if modeChanged or self.layoutScale~=scale or self.layoutHeadingHeight~=headingHeight or
+        self.frame:GetWidth()~=frameWidth or self.frame:GetHeight()~=frameHeight then
         self.layoutScale,self.layoutHeadingHeight=scale,headingHeight
         local split=listWidth+metrics.guidePadding
-        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(1000-metrics.detailInset-metrics.guidePadding,A.UI.details:GetHeight()-metrics.guidePadding-metrics.bottom)
+        self.frame:ClearAllPoints();self.frame:SetPoint("TOPLEFT",metrics.detailInset,-metrics.guidePadding);self.frame:SetSize(frameWidth,frameHeight)
         local searchY=headingHeight+2*metrics.gap*scale+A.UI.detailRule:GetHeight()
         local searchHeight=math.max(metrics.button,math.ceil(metrics.hit*scale))
         self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",0,-searchY);self.search:SetSize(listWidth,searchHeight)
@@ -1654,12 +1657,15 @@ function B:DungeonDetail(e)
     for _,line in pairs({A.Dungeon.EncounterProgress(e.dungeon,A.state),A.Dungeon:TaskActivityText(e.key)}) do
         view.tip[#view.tip+1]=line
     end
-    local gap=metrics.gap*A.UI:FontScale()
-    local sideWidth=math.min(width*.52,math.max(280*A.UI:FontScale(),width*.51))
+    local scale=A.UI:FontScale()
+    local gap=metrics.gap*scale
+    local sideWidth=math.ceil(316*scale)
     local mapWidth=width-gap-sideWidth
+    local stacked=mapWidth<420
     local x=mapWidth+gap
-    local mapBottom=self:DungeonMap(view,e,groups,y,mapWidth,chart.filter)
-    if not view.mapPage then
+    local mapBottom=self:DungeonMap(view,e,groups,y,stacked and width or mapWidth,chart.filter)
+    view.stackedTabsTop=stacked and view.mapPage and mapBottom or nil
+    if stacked or not view.mapPage then
         x,sideWidth,y=0,width,mapBottom
     end
     local tabHeight=metrics.button*A.UI:FontScale()

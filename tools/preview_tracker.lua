@@ -110,6 +110,7 @@ local dungeonHUD=arg[1]=="dungeon-hud"
 local sevenQuests=dungeonHUD and arg[2]=="seven"
 local canvasWidth=(dungeonPreview or planPreview or regionDetail or arg[1]=="nearby") and 1080 or 560
 local canvasHeight=(dungeonPreview or planPreview or regionDetail) and (planPreview and 740 or 700) or 1100
+if dungeonPreview then canvasWidth,canvasHeight=1920,1080 end
 if dungeonHUD then canvasWidth,canvasHeight=490,sevenQuests and 850 or 735 end
 if not dungeonPreview and not planPreview and not regionDetail and arg[2]=="large" then canvasHeight=1450 end
 UIParent=widget("Root");UIParent:SetSize(canvasWidth,canvasHeight)
@@ -579,7 +580,8 @@ if A.previewTab then
     for _,file in ipairs({"Plan","Gear","Chains","Services","Dungeon","Browser"}) do assert(loadfile("UI/"..file..".lua"))("AiLeveling",A) end
     A.UI.Settings={Create=function(self,parent) self.frame=CreateFrame("Frame",nil,parent);self.frame:Hide() end}
     A.settings.scale,A.settings.alpha=1,1
-    A.UI:Create();A.UI.frame:Hide();A.UI.details:Show();A.UI.details:ClearAllPoints();A.UI.details:SetPoint("TOPLEFT",40,-50)
+    A.UI:Create();A.UI.frame:Hide();A.UI.details:Show()
+    if not dungeonPreview then A.UI.details:ClearAllPoints();A.UI.details:SetPoint("TOPLEFT",40,-50) end
     if regionDetail or A.previewTab=="quest" then assert(loadfile("Planner/Eligibility.lua"))("AiLeveling",A) end
     if dungeonPreview or regionDetail then assert(loadfile("UI/RegionMap.lua"))("AiLeveling",A) end
     if dungeonPreview then assert(loadfile("UI/DungeonMap.lua"))("AiLeveling",A) end
@@ -606,7 +608,8 @@ if A.previewTab then
         assert(pickup.facts:GetText():find("维尔德·蓟草",1,true))
         local tags=pickup.rewardBlock.tags
         assert(#tags==3 and tags[2].item=="item:2036" and tags[2].text:GetText()=="[陈旧的矿工手套]")
-        assert(tags[2].text:GetStringWidth()<=tags[2]:GetWidth() and view.questScroll:GetWidth()>=view:GetWidth()*.46)
+        assert(tags[2].text:GetStringWidth()<=tags[2]:GetWidth() and view.questScroll:GetWidth()>=315)
+        assert(view.atlas:GetWidth()>=500)
         assert(not view.pickups:IsShown() and not browser.rows[1].icon:IsShown())
         local original,opened=SetItemRef
         SetItemRef=function(id,link) opened=id;assert(link:find("陈旧的矿工手套",1,true)) end
