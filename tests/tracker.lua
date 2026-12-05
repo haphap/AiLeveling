@@ -837,7 +837,8 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     local pin=atlas.canvas.pins[1]
     eq(pin.rows[1].point.x,.25);eq(pin.rows[1].point.y,.75)
     view.chart.legend[2]:Click();eq(view.chart.filter,1);eq(view.tab,"quests");assert(not pin:IsShown());eq(view.rows[1].questId,2);assert(not view.rows[2]:IsShown())
-    view.chart.legend[2]:Click();assert(pin:IsShown());view.tabs.loot:Click();atlas.resize:Click();assert(not view.loot:IsShown());pin:Click()
+    assert(view.chart.legend[2].rim.edges[1]:IsShown());eq(view.chart.legend[2].alpha,1)
+    view.chart.legend[2]:Click();assert(not view.chart.legend[2].rim.edges[1]:IsShown());assert(pin:IsShown());view.tabs.loot:Click();atlas.resize:Click();assert(not view.loot:IsShown());pin:Click()
     eq(view.expanded,1);eq(direction,1);eq(view.questPage,2);assert(view.pager:IsShown() and not view.nextPage:IsEnabled());eq(view.tab,"quests");eq(view.mapPage.label,"入口洞穴")
     eq(view.questScroll:GetVerticalScroll(),math.min(view.rows[1].scrollOffset,math.max(0,view.questContent:GetHeight()-view.questScroll:GetHeight())))
     eq(browser.info:GetVerticalScroll(),15)
@@ -863,7 +864,9 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     DF_NS=nil;browser:DungeonDetail(browser.selected)
     eq(#atlas.pages,2);eq(atlas.pages[1].pins[1].key,"entry");eq(#atlas.pages[1].pins,1)
     eq(#browser:DungeonDropGroups(70)[1].items,1)
-    view.chart.legend[1]:Click();eq(view.pickups:GetText(),"当前筛选下没有任务")
+    local emptyFilter=view.chart.legend[1]
+    assert(not emptyFilter:IsEnabled());eq(emptyFilter.alpha,0.45)
+    emptyFilter:Click();eq(view.chart.filter,nil)
     local empty={id="empty",instanceId=999,title="新副本"}
     browser.selected={key=empty.id,title=empty.title,dungeon=empty,tasks={},levels="推荐 40 级"}
     browser:DungeonDetail(browser.selected)

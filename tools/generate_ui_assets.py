@@ -268,6 +268,10 @@ corner.resize((32, 32), Image.Resampling.LANCZOS).save(OUT / 'corner.tga')
 rim = Image.new('RGBA', (32*S, 32*S))
 ImageDraw.Draw(rim).ellipse((0, 0, 64*S-1, 64*S-1), outline='white', width=4*S)
 rim.resize((32, 32), Image.Resampling.LANCZOS).save(OUT / 'rim.tga')
+# Shared mask for the tiled dungeon map. The outer six pixels form its sliced corners.
+mask = Image.new('RGBA', (512*S, 256*S))
+ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width-1, mask.height-1), radius=6*S, fill='white')
+mask.resize((512, 256), Image.Resampling.LANCZOS).save(OUT / 'map-mask.tga')
 sky = Image.new('RGBA', (512, 64))
 draw = ImageDraw.Draw(sky)
 for y in range(64):

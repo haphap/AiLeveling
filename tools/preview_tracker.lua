@@ -93,6 +93,12 @@ local function widget(kind,parent)
     function w:SetScript(event,fn) self.scripts=self.scripts or {};self.scripts[event]=fn end;function w:SetEnabled(value) self.enabled=value end
     function w:GetVerticalScroll() return 0 end
     function w:SetScrollChild(child) self.scrollChild=child;child:SetPoint("TOPLEFT",self,"TOPLEFT",0,0) end
+    function w:CreateMaskTexture()
+        return {SetTexture=function() end, SetAllPoints=function(mask,frame) mask.frame=frame end,
+            SetTextureSliceMargins=function(mask,radius) mask.radius=radius end}
+    end
+    function w:SetDrawLayer(layer) self.layer=layer end
+    function w:AddMaskTexture(mask) self.mask=mask end
     function w:CreateTexture(_,layer) local n=widget("Texture",self);n.layer=layer;return n end
     function w:CreateFontString(_,layer) local n=widget("Text",self);n.layer=layer;return n end
     function w:CreateLine(_,layer) local n=widget("Line",self);n.layer=layer;return n end
@@ -715,15 +721,14 @@ if A.previewTab and browser.frame:IsShown() then
     end
 end
 local records={}
-local function visit(w,visible,clip)
+local function visit(w,visible,clip,parentAlpha)
     visible=visible and w.shown
     if not visible then return end
     local rect=box(w)
     local record={gradient=w.gradient,kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
-    if w.kind=="Texture" and w.alpha then
-        local color=w.color or {1,1,1}
-        record.color={color[1],color[2],color[3],(color[4] or 1)*w.alpha}
-    end
+    local opacity=(parentAlpha or 1)*(w.alpha or 1)
+    if opacity<1 then record.opacity=opacity end
+    if w.mask then record.mask={rect=box(w.mask.frame),radius=w.mask.radius or 6} end
     record.rotation=w.rotation
     if w.kind=="Line" then
         local function point(p)
@@ -739,7 +744,7 @@ local function visit(w,visible,clip)
         local aa,bb=order[a.layer] or 2,order[b.layer] or 2
         return aa==bb and a.id<b.id or aa<bb
     end)
-    for _,child in ipairs(children) do visit(child,visible,w.kind=="ScrollFrame" and rect or clip) end
+    for _,child in ipairs(children) do visit(child,visible,w.kind=="ScrollFrame" and rect or clip,opacity) end
 end
 visit(UIParent,true)
 io.write(json(records))

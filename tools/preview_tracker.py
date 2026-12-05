@@ -139,6 +139,15 @@ def main():
                         d.text((xx, yy + row['size'] * SCALE), char, font=font, fill=ink, anchor='ls',
                                stroke_width=SCALE if outlined else 1, stroke_fill=(0, 0, 0, 255 if outlined else 150))
                     xx += advance
+        if row.get('mask'):
+            mask = Image.new('L', canvas.size)
+            rect = row['mask']['rect']
+            left, top, width, height = [round(rect[k]*SCALE) for k in ('x', 'y', 'w', 'h')]
+            ImageDraw.Draw(mask).rounded_rectangle((left, top, left+width-1, top+height-1),
+                                                   radius=round(row['mask']['radius']*SCALE), fill=255)
+            overlay.putalpha(ImageChops.multiply(overlay.getchannel('A'), mask))
+        if 'opacity' in row:
+            overlay.putalpha(overlay.getchannel('A').point(lambda alpha: round(alpha*row['opacity'])))
         if row.get('clip'):
             c = row['clip']
             bounds = tuple(round(v * SCALE) for v in [c['x'], c['y'], c['x'] + c['w'], c['y'] + c['h']])

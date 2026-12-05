@@ -206,6 +206,17 @@ function B:DungeonMap(view,e,groups,top,width,filter)
     if not atlas then
         atlas=CreateFrame("Frame",nil,view);view.atlas=atlas
         atlas.canvas=CreateFrame("Frame",nil,atlas);atlas.canvas.pins={};atlas.canvas.tiles={}
+        local canvas=atlas.canvas
+        if canvas.CreateMaskTexture then
+            local mask=canvas:CreateMaskTexture()
+            mask:SetTexture("Interface\\AddOns\\AiLeveling\\Media\\map-mask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(canvas)
+            if mask.SetTextureSliceMargins then mask:SetTextureSliceMargins(6,6,6,6) end
+            canvas.mapMask=mask
+            canvas.maskedTiles=0
+        end
+        local rim=UI:Hairline(canvas,{0.025,0.03,0.04,0.8},6)
+        for _,edge in ipairs(rim.edges) do edge:SetDrawLayer("OVERLAY",0) end
         atlas.canvas.pinHeading="副本地点";atlas.canvas.clusterOnly=true
         atlas.canvas.pinOrder={"entry","ready","active","open","site","boss"}
         atlas.canvas.icons={entry="entry",site="target",boss="gear"}
@@ -258,6 +269,12 @@ function B:DungeonMap(view,e,groups,top,width,filter)
             height=drawFloor(canvas,page,ns.MapModule,width)
             if not page.pins then page.pins=atlasPins(page,ns,atlas.quests,atlas.targets,groups) end
         else canvas.floorPage=nil;height=UI.DrawMapArt(canvas,page.map,width) end
+        if canvas.mapMask then
+            for i=canvas.maskedTiles+1,#canvas.tiles do
+                canvas.tiles[i]:AddMaskTexture(canvas.mapMask)
+            end
+            canvas.maskedTiles=#canvas.tiles
+        end
         for _,pin in ipairs(page.pins) do
             if (pin.task or pin.boss) and not pin.select then
                 pin.selectLabel=pin.task and "点击查看任务" or "点击查看装备掉落"

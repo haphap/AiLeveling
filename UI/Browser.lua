@@ -116,12 +116,12 @@ function B:Create(parent)
     self.child:SetSize(382,460)
     local fade=CreateFrame("Frame",nil,self.frame)
     fade:SetFrameLevel(self.list:GetFrameLevel()+4);fade:EnableMouse(false)
-    fade:SetPoint("BOTTOMLEFT",self.list);fade:SetPoint("BOTTOMRIGHT",self.list);fade:SetHeight(metrics.padding)
+    fade:SetPoint("BOTTOMLEFT",self.list);fade:SetPoint("BOTTOMRIGHT",self.list);fade:SetHeight(metrics.button)
     local shade=fade:CreateTexture(nil,"OVERLAY")
     shade:SetAllPoints();shade:SetTexture("Interface\\Buttons\\WHITE8X8")
     if shade.SetGradient and CreateColor then
         A.UI:BindBackground(shade,colors.hud,"detailTransparency",function(t,r,g,b,alpha)
-            t:SetGradient("VERTICAL",CreateColor(r,g,b,alpha),CreateColor(r,g,b,0))
+            t:SetGradient("VERTICAL",CreateColor(r,g,b,math.min(1,alpha*1.25)),CreateColor(r,g,b,0))
         end)
         self.listFade=fade
     end
@@ -716,7 +716,7 @@ end
 
 function B:LayoutPageHeading(withActions)
     local close=A.UI.detailClose
-    local inset=close:GetWidth()+(self.mode==4 and metrics.section or metrics.gap)*A.UI:FontScale()
+    local inset=close:GetWidth()+(self.mode==4 and metrics.section+metrics.gap or metrics.gap)*A.UI:FontScale()
     local available=self.info:GetWidth()-inset
     self.title:SetWidth(available)
     local height=math.max(close:GetHeight(),self.title:GetStringHeight())
@@ -784,7 +784,7 @@ local function newProgressChart(self,parent,states,labels,onFilter)
         end
         chart.cards[i]=box
         chart.labels[i]=A.UI:Text(box,"guideNote",colors.muted);chart.labels[i]:SetText(label)
-        chart.values[i]=A.UI:Text(box,chart.compact and "guideAction" or "guideMetric",i==3 and colors.gold or colors.white)
+        chart.values[i]=A.UI:Text(box,chart.compact and "guideStat" or "guideMetric",i==3 and colors.gold or colors.white)
     end
     chart.barTrack=chart:CreateTexture(nil,"BACKGROUND")
     chart.barTrack:SetColorTexture(1,1,1,0.08)
@@ -796,9 +796,10 @@ local function newProgressChart(self,parent,states,labels,onFilter)
             if onFilter then onFilter() else self.info:SetVerticalScroll(0) end
             self:Detail()
         end,"guideLabel")
+        if chart.compact then b.rim=A.UI:Hairline(b,colors.cardActiveBorder);b.rim:SetShown(false) end
         b:HookScript("OnEnter",function(button)
             GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
-            GameTooltip:SetText(chart.filter==key and "清除筛选" or "只看"..status.label.."任务")
+            GameTooltip:SetText(chart.filter==key and "清除筛选" or not button:IsEnabled() and "暂无"..status.label.."任务" or "只看"..status.label.."任务")
             GameTooltip:Show()
         end)
         b:HookScript("OnLeave",function() GameTooltip:Hide() end)
@@ -825,11 +826,11 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
         label:ClearAllPoints();number:ClearAllPoints()
         number:SetText(value)
         label:SetWidth(0);number:SetWidth(0)
-        if chart.compact and label:GetStringWidth()+number:GetStringWidth()+2*gap+2<=cardWidth-2*padX then
-            local valueWidth=math.min(cardWidth-2*padX-gap,math.ceil(number:GetStringWidth())+gap)
-            number:SetWidth(valueWidth);number:SetJustifyH("RIGHT")
-            label:SetWidth(cardWidth-2*padX-gap-valueWidth)
-            label:SetPoint("LEFT",padX,0);number:SetPoint("RIGHT",-padX,0)
+        local labelWidth=math.ceil(label:GetStringWidth())+1
+        local valueWidth=math.ceil(number:GetStringWidth())+1
+        if chart.compact and labelWidth+padX+valueWidth<=cardWidth-2*padX then
+            label:SetWidth(labelWidth);number:SetWidth(cardWidth-3*padX-labelWidth);number:SetJustifyH("LEFT")
+            label:SetPoint("LEFT",padX,0);number:SetPoint("LEFT",label,"RIGHT",padX,0)
             bottom=math.max(bottom,2*padY+math.max(label:GetStringHeight(),number:GetStringHeight()))
         else
             label:SetPoint("TOPLEFT",padX,-padY);label:SetWidth(cardWidth-2*padX)
@@ -855,8 +856,13 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
         button:SetPoint("TOPLEFT",(i-1)*width/#chart.states,-barY-barHeight-metrics.tight*scale)
         button:SetSize(width/#chart.states-(chart.compact and metrics.tight or 0),metrics.hit*scale);button.text:SetText(status.label.."  "..count)
         A.UI:MarkChoice(button,chart.filter==status.key)
-        if chart.compact and chart.filter~=status.key then
-            button.baseColor=colors.card;button:SetBackdropColor(unpack(button.baseColor))
+        if chart.compact then
+            local selected=chart.filter==status.key
+            local enabled=count>0 or selected
+            button:SetEnabled(enabled);button:SetAlpha(enabled and 1 or 0.45)
+            button.rim:SetShown(selected)
+            button.baseColor=selected and colors.cardActive or colors.card
+            button:SetBackdropColor(unpack(button.baseColor))
         end
     end
     chart.note:SetShown(note~=nil);chart.note:SetText(note or "");chart.note:SetWidth(width)
@@ -1506,7 +1512,7 @@ local function layoutQuestRewards(row,groups,link,left,top,width,scale)
                 end,"guideLabel")
                 tag.text:SetWordWrap(false);tag.text:SetMaxLines(1)
                 tag.baseColor=colors.pillActive
-                tag:SetBackdropColor(unpack(tag.baseColor));tag.text:SetTextColor(unpack(colors.blue))
+                tag:SetBackdropColor(unpack(tag.baseColor));tag.text:SetTextColor(0.75,0.89,1)
                 tag:HookScript("OnEnter",function(button)
                     GameTooltip:SetOwner(button,"ANCHOR_RIGHT");GameTooltip:SetHyperlink(button.item);GameTooltip:Show()
                 end)
@@ -1838,14 +1844,14 @@ function B:DungeonQuestList(view,e,width)
                 local ok,why=A.Dungeon:ContinueTask(self.selected.dungeon,row.questId,true)
                 self.message=not ok and why or nil;self:Refresh(self.mode)
             end,"caption")
-            row.route.baseColor=colors.panel;row.route:SetBackdropColor(0,0,0,0)
-            row.route.text:ClearAllPoints();row.route.text:SetPoint("TOPLEFT")
+            row.route.text:ClearAllPoints()
             row.route.text:SetWordWrap(true);row.route.text:SetJustifyH("LEFT");row.route.text:SetTextColor(unpack(colors.blue))
             row.route:SetScript("OnEnter",function(f)
+                if f:IsEnabled() then f:SetBackdropColor(unpack(colors.hover)) end
                 GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(row.direction or "任务指引")
                 GameTooltip:AddLine("点击单独导航；接取后继续引导任务目标。",0.9,0.85,0.8,true);GameTooltip:Show()
             end)
-            row.route:SetScript("OnLeave",function() GameTooltip:Hide() end)
+            row.route:SetScript("OnLeave",function(f) f:SetBackdropColor(unpack(f.baseColor));GameTooltip:Hide() end)
         end
         row.deferred=(A.state.skipped or {})[task.id] or (A.state.chainDeferred or {})[task.id]
         row.revision=A.plan and A.plan.revision
@@ -1858,7 +1864,9 @@ function B:DungeonQuestList(view,e,width)
         row.icon:ClearAllPoints();row.icon:SetPoint("RIGHT",row.text,"LEFT",-metrics.iconGap*scale,0)
         local stacked=width<180*scale
         local statusWidth=math.min(width*.34,58*scale)
-        row.text:SetWidth(width-36-(stacked and 0 or statusWidth));row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
+        local left=(14+metrics.iconGap)*scale
+        local inner=width-left-gap
+        row.text:SetWidth(inner-(stacked and 0 or statusWidth+gap));row.text:SetText(task.title);row.text:SetTextColor(A.UI.DungeonQuestColor(task.questLevel,task.group==5 or row.deferred))
         local active=(A.state.quests or {})[task.id]
         local icon=task.group==5 and "done" or A.UI.QuestIcon(task.group==1 and "turnin" or task.group==2 and "objective" or "accept",nil,active and active.objectives)
         row.icon:SetText(A.UI:Icon(icon,14))
@@ -1866,7 +1874,7 @@ function B:DungeonQuestList(view,e,width)
         local titleGap=metrics.tight*scale
         if stacked then row.status:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-titleGap) end
         row.status:SetJustifyH(stacked and "LEFT" or "RIGHT")
-        row.status:SetWidth(stacked and width-36 or statusWidth);row.status:SetText(i>=insideFirst and i<insideFirst+#inside and "副本内接" or A.UI.DungeonPickupStatus(task,A.state))
+        row.status:SetWidth(stacked and inner or statusWidth);row.status:SetText(i>=insideFirst and i<insideFirst+#inside and "副本内接" or A.UI.DungeonPickupStatus(task,A.state))
         row.status:SetTextColor(unpack(tones[task.group]))
         local direction,seconds
         if expanded then direction,seconds=d:TaskDirection(task) end
@@ -1879,21 +1887,19 @@ function B:DungeonQuestList(view,e,width)
         if task.gear then meta[#meta+1]="装备提升" end
         if task.lowValue then meta[#meta+1]=task.lowValue.suggestion end
         row.meta:SetShown(expanded)
-        if expanded then row.meta:SetWidth(width-32);row.meta:SetText(table.concat(meta," · ")) end
+        if expanded then row.meta:SetWidth(inner);row.meta:SetText(table.concat(meta," · ")) end
         local titleHeight,statusHeight=row.text:GetStringHeight(),row.status:GetStringHeight()
         local bandHeight=math.max(row.icon:GetStringHeight(),titleHeight,stacked and 0 or statusHeight)
         row.text:ClearAllPoints()
-        row.text:SetPoint("TOPLEFT",(14+metrics.iconGap)*scale,-rowTop-(bandHeight-titleHeight)/2)
+        row.text:SetPoint("TOPLEFT",left,-rowTop-(bandHeight-titleHeight)/2)
         if not stacked then
             row.status:SetPoint("TOPRIGHT",-metrics.gap*scale,-rowTop-(bandHeight-statusHeight)/2)
         end
         local h=rowTop+bandHeight+(stacked and titleGap+statusHeight or 0)+titleGap
-        row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",24,-h)
+        row.meta:ClearAllPoints();row.meta:SetPoint("TOPLEFT",left,-h)
         h=h+(expanded and #meta>0 and row.meta:GetStringHeight() or 0)+4
         if expanded then
             if not row.facts then row.facts=A.UI:Text(row,"body",colors.white) end
-            local left=metrics.gap*scale
-            local inner=width-2*left
             local text,itemGroups,link=dungeonQuestText(task)
             row.facts:SetWidth(inner);row.facts:ClearAllPoints();row.facts:SetPoint("TOPLEFT",left,-h)
             A.UI:BodyLeading(row.facts);A.UI:FlowText(row.facts,text,inner);row.facts:SetShown(text~="")
@@ -1903,13 +1909,17 @@ function B:DungeonQuestList(view,e,width)
         if row.route then row.route:SetShown(direction~=nil) end
         if direction then
             local canGuide=A.Dungeon.CanContinueTask(task) and not A.refreshAt
-            row.route:SetWidth(width-36);row.route.text:SetWidth(width-36)
             row.route:SetEnabled(canGuide)
+            row.route.baseColor=canGuide and colors.pillActive or colors.card
+            row.route:SetBackdropColor(unpack(row.route.baseColor))
             local tone=task.allowed and task.group==3 and A.UI.StarterTone(task.pickupItem)
             row.route.text:SetTextColor(unpack(canGuide and (colors[tone] or colors.blue) or colors.muted))
-            row.route.text:SetText(A.UI:Icon("location",12).." "..direction..(canGuide and "  >" or ""))
-            row.route:ClearAllPoints();row.route:SetPoint("TOPLEFT",24,-h)
-            row.route:SetHeight(row.route.text:GetStringHeight()+4);h=h+row.route:GetHeight()
+            row.route.text:SetWidth(0);row.route.text:SetText(A.UI:Icon("location",12).." "..direction)
+            local textWidth=math.min(inner-2*gap,math.ceil(row.route.text:GetStringWidth())+1)
+            row.route.text:SetWidth(textWidth);row.route.text:SetPoint("LEFT",gap,0)
+            row.route:ClearAllPoints();row.route:SetPoint("TOPLEFT",left,-h)
+            row.route:SetSize(textWidth+2*gap,math.max(metrics.hit*scale,row.route.text:GetStringHeight()+2*titleGap))
+            h=h+row.route:GetHeight()
         end
         h=h+8
         row.scrollOffset=y
