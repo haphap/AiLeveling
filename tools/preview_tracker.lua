@@ -95,8 +95,7 @@ local function widget(kind,parent)
     function w:GetVerticalScroll() return 0 end
     function w:SetScrollChild(child) self.scrollChild=child;child:SetPoint("TOPLEFT",self,"TOPLEFT",0,0) end
     function w:CreateMaskTexture()
-        return {SetTexture=function() end, SetAllPoints=function(mask,frame) mask.frame=frame end,
-            SetTextureSliceMargins=function(mask,radius) mask.radius=radius end}
+        return widget("Mask")
     end
     function w:SetDrawLayer(layer) self.layer=layer end
     function w:AddMaskTexture(mask) self.mask=mask end
@@ -744,6 +743,15 @@ if arg[1]=="folded" then
     assert(tracker.location:GetText()=="北郡矿洞" and tracker.area:GetText()=="艾尔文森林")
 end
 
+if arg[1]=="tracker" and A.UI.tracker and A.UI.tracker.activeCardBody:IsShown() then
+    local t=A.UI.tracker
+    local header,body=box(t.activeCardSurface.wash),box(t.activeCardBodySurface.wash)
+    assert(math.abs(header.y+header.h-body.y)<0.01,"gap between tracked title and objectives")
+    local upper,lower=box(t.currentMark),box(t.currentMarkBody)
+    assert(math.abs(upper.y+upper.h-lower.y)<0.01)
+    local cap=box(t.currentMark.mask)
+    assert(cap.y+cap.h>lower.y and box(t.currentMarkBody.mask).y<lower.y)
+end
 local records={}
 local function visit(w,visible,clip,parentAlpha)
     visible=visible and w.shown and w.layer~="HIGHLIGHT"
@@ -752,7 +760,7 @@ local function visit(w,visible,clip,parentAlpha)
     local record={gradient=w.gradient,sliceMargins=w.sliceMargins,kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,digits=w.useNumberFont,heading=w.fontEntry and w.fontEntry.heading or nil,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
     local opacity=(parentAlpha or 1)*(w.alpha or 1)
     if opacity<1 then record.opacity=opacity end
-    if w.mask then record.mask={rect=box(w.mask.frame),radius=w.mask.radius or 6} end
+    if w.mask then record.mask={rect=box(w.mask),radius=w.mask.sliceMargins and w.mask.sliceMargins[1] or 6} end
     record.rotation=w.rotation
     if w.kind=="Line" then
         local function point(p)

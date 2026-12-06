@@ -19,12 +19,15 @@ local function trackerDivider(parent)
     return rule
 end
 
-local function roundBar(frame,texture,radius,vertical)
+local function roundBar(frame,texture,radius,vertical,extendTop)
     if not frame.CreateMaskTexture or not texture.AddMaskTexture then return end
     local mask=frame:CreateMaskTexture()
     mask:SetTexture(media..(vertical and "pill.tga" or "bar-mask.tga"),"CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
     if mask.SetTextureSliceMargins then mask:SetTextureSliceMargins(radius,radius,radius,radius) end
-    mask:SetAllPoints(texture);texture:AddMaskTexture(mask)
+    mask:SetPoint("TOPLEFT",texture,"TOPLEFT",0,extendTop or 0)
+    mask:SetPoint("BOTTOMRIGHT",texture,"BOTTOMRIGHT",0,0)
+    texture:AddMaskTexture(mask)
+    return mask
 end
 
 local function hintTint(frame,color)
@@ -1238,7 +1241,7 @@ function UI:CreateTracker()
     T.focusLabel:SetText("当前追踪")
     T.actionIcon=T.card:CreateTexture(nil,"ARTWORK")
     T.currentMark=T.card:CreateTexture(nil,"ARTWORK")
-    roundBar(T.card,T.currentMark,2,true)
+    T.currentMarkMask=roundBar(T.card,T.currentMark,2,true)
     T.primaryPill=self:StatusPill(T.card,"trackerTransparency")
     T.primaryPill:Hide()
     T.primaryLabel=text(T.card,"guideNote",palette.blue)
@@ -1268,7 +1271,7 @@ function UI:CreateTracker()
     T.activeCardBodySurface=self:HUDFocus(T.activeCardBody)
     T.activeCardBodySurface:SetJoined(true,true)
     T.currentMarkBody=T.activeCardBody:CreateTexture(nil,"ARTWORK")
-    roundBar(T.activeCardBody,T.currentMarkBody,2,true)
+    roundBar(T.activeCardBody,T.currentMarkBody,2,true,2)
     T.activeCardBody:Hide()
     T.career:SetParent(T.currentChild)
     T.camp=CreateFrame("Frame",nil,T.currentChild)
@@ -2718,6 +2721,9 @@ function UI:LayoutTracker()
     local seam=bodyMarkHeight/math.max(1,markHeight+bodyMarkHeight)
     if seam~=T.markSeam then
         T.markSeam=seam
+        if T.currentMarkMask then
+            T.currentMarkMask:SetPoint("BOTTOMRIGHT",T.currentMark,"BOTTOMRIGHT",0,cardBodyH>0 and -2 or 0)
+        end
         local middle={0,0,0,1}
         for i=1,3 do middle[i]=hud.bronze[i]+(hud.gold[i]-hud.bronze[i])*seam end
         self:HUDGradient(T.currentMark,"VERTICAL",middle,hud.gold)

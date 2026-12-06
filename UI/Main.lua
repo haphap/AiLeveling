@@ -507,6 +507,7 @@ function UI:HUDFocus(frame)
     local material=self.hudMaterial
     local surface=self:CardSurface(frame,material.card,colors.cardBorder,"trackerTransparency",5)
     local wash=frame:CreateTexture(nil,"BACKGROUND",nil,-4)
+    surface.wash=wash
     wash:SetPoint("TOPLEFT",3,-1);wash:SetPoint("BOTTOMRIGHT",-3,1)
     self:HUDGradient(wash,"HORIZONTAL",{material.gold[1],material.gold[2],material.gold[3],0.10},
         {material.gold[1],material.gold[2],material.gold[3],0})
@@ -574,6 +575,11 @@ function UI:CardSurface(frame,fillColor,borderColor,transparencyKey,radius)
         local path=joined and whiteTexture or media.."corner.tga"
         self.fill[part.."LEFT"]:SetTexture(path)
         self.fill[part.."RIGHT"]:SetTexture(path)
+        if self.wash then
+            self.wash:ClearAllPoints()
+            self.wash:SetPoint("TOPLEFT",3,self.TOPJoined and 0 or -1)
+            self.wash:SetPoint("BOTTOMRIGHT",-3,self.BOTTOMJoined and 0 or 1)
+        end
         if self.rim then self.rim:Join(atTop,joined)
         elseif atTop then self.light:SetShown(not joined) end
     end
