@@ -399,7 +399,9 @@ function B:RegionCatalog()
     local data,state=A.Data,A.state
     if not A.indexReady or not data.byArea then return {} end
     local cache=self.regionCatalog
-    if cache and cache.index==data.byArea and cache.race==state.raceMask and cache.class==state.classMask then return cache.maps end
+    local incursions=A.Eligibility.IncursionKey(state)
+    if cache and cache.index==data.byArea and cache.race==state.raceMask and cache.class==state.classMask
+        and cache.incursions==incursions then return cache.maps end
     local maps={}
     for area,ids in pairs(data.byArea) do
         local map=data.maps and data.maps[area]
@@ -408,7 +410,8 @@ function B:RegionCatalog()
             and not A.Dungeon.TaskPvP(nil,state,data,area) then
             for _,id in ipairs(ids) do
                 local q=data:GetQuest(id)
-                if q and not (q.taskFacts and q.taskFacts.hidden) and A.Eligibility.InMask(q.requiredRaces,state.raceMask)
+                if q and not (q.taskFacts and q.taskFacts.hidden) and not A.Eligibility.UnconfirmedIncursion(id,state)
+                    and A.Eligibility.InMask(q.requiredRaces,state.raceMask)
                     and A.Eligibility.InMask(q.requiredClasses,state.classMask) then
                     local zone=maps[map]
                     if not zone then zone={title=info.name,quests={}};maps[map]=zone end
@@ -424,7 +427,7 @@ function B:RegionCatalog()
             return a.id<b.id
         end)
     end
-    self.regionCatalog={index=data.byArea,race=state.raceMask,class=state.classMask,maps=maps}
+    self.regionCatalog={index=data.byArea,race=state.raceMask,class=state.classMask,incursions=incursions,maps=maps}
     return maps
 end
 

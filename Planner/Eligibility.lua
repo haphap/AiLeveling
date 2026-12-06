@@ -29,9 +29,39 @@ function E.Prerequisite(id, s, data)
     return false
 end
 
--- These alternatives close when the player starts or completes another quest.
+-- QuestieDB carries Season of Discovery Nightmare Incursions in ordinary
+-- Forever zones. Only a quest log entry or an observed NPC offer confirms one.
+-- Field reports, event quests, then missions in Duskwood, Ashenvale, Hinterlands and Feralas.
+local incursions={}
+for _,id in ipairs({
+    81716,81727,81728,81729,81986,82068,
+    81730,81731,81732,81733,81734,81735,81736,81737,81738,81739,81740,81741,81742,81743,81744,81745,81746,81747,
+    81768,81769,81770,81771,81772,81773,81774,81775,81776,81777,81778,81779,81780,81781,81782,81783,81784,81785,
+    81786,81787,81788,81789,81817,81820,81826,81830,81832,81833,81834,81835,81837,81838,81839,81850,81851,81852,
+    81855,81856,81857,81858,81859,81860,81861,81863,81864,81865,81866,81867,81868,81870,81871,81872,81873,81874,
+}) do incursions[id]=true end
+
+function E.UnconfirmedIncursion(id,s)
+    if not incursions[id] or s.quests[id] then return false end
+    if not s.questOffers then return true end
+    for _,offers in pairs(s.questOffers) do
+        if offers[id] then return false end
+    end
+    return true
+end
+
+-- Keep the geographic catalog cached across unrelated quest progress updates.
+function E.IncursionKey(s)
+    local ids={}
+    for id in pairs(incursions) do
+        if not E.UnconfirmedIncursion(id,s) then ids[#ids+1]=id end
+    end
+    return table.concat(ids,",")
+end
+
 function E.Closed(q,s)
     if s.quests[q.id] then return end
+    if E.UnconfirmedIncursion(q.id,s) then return "梦魇入侵任务尚未在游戏内确认" end
     for _, id in ipairs(q.exclusiveTo or {}) do if started(s, id) then return "互斥任务已开始" end end
     if (q.nextQuestInChain or 0) > 0 and started(s, q.nextQuestInChain) then return "后续任务已开始" end
     if (q.breadcrumbForQuestId or 0) > 0 and started(s, q.breadcrumbForQuestId) then return "指向任务已开始" end

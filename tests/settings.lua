@@ -28,13 +28,14 @@ test("练级区域在首轮行程前和副本内可浏览，搜索不重算路�
     C_Map={GetMapInfo=function(map) return {name="区域"..map,mapType=map==3 and 4 or 3} end}
     local quests={};for id=1,9 do quests[id]=F.Quest(id) end
     quests[5].requiredRaces=2
+    quests[81786]=F.Quest(81786)
     B.Data=F.Data(quests);B.Eligibility=A.Eligibility
     assert(loadfile("Planner/TaskGuide.lua"))("AiLeveling",B)
     B.state.quests[1].rewardXP=125;B.state.quests[1].rewardXPLevel=20
     B.state.quests[6]={ready=true,rewardXP=275,rewardXPLevel=20}
     B.state.completed[7]=true;quests[8].exclusiveTo={7}
     quests[9].questLevel=20;quests[9].taskFacts={level=20,xp={{1,0}}}
-    B.Data.byArea={[11]={1,6,7,8,9},[12]={2,5},[21]={3},[31]={4}}
+    B.Data.byArea={[11]={1,6,7,8,9,81786},[12]={2,5},[21]={3},[31]={4}}
     B.Data.maps={[11]=1,[12]=1,[21]=2,[31]=3}
     B.Planner={TaskRegions=function() error("浏览区域触发了路线计算") end}
     B.UI.details:Show();B.UI:SelectTab(10)
@@ -42,6 +43,10 @@ test("练级区域在首轮行程前和副本内可浏览，搜索不重算路�
     B.indexReady=true;B.UI:RefreshDetails()
     eq(browser.summary:GetText(),"2 个练级区域");eq(browser.selected.map,1)
     eq(#browser.selected.catalogZone.quests,6)
+    B.state.questOffers={[221479]={[81786]=true}}
+    eq(#browser:RegionCatalog()[1].quests,7)
+    B.state.questOffers=nil
+    eq(#browser:RegionCatalog()[1].quests,6)
     assert(loadfile("Planner/Selection.lua"))("AiLeveling",B)
     eq(browser.buttons[1].text:GetText(),"开始区域规划")
     browser.buttons[1].run()

@@ -510,9 +510,10 @@ local function regionChoices(target,state,data,options)
     local thread,isMain=coroutine.running()
     local deadline=clock()+1
     for _,id in ipairs(target.ids) do
-        local q=data:GetQuest(id)
+        local q=data:GetQuest(id,state)
         local live=state.quests[id]
-        if not q and not state.completed[id] then
+        -- Old region selections may include event IDs absent in the current database.
+        if not q and not state.completed[id] and not A.Eligibility.UnconfirmedIncursion(id,state) then
             remaining=remaining+1
             reason=reason or "任务资料待确认"
         elseif q and not state.completed[id] and not A.Eligibility.Closed(q,state) and

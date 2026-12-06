@@ -67,6 +67,8 @@ test("整区规划从跨区前置接续到下一项，保留忽略并可退出",
     data.Target=function(_,q) return {map=q.id==1 and 1 or 2,x=0.5,y=0.5} end
     B.char.skipped[3]="ignored";state.skipped=B.char.skipped
     assert(B.Selection:StartRegion(entry))
+    -- Saved before the event filter, including a quest absent in newer indexes.
+    table.insert(state.regionTarget.ids,81768)
     local function check(id,kind)
         local p=plan(state,data)
         for _,c in ipairs(p.taskChoices) do assert(c.questId~=unrelated.id) end
@@ -83,6 +85,31 @@ test("整区规划从跨区前置接续到下一项，保留忽略并可退出",
     B.Selection:ResumeQuest(3);check(3,"accept")
     state.completed[3]=true;assert(check(nil,"selectionBlocked").fallback.title:find("已收尾",1,true))
     B.Selection:Automatic();eq(state.regionTarget,nil);eq(B.char.regionTarget,nil)
+end)
+test("梦魇入侵只认实接和现场可接，旧区域规划不被活动任务卡住",function()
+    local B=fixture({[81855]=F.Quest(81855)})
+    local s=B.state
+    B.Data.Target=function() return {map=1,x=.1,y=.2} end
+    B.Eligibility=A.Eligibility
+    eq(#B.plan.taskChoices,0)
+    B.char.locked=81855;s.locked=81855
+    B.Selection:Snapshot(s);eq(s.locked,nil);eq(B.char.locked,nil)
+    s.regionTarget={map=1,title="菲拉斯",ids={81855}}
+    assert(plan(s,B.Data).fallback.title:find("已收尾",1,true))
+    s.questOffers={[221480]={[81855]=true}}
+    eq(plan(s,B.Data).fallback.kind,"accept")
+    s.questOffers=nil;s.quests[81855]={objectives={}}
+    eq(plan(s,B.Data).fallback.kind,"objective")
+    s.quests[81855].ready=true
+    eq(plan(s,B.Data).fallback.kind,"turnin")
+    s.quests[81855]=nil;s.completed[81855]=true
+    assert(plan(s,B.Data).fallback.title:find("已收尾",1,true))
+    for _,id in ipairs({81716,81730,81768,81786,81874,81986,82068}) do
+        assert(not A.Eligibility.Check(F.Quest(id),s,B.Data))
+    end
+    for _,id in ipairs({81748,81818,81862,81944,92698}) do
+        assert(A.Eligibility.Check(F.Quest(id),s,B.Data))
+    end
 end)
 test("选区先做区内可定位的任务，跨区前置不会占住本轮导航",function()
     local B=fixture()
