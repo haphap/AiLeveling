@@ -694,6 +694,27 @@ local function contactHint(point,spawn,turnin)
     return point
 end
 
+-- The Forever spy and beachhead chains have scripted steps without quest pins.
+-- Use the contact's spawn as a landmark only after checking the live waypoint.
+local prisonSteps={
+    [95194]={260146,"塞拉摩旅店","去塞拉摩旅店里屋找萨利·麦克利里。"},
+    [95196]={260271,"塞拉摩城外","到塞拉摩城外墓地后方与萨利·麦克利里会合。"},
+    [95198]={4968,"塞拉摩法师塔","在塞拉摩法师塔使用军情七处伪装套件，替换守卫，听完密谈后解除伪装。"},
+    [95284]={260383,"奥卡兹岛滩头","到奥卡兹岛西南侧的营地找乌尔卡中士。"},
+    [95285]={260383,"奥卡兹岛滩头","与乌尔卡中士交谈，了解岛上的情况。"},
+}
+
+local function prisonLandmark(self,id)
+    local cue=prisonSteps[id]
+    if not cue then return end
+    for _,p in ipairs(self:EntityPoints(self.db.Npc,cue[1],false)) do
+        if p.map==1445 then
+            p.siteName,p.travelHint,p.approximate=cue[2],cue[3],true
+            return p
+        end
+    end
+end
+
 function D:Target(q, state, pickupMap)
     local status = A.State.Status(state, q.id)
     local active = state.quests[q.id]
@@ -712,11 +733,9 @@ function D:Target(q, state, pickupMap)
         if not target and #(active.objectives or {})==0 then target=self:TriggerTarget(q,state) end
         if target and (not target.approximate or target.sourceKind=="patrol") then return target end
         local waypoint=nativeWaypoint(q.id)
-        if waypoint then
-            if waypointFitsTarget(self,q,state,waypoint,target) then return waypoint end
-            return target
-        end
-        if target then return target end
+        if waypoint and waypointFitsTarget(self,q,state,waypoint,target) then return waypoint end
+        if not target or target.areaOnly then target=prisonLandmark(self,q.id) or target end
+        if waypoint or target then return target end
         if self:DeliveryOnly(q,state) then
             return self:Target(q,{position=state.position,faction=state.faction,completed=state.completed,
                 routeState=state.routeState or state,browseMap=state.browseMap,quests={[q.id]={ready=true}}})
@@ -1342,6 +1361,8 @@ function D:ObjectiveTargets(q,state)
         if not o.finished then
             local identity=identities[index]
             local point=chosen[index]
+            -- Sally moves from the inn to the cemetery after the pickup.
+            if q.id==95196 and point and point.entityId==260146 then point=nil end
             if not point or point.approximate and point.sourceKind~="patrol" then point=self:ObservedObjectiveTarget(q,state,identity,o) or point end
             -- Some instance mobs are also plotted on the outdoor entrance map by the provider.
             if point and inside and A.Dungeon.TaskInstance(point,state,self)~=inside then point=nil end
@@ -1350,6 +1371,7 @@ function D:ObjectiveTargets(q,state)
             if pin and not pin.ready and not inside and not unmapped and (not point or point.areaOnly) and matchesSourceMap(pin,point) then
                 point={map=pin.map,x=pin.x,y=pin.y,label="客户端任务标记"}
             end
+            if not point or point.areaOnly then point=prisonLandmark(self,q.id) or point end
             if point then
                 if point.entityId then
                     local entity=point.entityKind=="npc" and self.db.Npc or self.db.Object

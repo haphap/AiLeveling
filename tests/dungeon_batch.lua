@@ -38,6 +38,27 @@ local function run(name,fn)
         fn();C_Map=old;UnitIsAFK=afk
     end)
 end
+run("入口前置随接取、完成和交付接续，已接本内任务后停止提示",function()
+    local B,s,data,_,d=fixture()
+    local D=B.Dungeon
+    s.position={map=1,x=.2,y=.3}
+    eq(D.NearEntrance(s,data),d)
+    local row,required=D.EntrancePreparation(d,s,data)
+    eq(row.id,3);assert(required)
+    s.quests[3]={objectives={}}
+    eq(D.EntrancePreparation(d,s,data).group,2)
+    s.quests[3].ready=true
+    eq(D.EntrancePreparation(d,s,data).group,1)
+    s.quests[3]=nil;s.completed[3]=true
+    eq(D.EntrancePreparation(d,s,data).id,1)
+    s.quests[1]={objectives={}}
+    eq(D.EntrancePreparation(d,s,data),nil)
+    s.position.x=.9;eq(D.NearEntrance(s,data),nil)
+    s.position.x=.2
+    B.DungeonCatalog.entries.other={title="另一副本",instanceId=43,entrances=d.entrances}
+    eq(D.NearEntrance(s,data),nil)
+    B.Navigation.manual={title=d.title};eq(D.NearEntrance(s,data),d);B.Navigation.manual=nil
+end)
 run("本次副本的野外交付跨过读图逐项接续，普通任务和新接取点不插队",function()
     local B,s,data,_,d=fixture()
     B.DungeonCatalog.entries.ref=nil;d.id="reference:42";B.DungeonCatalog.entries[d.id]=d

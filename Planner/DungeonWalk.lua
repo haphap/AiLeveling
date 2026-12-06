@@ -313,6 +313,13 @@ local function journalGate(d,map,confirmedZone)
     end
 end
 
+-- Outdoor map markers shared by OpenMap and DaylightUI. These identify the
+-- vicinity for reminders, not the exact portal or a point inside the instance.
+local approachesByMap={
+    [1445]={2994,.753,.141}, [1434]={2970,.213,.278}, [2548]={3039,.375,.373},
+    [1447]={2974,.386,.332}, [1449]={3001,.481,.061},
+}
+
 function D.WalkEntrance(d,state,wing,data)
     local entrances=d.entrances or {}
     local index=1
@@ -334,6 +341,10 @@ function D.WalkEntrance(d,state,wing,data)
         point=point or journalGate(d,zone,true)
         local current=not state.inInstance and state.position and state.position.map
         if not point and current~=zone then point=journalGate(d,current) end
+        local marker=approachesByMap[zone]
+        if not point and marker and marker[1]==d.instanceId then
+            point={map=zone,x=marker[2],y=marker[3],label=d.title.."入口附近",approximate=true}
+        end
     end
     local text=d.entryHint or approaches[d.instanceId]
     if not text and entry then
@@ -346,6 +357,38 @@ function D.WalkEntrance(d,state,wing,data)
     end
     if not text and point then text=string.format("%s入口（%.1f，%.1f）",d.title,point.x*100,point.y*100) end
     return text,point
+end
+
+function D.NearEntrance(state,data)
+    local p=state.position
+    if state.inInstance or not p or not data.maps or not A.Navigation.Distance then return end
+    local best,yards
+    local function consider(d,x,y)
+        local distance=A.Navigation:Distance(p,{map=p.map,x=x,y=y})
+        if not distance or distance>150 then return end
+        if not yards or distance<yards then
+            best,yards=d,distance
+        elseif distance==yards and d~=best then
+            -- Blackrock Spire and Depths share both outdoor approaches.
+            local manual=A.Navigation.manual
+            if manual and manual.title==d.title then best=d
+            elseif not manual or not best or manual.title~=best.title then best=nil end
+        end
+    end
+    local marker=approachesByMap[p.map]
+    local catalog=D.Catalog()
+    local dungeon=marker and catalog["reference:"..marker[1]]
+    if dungeon then
+        local sub=p.map==1445 and GetSubZoneText and GetSubZoneText()
+        if (not canaccessvalue or canaccessvalue(sub)) and (sub=="奥卡兹岛" or sub=="Alcaz Island" or sub=="奧卡茲島") then return dungeon end
+        consider(dungeon,marker[2],marker[3])
+    end
+    for _,d in pairs(catalog) do
+        for _,entry in ipairs(d.entrances or {}) do
+            if data.maps[entry[1]]==p.map then consider(d,entry[2]/100,entry[3]/100) end
+        end
+    end
+    return best
 end
 
 -- Merge local quest actions into the relevant (possibly optional) waypoints.

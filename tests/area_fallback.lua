@@ -20,6 +20,23 @@ local function fixture()
     s.quests={[1]={objectives={{text="日志中无法对应的目标",type="monster",numRequired=3,numFulfilled=1}}}}
     return B,q,s,rows,npcs
 end
+test("当心背后在旅店接取后去墓地会合，客户端标记优先",function()
+    local B,q,s,rows,npcs=fixture()
+    q.id,q.zoneOrSort=95196,15
+    B.Data.maps[15]=1445;C_Map.GetMapInfo=function() return {name="尘泥沼泽"} end
+    s.position={map=1445,x=.66,y=.45};s.quests={}
+    rows.startedBy,rows.finishedBy,rows.objectives={{260146}},{{260271}},{{{260146}}}
+    npcs[260146]={name="萨利",spawns={[15]={{66,45}}}}
+    npcs[260271]={name="萨利",spawns={[15]={{63,42}}}}
+    eq(B.Data:Target(q,s).x,.66)
+    s.quests[q.id]={objectives={{text="萨利",numRequired=1}}}
+    local p=B.Data:Target(q,s)
+    eq(p.x,.63);assert(p.travelHint:find("墓地",1,true))
+    C_QuestLog.GetNextWaypoint=function() return 1445,.61,.4 end
+    eq(B.Data:Target(q,s).x,.61)
+    C_QuestLog.GetNextWaypoint=nil
+    s.quests[q.id].ready=true;eq(B.Data:Target(q,s).x,.63)
+end)
 test("野外群怪目标和掉落选有多处记录的活动区，接交和单个目标保留原坐标",function()
     local B,q,s,rows,npcs=fixture()
     local d=B.Data

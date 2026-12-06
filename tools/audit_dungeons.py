@@ -42,7 +42,12 @@ ANNOUNCED = [
      'objectiveQuestIds':[94968,94972,94982,94983,94984,96771]},
     {'name':'Alcaz Prison','levels':[48,53],'location':'Dustwallow Marsh, Alcaz Island','mapId':2994,
      'identitySource':'https://wowforevertalents.com/dungeons/alcaz-prison/','lfgId':3269,'areaId':16620,'entryArea':15,
-     'entryHint':'前往尘泥沼泽东北方的奥卡兹岛，进入岛下的奥卡兹监狱。','objectiveQuestIds':[96772]},
+     'entryHint':'前往尘泥沼泽东北方的奥卡兹岛，进入岛下的奥卡兹监狱。','objectiveQuestIds':[96772],
+     # QuestieDB 1.1.5 supplies the faction chains. DungeonsForever's Alcaz
+     # quest records place these objectives inside, including the two uncategorized siblings.
+     'objectiveAreas':{**{str(qid):{'objective':16620} for qid in (95262,95309,96332,96334,96381)},
+                       '96335':{'accept':16620,'objective':16620,'turnin':16620}, '96337':{'accept':16620}},
+     'prerequisites':{'96377':96337}},
     {'name':'Blackmaw Hold','levels':[55,60],'location':'Azshara','mapId':2974,
      'identitySource':'https://wowforevertalents.com/dungeons/blackmaw-hold/','lfgId':3268,'areaId':16554,'entryArea':16,
      'entryHint':'前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。','objectiveQuestIds':[97173]},
@@ -147,7 +152,8 @@ def build():
         encounter_ids=sorted(int(r['ID']) for r in encounters if int(r['MapID'])==mid)
         assert encounter_ids and mid not in {r['mapId'] for r in rows}
         quests={int(id) for id,q in cached.items() if area and q.get('zoneAreaId')==area}
-        targets={}
+        targets=dict(announced.get('objectiveAreas', {}))
+        quests.update(map(int, targets))
         for id in announced.get('objectiveQuestIds',[]):
             if id in checked:
                 quest=checked[id]
@@ -196,7 +202,7 @@ def markdown(report):
     lines += ['', '补充地图身份来源及目标资料：', '']
     for row in report['supplementalMaps']:
         lines.append(f'- [{row["name"]}]({row["identitySource"]})：实例 {row["mapId"]}，原生首领 {len(row["encounterIds"])} 项，关联任务 {len(row["categoryQuestIds"])} 项。')
-    lines += ['', '补充目录的入口使用官方所在地区中心及入口方向说明；已确认本内目标来自同构建服务器任务原文和已核对任务事实，其他分类任务保持普通关联。任务接交者仍从 QuestieDB 查询，缺少的任务以实际提供及日志接入。塑造者之台关联95928的四种水晶目标，来源见TASK_XP_AUDIT.json；其余两项已报告任务缺实际ID，尚未补入。', '']
+    lines += ['', '奥卡兹监狱按 QuestieDB 1.1.5 的阵营前置和 DungeonsForever 的副本任务记录补入联盟「一趟湿活」和部落「一个兽人都不能少」，标明五项入本任务的执行区域，并把「国家机密」接回「铁链囚徒」和「可贵胜金」之后。入口附近提醒以 OpenMap 和 DaylightUI 的地图标记作补充，不以整张室外地图判定到达。','', '补充目录的入口使用官方所在地区中心及入口方向说明；已确认本内目标来自同构建服务器任务原文和已核对任务事实，其他分类任务保持普通关联。任务接交者仍从 QuestieDB 查询，缺少的任务以实际提供及日志接入。塑造者之台关联95928的四种水晶目标，来源见TASK_XP_AUDIT.json；其余两项已报告任务缺实际ID，尚未补入。', '']
     lines += ['', '达拉然入城准备：联盟从任务 92432（An Alarming Request）开始，部落关联 93680（Key to the City）及 544（Prison Break In）。目录接入这些准备任务，资格和进度继续由数据库及原生日志决定；资料尚未给出整条解锁链的最终完成标记。', '',
               '密斯特曼托庄园3109的入口使用暮色森林区域中心与东北部方向说明。[实际插件观察](https://ahledger.com/wow-forever/dungeons/3109-manor-mistmantle)记录庄园内掉落[密斯特曼托家族戒指3629](https://ahledger.com/items/3629-mistmantle-family-ring)，QuestieDB将其关联任务98。目录保留该任务及原有前置，目标位置继续优先用原生航点；观察记录不用于覆盖数据库中的野外位置。', '',
               '以下列出全部可读的 party 类型地图。任务数按区域分类、别名及已观察任务物品关联，合并 18 个阵营／职业修正上下文；前置含备选分支，实际执行继续检查资格。', '',

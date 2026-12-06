@@ -18,6 +18,34 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("奥卡兹岛和监狱门口提示前置，关闭保留选区，点击才开启整组指引",function()
+    local B=ready()
+    local notice,s=B.UI.tracker.nearby,B.state
+    local d={id="reference:2994",instanceId=2994,title="奥卡兹监狱",entrances={},entryArea=15}
+    B.DungeonCatalog={entries={[d.id]=d}}
+    B.Data.maps={[15]=1445}
+    s.position={map=1445,x=.36,y=.42};s.regionTarget={map=1425,title="辛特兰"}
+    B.Navigation.Distance=function(_,a,b) return math.abs(a.x-b.x)*5000 end
+    B.Dungeon.EntrancePreparation=function()
+        return {id=95194,title="塞拉摩的内线",group=3,position={map=1453,x=.7831,y=.7074,entityName="马迪亚斯·肖尔"}},true
+    end
+    B.Dungeon.StartTaskBatch=function(_,id) B.char.taskBatch={id=id};return true end
+    B.UI:UpdateNearby({});eq(notice.entryDungeon,nil)
+    local old=GetSubZoneText
+    GetSubZoneText=function() return "奥卡兹岛" end
+    s.position.x=.703;B.UI:UpdateNearby({})
+    eq(notice.entryDungeon,d);assert(notice.title:find("马迪亚斯·肖尔",1,true))
+    notice.dismiss:Click();B.UI:UpdateNearby({});eq(notice.shown,false)
+    eq(s.regionTarget.map,1425);eq(B.char.taskBatch,nil)
+    GetSubZoneText=old
+    s.position.x=.36;B.UI:UpdateNearby({})
+    local _,point=B.Dungeon.WalkEntrance(d,s,nil,B.Data)
+    eq(point.map,1445);eq(point.x,.753)
+    s.position=point;B.UI:UpdateNearby({});eq(notice.entryDungeon,d)
+    notice.scripts.OnClick(nil,"LeftButton");eq(B.char.taskBatch.id,d.id)
+    eq(notice.shown,false)
+    B.finish()
+end)
 test("选区追踪区分本地任务与跨区前置，手动导航不冒用区域标题",function()
     local B=ready()
     local label=B.UI.tracker.focusLabel

@@ -1082,9 +1082,9 @@ function UI:CreateTracker()
     notice:SetScript("OnEnter",function()
         GameTooltip:SetOwner(notice,"ANCHOR_BOTTOM");GameTooltip:SetText(notice.heading:GetText())
         GameTooltip:AddLine(notice.title or "",1,1,1,true)
-        GameTooltip:AddLine(notice.dungeonSteps and "左键查看首项任务详情" or "左键点击指路",unpack(palette.gold))
+        GameTooltip:AddLine(notice.entryDungeon and "左键切换到本副本的整组指引" or notice.dungeonSteps and "左键查看首项任务详情" or "左键点击指路",unpack(palette.gold))
         GameTooltip:AddLine(A.settings.lockWindow and "窗口位置已锁定" or "按住左键拖动提示条",1,1,1)
-        GameTooltip:AddLine(notice.dungeonSteps and "右键：本趟副本忽略首项提醒。" or "右键：在这附近忽略（忽略两次后，本地区内不再提示）。",palette.muted[1],palette.muted[2],palette.muted[3],true)
+        GameTooltip:AddLine(notice.entryDungeon and "右键关闭本次入口提醒" or notice.dungeonSteps and "右键：本趟副本忽略首项提醒。" or "右键：在这附近忽略（忽略两次后，本地区内不再提示）。",palette.muted[1],palette.muted[2],palette.muted[3],true)
         GameTooltip:Show()
     end)
     notice:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -1099,6 +1099,18 @@ function UI:CreateTracker()
                 else
                     self:QuestClick(notice.dungeonSteps[1].step.questId,"LeftButton")
                 end
+            end
+            GameTooltip:Hide();self:UpdateNearby()
+            return
+        end
+        if notice.entryDungeon then
+            local dungeon,key=notice.entryDungeon,notice.key
+            self:UpdateNearby()
+            if dungeon~=notice.entryDungeon or key~=notice.key then return end
+            if button=="RightButton" then notice.entryDismissed=dungeon
+            else
+                local ok,why=A.Dungeon:StartTaskBatch(dungeon.id)
+                if not ok then A:Message(why) end
             end
             GameTooltip:Hide();self:UpdateNearby()
             return
@@ -1680,10 +1692,39 @@ local function dungeonNotice(notice,roster)
     return true
 end
 
+local function entranceNotice(notice,state)
+    if not (A.Dungeon and A.Dungeon.NearEntrance and A.Dungeon.EntrancePreparation) then return end
+    local dungeon=A.Dungeon.NearEntrance(state,A.Data)
+    if notice.entryDismissed~=dungeon then notice.entryDismissed=nil end
+    if not dungeon or notice.entryDismissed or A.Navigation.manual and A.Navigation.manual.title~=dungeon.title then return end
+    -- Movement changes the distance, not the quest frontier.
+    if notice.entrySource~=dungeon or notice.entryRevision~=state.revision or notice.entryProgress~=state.questProgressRevision then
+        notice.entrySource,notice.entryRevision,notice.entryProgress=dungeon,state.revision,state.questProgressRevision
+        notice.entryRow,notice.entryRequired=A.Dungeon.EntrancePreparation(dungeon,state,A.Data)
+    end
+    local row=notice.entryRow
+    if not row then return end
+    local p=row.position
+    local location=mapLocation(p) or p.siteName or ""
+    if p.entityName then location=location..(location~="" and " · " or "")..p.entityName end
+    local step=row.group==1 and "先交" or row.group==2 and "继续" or "先接"
+    local detail=p.travelHint or location
+    local full=row.group==3 and state.questLimit and state.questCount and state.questCount>=state.questLimit
+    notice.entryDungeon,notice.key=dungeon,"entry:"..row.id..":"..row.group
+    notice.title=(full and "日志已满，腾出位置后" or "")..step.."《"..row.title.."》"..(detail~="" and ("\n"..detail) or "")
+    notice.heading:SetText(dungeon.title..(notice.entryRequired and " · 进本前置" or " · 进本前待接").." · 点击指引")
+    notice.body:SetMaxLines(0);notice.body:SetText(notice.title)
+    UI.PanelIcon(notice.icon,"entry",palette.gold)
+    showNearby(notice)
+    return true
+end
+
 function UI:UpdateNearby(along)
     local notice=self.tracker and self.tracker.nearby
     if not notice then return end
+    notice.entryDungeon=nil
     if self.tracker.instanceRoster then
+        notice.entryDismissed=nil
         self.tracker.cavernRoster=nil
         dungeonNotice(notice,self.tracker.instanceRoster)
         return
@@ -1696,6 +1737,9 @@ function UI:UpdateNearby(along)
     local map=position and position.map
     if notice.map~=map then notice.map=map;notice.ignored={} end
     notice.key,notice.action=nil,nil
+    if position and A.indexReady and A.settings.dungeons~=false and not (A.char.paused or A.error or state.dead or state.onTaxi or
+        state.inInstance or state.taskBatch or A.char.taskBatch or state.serviceStop or state.gearTarget or state.locked) and
+        state.completionKnown~=false and (state.level or 0)<60 and entranceNotice(notice,state) then return end
     local best,goal,bestKey
     if position and not A.char.paused and not state.dead and not state.onTaxi and not navigation.manual and not A.error then
         if not along then
@@ -1974,7 +2018,8 @@ function UI:RenderTracker(along)
     local goal=plan.fallback
     local outside=region and goal and goal.questId and goal.position and goal.position.map~=region.map
     local label=outside and (plan.preparingQuest and "跨区前置" or goal.kind=="turnin" and "跨区交付" or "跨区任务") or "区域规划"
-    T.focusLabel:SetText(region and not A.Navigation.manual and (label.." · "..region.title) or "当前追踪")
+    local focusLabel=region and (label.." · "..region.title) or plan.taskBatch and plan.preparingQuest and "副本前置" or "当前追踪"
+    T.focusLabel:SetText(A.Navigation.manual and "当前追踪" or focusLabel)
     local statusTag=model.questId and (model.kind=="objective" and current and not current.ready and "进行中" or self.QuestStatus(state,model.questId,plan))
         or (model.kind=="flight" and "交通中") or ""
     T.primaryLabel:SetText(statusTag)
@@ -2063,7 +2108,7 @@ function UI:RenderTracker(along)
         end
     end
     if model.kind=="objective" and #model.objectives>0 and not A.char.paused and not A.error and
-        not (action.position and action.position.sourceKind=="vendor") then instruction=nil end
+        not (action.position and action.position.sourceKind=="vendor") then instruction=action.position and action.position.travelHint end
     local lines={contactHint or model.deliverySummary or instruction}
     if model.deliverySummary and instruction and model.kind~="turnin" and instruction~=lines[1] then lines[#lines+1]=instruction end
     if model.destination and model.kind~="objective" and not model.deliverySummary and

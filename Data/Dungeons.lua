@@ -147,8 +147,8 @@ A.DungeonCatalog={version="1.60.1",build="70862",entries={
         Horde={[94968]="category",[94972]="category",[94973]="category",[94974]="category",[94975]="category",[94980]="category",[94981]="category",[94982]="category",[94983]="category",[94984]="category",[94997]="category",[94998]="category",[96771]="category"},
     }},
     ["reference:2994"]={id="reference:2994",reference=true,minLevel=48,maxLevel=53,instanceId=2994,title="奥卡兹监狱",areas={16620},entrances={},entryArea=15,entryHint="前往尘泥沼泽东北方的奥卡兹岛，进入岛下的奥卡兹监狱。",quests={
-        Alliance={[95262]="category",[95263]="category",[95483]="category",[96332]="category",[96334]="category",[96335]="category",[96337]="category",[96377]="category",[96772]="category"},
-        Horde={[95262]="category",[95263]="category",[95483]="category",[96332]="category",[96334]="category",[96335]="category",[96337]="category",[96377]="category",[96772]="category"},
+        Alliance={[95262]="inside",[95263]="category",[95309]="inside",[95483]="category",[96332]="inside",[96334]="inside",[96335]="inside",[96337]="inside",[96377]="category",[96381]="inside",[96772]="category"},
+        Horde={[95262]="inside",[95263]="category",[95309]="inside",[95483]="category",[96332]="inside",[96334]="inside",[96335]="inside",[96337]="inside",[96377]="category",[96381]="inside",[96772]="category"},
     }},
     ["reference:2974"]={id="reference:2974",reference=true,minLevel=55,maxLevel=60,instanceId=2974,title="黑喉要塞",areas={16554},entrances={},entryArea=16,entryHint="前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。",quests={
         Alliance={[92069]="category",[92344]="category",[97173]="category"},
@@ -215,6 +215,13 @@ A.DungeonCatalog.objectiveAreas={
     [94983]={["item:267234"]=16842},
     [94984]={["item:267104"]=16842},
     [96771]={["npc:268423"]=16842},
+    [95262]={["objective"]=16620},
+    [95309]={["objective"]=16620},
+    [96332]={["objective"]=16620},
+    [96334]={["objective"]=16620},
+    [96335]={["accept"]=16620,["objective"]=16620,["turnin"]=16620},
+    [96337]={["accept"]=16620},
+    [96381]={["objective"]=16620},
     [96772]={["item:276890"]=16620},
     [97173]={["item:276893"]=16554},
     [95928]={["item:271894"]=16667,["item:271898"]=16667,["item:271902"]=16667,["item:271912"]=16667},
@@ -222,6 +229,7 @@ A.DungeonCatalog.objectiveAreas={
 A.DungeonCatalog.prerequisites={
     [95795]=95772,
     [95809]=95647,
+    [96377]=96337,
 }
 -- Client entrance minimums; distinct from recommended quest levels.
 A.DungeonCatalog.entryLevels={

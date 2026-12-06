@@ -4118,15 +4118,40 @@
       "categoryQuestIds": [
         95262,
         95263,
+        95309,
         95483,
         96332,
         96334,
         96335,
         96337,
         96377,
+        96381,
         96772
       ],
       "objectiveAreas": {
+        "95262": {
+          "objective": 16620
+        },
+        "95309": {
+          "objective": 16620
+        },
+        "96332": {
+          "objective": 16620
+        },
+        "96334": {
+          "objective": 16620
+        },
+        "96381": {
+          "objective": 16620
+        },
+        "96335": {
+          "accept": 16620,
+          "objective": 16620,
+          "turnin": 16620
+        },
+        "96337": {
+          "accept": 16620
+        },
         "96772": {
           "item:276890": 16620
         }
@@ -4356,7 +4381,35 @@
         "entryHint": "前往尘泥沼泽东北方的奥卡兹岛，进入岛下的奥卡兹监狱。",
         "objectiveQuestIds": [
           96772
-        ]
+        ],
+        "objectiveAreas": {
+          "95262": {
+            "objective": 16620
+          },
+          "95309": {
+            "objective": 16620
+          },
+          "96332": {
+            "objective": 16620
+          },
+          "96334": {
+            "objective": 16620
+          },
+          "96381": {
+            "objective": 16620
+          },
+          "96335": {
+            "accept": 16620,
+            "objective": 16620,
+            "turnin": 16620
+          },
+          "96337": {
+            "accept": 16620
+          }
+        },
+        "prerequisites": {
+          "96377": 96337
+        }
       },
       {
         "name": "Blackmaw Hold",

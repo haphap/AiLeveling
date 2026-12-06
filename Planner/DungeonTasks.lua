@@ -404,6 +404,31 @@ local function belongsInTrip(row,state)
         (row.allowed and state.quests[row.id]~=nil or D.CanContinueTask(row))
 end
 
+-- Show one actionable outdoor step, not every locked descendant of the same quest.
+function D.EntrancePreparation(d,state,data)
+    local rows,steps=D.Tasks(d,state,data,nil,true,true)
+    local required={}
+    for _,row in ipairs(rows) do
+        if belongsInTrip(row,state) then
+            if row.relation=="preparation" then required[row.id]=true end
+            for _,id in ipairs(row.preparation or {}) do required[id]=true end
+        end
+    end
+    local pickup
+    for _,row in ipairs(steps) do
+        local p=row.position
+        if row.allowed and not row.requireCheck and p and not p.areaOnly and not p.startItemId and
+            not D.TaskInstance(p,state,data,row.areaId) and not D.TaskPvP(p,state,data,row.areaId) then
+            if required[row.id] and row.relation~="inside" then return row,true end
+            if row.group==3 and not row.lowValue and not state.completed[row.id] then
+                local q=data:GetQuest(row.id,state)
+                if q and (next(q.preQuestGroup or {}) or next(q.preQuestSingle or {})) then pickup=pickup or row end
+            end
+        end
+    end
+    return pickup
+end
+
 local function levelingPenalty(low)
     return low and (low.obsolete or low.distant)
 end
@@ -1101,7 +1126,7 @@ function D.TaskBatchStage(choices,state,data)
     local selected,reason=afterExit(choices,state,data)
     if selected then return selected,reason end
     if state.inInstance and D.PendingRunChoices then choices=D.PendingRunChoices(choices) or choices end
-    local preferred,here,pickups,preparation={},{},{},{}
+    local preferred,here,pickups,preparation,prerequisites={},{},{},{},{}
     local handins,insideHandins,unfinished={},{},false
     local groups={}
     if A.TaskGuide then local list;list,groups=A.TaskGuide.DeliveryGroups(choices,state) end
@@ -1131,6 +1156,7 @@ function D.TaskBatchStage(choices,state,data)
             end
             if not state.inInstance and (choice.actions[1].kind=="accept" or choice.preparingQuest or choice.dungeonPreparation) then
                 preparation[#preparation+1]=choice
+                if choice.preparingQuest or choice.dungeonPreparation then prerequisites[#prerequisites+1]=choice end
             end
         end
     end
@@ -1147,6 +1173,7 @@ function D.TaskBatchStage(choices,state,data)
     end
     if #here>0 then return here end
     if #pickups>0 then return pickups end
+    if #prerequisites>0 then return prerequisites end
     if #preparation>0 then return preparation end
     return #preferred>0 and preferred or choices
 end
