@@ -22,7 +22,7 @@ TEXTURE_SOURCE = 'https://raw.githubusercontent.com/Gethe/wow-ui-textures/d23dea
 
 
 def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ('dungeon', 'dungeon-hud', 'assist', 'plan', 'journey', 'gear', 'class', 'nearby', 'purchase', 'region', 'region-detail') else 'tracker'
+    mode = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ('dungeon', 'dungeon-hud', 'assist', 'plan', 'journey', 'flight', 'gear', 'class', 'nearby', 'purchase', 'region', 'region-detail') else 'tracker'
     blocked = mode == 'dungeon' and 'entry-blocked' in sys.argv[2:]
     journey = mode == 'dungeon' and 'journey' in sys.argv[2:]
     loot = mode == 'dungeon' and 'loot' in sys.argv[2:]
@@ -128,7 +128,7 @@ def main():
                 for dy in range(math.ceil(h)):
                     t = dy / max(1, math.ceil(h) - 1)
                     rgba = [a + (b - a) * t for a, b in zip(top, bottom)]
-                    d.line((x, y + dy, x + w, y + dy), fill=color(rgba))
+                    d.line((round(x), y + dy, round(x) + max(1, round(w)) - 1, y + dy), fill=color(rgba))
             else:
                 d.rectangle((x, y, x + w, y + h), fill=color(row.get('color')))
         if row['kind'] == 'Line':

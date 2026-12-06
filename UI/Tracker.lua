@@ -19,15 +19,48 @@ local function trackerDivider(parent)
     return rule
 end
 
-local function roundBar(frame,texture,radius,vertical,extendTop)
+local function roundBar(frame,texture,radius)
     if not frame.CreateMaskTexture or not texture.AddMaskTexture then return end
     local mask=frame:CreateMaskTexture()
-    mask:SetTexture(media..(vertical and "pill.tga" or "bar-mask.tga"),"CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
+    mask:SetTexture(media.."bar-mask.tga","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
     if mask.SetTextureSliceMargins then mask:SetTextureSliceMargins(radius,radius,radius,radius) end
-    mask:SetPoint("TOPLEFT",texture,"TOPLEFT",0,extendTop or 0)
-    mask:SetPoint("BOTTOMRIGHT",texture,"BOTTOMRIGHT",0,0)
+    mask:SetAllPoints(texture)
     texture:AddMaskTexture(mask)
-    return mask
+end
+
+-- Only the tips are round. Stretching a circular mask along a thin rail bows its sides.
+local function focusMark(parent)
+    local mark=CreateFrame("Frame",nil,parent)
+    local function tip(anchor,color)
+        local cap=mark:CreateTexture(nil,"BACKGROUND")
+        cap:SetTexture(media.."pill.tga")
+        cap:SetVertexColor(unpack(color))
+        cap:SetPoint(anchor)
+        return cap
+    end
+    mark.upper=tip("TOPLEFT",hud.gold)
+    mark.lower=tip("BOTTOMLEFT",hud.bronze)
+    mark.fill=mark:CreateTexture(nil,"ARTWORK")
+    mark.fill:SetPoint("TOPLEFT",mark.upper,"LEFT")
+    mark.fill:SetPoint("BOTTOMRIGHT",mark.lower,"RIGHT")
+    UI:HUDGradient(mark.fill,"VERTICAL",hud.bronze,hud.gold)
+    return mark
+end
+
+local function placeFocusMark(mark,top,height,scale)
+    local width=3*scale
+    mark:ClearAllPoints()
+    mark:SetPoint("TOPLEFT",0,-top-6*scale)
+    mark:SetSize(width,math.max(width,height-12*scale))
+    mark.upper:SetSize(width,width)
+    mark.lower:SetSize(width,width)
+end
+
+local function updateFocusHeight(T,offset)
+    local mark=T.currentMark
+    if not mark.headerHeight then return end
+    local visible=math.max(0,math.min(mark.bodyHeight-offset,T.currentScroll:GetHeight()))
+    mark:SetHeight(mark.headerHeight+visible)
 end
 
 local function hintTint(frame,color)
@@ -1240,8 +1273,6 @@ function UI:CreateTracker()
     T.focusLabel=text(T.card,"guideNote",palette.gold)
     T.focusLabel:SetText("当前追踪")
     T.actionIcon=T.card:CreateTexture(nil,"ARTWORK")
-    T.currentMark=T.card:CreateTexture(nil,"ARTWORK")
-    T.currentMarkMask=roundBar(T.card,T.currentMark,2,true)
     T.primaryPill=self:StatusPill(T.card,"trackerTransparency")
     T.primaryPill:Hide()
     T.primaryLabel=text(T.card,"guideNote",palette.blue)
@@ -1270,8 +1301,10 @@ function UI:CreateTracker()
     T.activeCardBody=CreateFrame("Frame",nil,T.currentChild)
     T.activeCardBodySurface=self:HUDFocus(T.activeCardBody)
     T.activeCardBodySurface:SetJoined(true,true)
-    T.currentMarkBody=T.activeCardBody:CreateTexture(nil,"ARTWORK")
-    roundBar(T.activeCardBody,T.currentMarkBody,2,true,2)
+    -- One rail bridges the fixed title and the visible part of the scrolling body.
+    T.currentMark=focusMark(T.card)
+    T.currentMark:SetFrameLevel(T.currentChild:GetFrameLevel()+1)
+    T.currentScroll:SetScript("OnVerticalScroll",function(_,offset) updateFocusHeight(T,offset) end)
     T.activeCardBody:Hide()
     T.career:SetParent(T.currentChild)
     T.camp=CreateFrame("Frame",nil,T.currentChild)
@@ -2113,7 +2146,7 @@ function UI:RenderTracker(along)
         end
         if group=="focus" then
             if not row.focusMark then
-                row.focusMark=row:CreateTexture(nil,"ARTWORK");roundBar(row,row.focusMark,2,true);self:HUDGradient(row.focusMark,"VERTICAL",hud.bronze,hud.gold)
+                row.focusMark=focusMark(row)
             end
             if not row.focusBg then
                 row.focusBg=CreateFrame("Frame",nil,row)
@@ -2427,7 +2460,7 @@ function UI:LayoutTracker()
         if dungeonRow then height=contentBottom+spacing.cardY*scale end
         if focused then
             local cardH=height-top
-            row.focusMark:ClearAllPoints();row.focusMark:SetPoint("TOPLEFT",0,-top-6*scale);row.focusMark:SetSize(3*scale,math.max(1,cardH-12*scale))
+            placeFocusMark(row.focusMark,top,cardH,scale)
             if row.focusBg then
                 row.focusBg:ClearAllPoints();row.focusBg:SetPoint("TOPLEFT",0,-top);row.focusBg:SetSize(width,cardH)
             end
@@ -2522,7 +2555,6 @@ function UI:LayoutTracker()
     local activeTop=sectionH
     local activeHeight=top-activeTop
     local travelling=guide and T.model.journey~=nil
-    T.currentMark:ClearAllPoints();T.currentMark:SetPoint("TOPLEFT",0,-activeTop-6*scale)
     T.activeCard:SetShown(showActive)
     if showActive then
         T.activeCard:ClearAllPoints();T.activeCard:SetPoint("TOPLEFT",0,-activeTop);T.activeCard:SetSize(width,activeHeight)
@@ -2715,25 +2747,13 @@ function UI:LayoutTracker()
     T.footer:SetShown((T.footer:GetText() or "")~="")
     if T.footer:IsShown() then childHeight=childHeight+math.max(18*scale,T.footer:GetStringHeight()+spacing.gap*scale) end
     local cardBodyH=not travelling and showActive and childHeight>0 and (childHeight+6*scale) or 0
-    local markHeight=activeHeight-6*scale-(cardBodyH>0 and 0 or 6*scale)
-    T.currentMark:SetSize(3*scale,math.max(1,markHeight))
-    local bodyMarkHeight=cardBodyH>0 and math.max(1,cardBodyH-6*scale) or 0
-    local seam=bodyMarkHeight/math.max(1,markHeight+bodyMarkHeight)
-    if seam~=T.markSeam then
-        T.markSeam=seam
-        if T.currentMarkMask then
-            T.currentMarkMask:SetPoint("BOTTOMRIGHT",T.currentMark,"BOTTOMRIGHT",0,cardBodyH>0 and -2 or 0)
-        end
-        local middle={0,0,0,1}
-        for i=1,3 do middle[i]=hud.bronze[i]+(hud.gold[i]-hud.bronze[i])*seam end
-        self:HUDGradient(T.currentMark,"VERTICAL",middle,hud.gold)
-        self:HUDGradient(T.currentMarkBody,"VERTICAL",hud.bronze,middle)
-    end
+    placeFocusMark(T.currentMark,activeTop,activeHeight,scale)
+    T.currentMark.headerHeight=T.currentMark:GetHeight()
+    T.currentMark.bodyHeight=cardBodyH
     T.activeCardBody:SetShown(cardBodyH>0)
     T.activeCardSurface:SetJoined(false,cardBodyH>0)
     if cardBodyH>0 then
         T.activeCardBody:ClearAllPoints();T.activeCardBody:SetPoint("TOPLEFT",0,0);T.activeCardBody:SetSize(width,cardBodyH)
-        T.currentMarkBody:ClearAllPoints();T.currentMarkBody:SetPoint("TOPLEFT",0,0);T.currentMarkBody:SetSize(3*scale,math.max(1,cardBodyH-6*scale))
         childHeight=cardBodyH
     end
     local noticeGap=spacing.padding*scale
@@ -2868,6 +2888,7 @@ function UI:LayoutTracker()
     T.currentScroll:SetHeight(math.max(1,total-fixed));T.currentScroll:SetShown(not collapsed)
     T.currentChild:SetHeight(math.max(1,bottom))
     T.currentScroll:SetVerticalScroll(math.min(T.currentScroll:GetVerticalScroll(),math.max(0,bottom-(total-fixed))))
+    updateFocusHeight(T,T.currentScroll:GetVerticalScroll())
     T.card:SetHeight(top+(collapsed and 0 or total-fixed))
     T.content:SetHeight(collapsed and titleHeight or total-20);self.frame:SetHeight(total)
     if A.QuestAssist then A.QuestAssist:LayoutTarget() end

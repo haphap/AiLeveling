@@ -453,6 +453,13 @@ if arg[1]=="region" or arg[1]=="region-detail" then
         end}
     if arg[1]=="region-detail" then A.previewTab=10;A.previewRegion="map:1436" end
 end
+if arg[1]=="flight" then
+    A.state.position.map=1413
+    C_Map.GetMapInfo=function() return {name="贫瘠之地"} end
+    action={kind="flight",title="飞行中",text="已飞行 3:38\n落地后继续任务。"}
+    A.plan={revision=1,taskChoices={},taskOrder={}}
+    A.state.quests={}
+end
 if not regionDetail then A.UI:CreateTracker();A.UI:RenderTracker();A.UI:SetTrackerNavigation(285,0.25,true) end
 if arg[1]=="class" then
     assert(A.UI.tracker.career:IsShown() and A.UI.tracker.career.text:GetText():find("圣光术",1,true))
@@ -743,14 +750,23 @@ if arg[1]=="folded" then
     assert(tracker.location:GetText()=="北郡矿洞" and tracker.area:GetText()=="艾尔文森林")
 end
 
-if arg[1]=="tracker" and A.UI.tracker and A.UI.tracker.activeCardBody:IsShown() then
+if arg[1]=="tracker" or arg[1]=="flight" then
     local t=A.UI.tracker
+    assert(t.activeCardBody:IsShown())
     local header,body=box(t.activeCardSurface.wash),box(t.activeCardBodySurface.wash)
     assert(math.abs(header.y+header.h-body.y)<0.01,"gap between tracked title and objectives")
-    local upper,lower=box(t.currentMark),box(t.currentMarkBody)
-    assert(math.abs(upper.y+upper.h-lower.y)<0.01)
-    local cap=box(t.currentMark.mask)
-    assert(cap.y+cap.h>lower.y and box(t.currentMarkBody.mask).y<lower.y)
+    local mark=t.currentMark
+    local fill=box(mark.fill)
+    assert(not mark.fill.mask and fill.y<body.y and fill.y+fill.h>body.y)
+    for _,cap in ipairs({box(mark.upper),box(mark.lower)}) do
+        assert(cap.x==fill.x and math.abs(cap.w-fill.w)<0.01 and cap.w==cap.h)
+    end
+    local scroll=t.currentScroll
+    local height=mark:GetHeight()
+    scroll.scripts.OnVerticalScroll(scroll,t.activeCardBody:GetHeight())
+    assert(math.abs(mark:GetHeight()-(t.activeCard:GetHeight()-12*A.UI:FontScale()))<0.01)
+    scroll.scripts.OnVerticalScroll(scroll,0)
+    assert(mark:GetHeight()==height)
 end
 local records={}
 local function visit(w,visible,clip,parentAlpha)
