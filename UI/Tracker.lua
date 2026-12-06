@@ -1109,7 +1109,7 @@ function UI:CreateTracker()
             if dungeon~=notice.entryDungeon or key~=notice.key then return end
             if button=="RightButton" then notice.entryDismissed=dungeon
             else
-                local ok,why=A.Dungeon:StartTaskBatch(dungeon.id)
+                local ok,why=A.Dungeon:StartTaskBatch(dungeon.id,notice.entryRow.id)
                 if not ok then A:Message(why) end
             end
             GameTooltip:Hide();self:UpdateNearby()
@@ -1707,8 +1707,8 @@ local function entranceNotice(notice,state)
     local p=row.position
     local location=mapLocation(p) or p.siteName or ""
     if p.entityName then location=location..(location~="" and " · " or "")..p.entityName end
-    local step=row.group==1 and "先交" or row.group==2 and "继续" or "先接"
-    local detail=p.travelHint or location
+    local step=row.group==1 and "先交" or row.group==2 and "继续" or row.pickupItem and "开启" or "先接"
+    local detail=row.pickupItem and row.pickupItem.text or p.travelHint or location
     local full=row.group==3 and state.questLimit and state.questCount and state.questCount>=state.questLimit
     notice.entryDungeon,notice.key=dungeon,"entry:"..row.id..":"..row.group
     notice.title=(full and "日志已满，腾出位置后" or "")..step.."《"..row.title.."》"..(detail~="" and ("\n"..detail) or "")

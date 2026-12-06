@@ -833,6 +833,10 @@
         3446,
         3447,
         3528,
+        8413,
+        8418,
+        8422,
+        8425,
         8733
       ],
       "possiblePrerequisiteIds": [
@@ -855,6 +859,16 @@
         8301,
         8303,
         8305,
+        8410,
+        8411,
+        8412,
+        8414,
+        8416,
+        8419,
+        8420,
+        8421,
+        8423,
+        8424,
         8519,
         8555
       ],
@@ -862,12 +876,27 @@
       "questLevelValues": [
         50,
         51,
+        52,
         53,
         55,
         60
       ],
       "clientVerified": false,
-      "itineraryReady": false
+      "itineraryReady": false,
+      "objectiveAreas": {
+        "8413": {
+          "objective": 1477
+        },
+        "8418": {
+          "objective": 1477
+        },
+        "8422": {
+          "objective": 1477
+        },
+        "8425": {
+          "objective": 1477
+        }
+      }
     },
     {
       "mapId": 129,
@@ -1105,7 +1134,8 @@
         7761,
         8966,
         8989,
-        8995
+        8995,
+        84377
       ],
       "possiblePrerequisiteIds": [
         3520,
@@ -1228,14 +1258,21 @@
         9022,
         9032
       ],
-      "missingPrerequisiteIds": [],
+      "missingPrerequisiteIds": [
+        84377
+      ],
       "questLevelValues": [
         58,
         59,
         60
       ],
       "clientVerified": false,
-      "itineraryReady": false
+      "itineraryReady": false,
+      "objectiveAreas": {
+        "84377": {
+          "accept": 1583
+        }
+      }
     },
     {
       "mapId": 230,
@@ -1304,7 +1341,9 @@
         4363,
         7201,
         7604,
-        9015
+        9015,
+        82062,
+        97197
       ],
       "possiblePrerequisiteIds": [
         3441,
@@ -1380,7 +1419,10 @@
         8977,
         8978
       ],
-      "missingPrerequisiteIds": [],
+      "missingPrerequisiteIds": [
+        82062,
+        97197
+      ],
       "questLevelValues": [
         1,
         52,
@@ -1393,7 +1435,15 @@
         60
       ],
       "clientVerified": false,
-      "itineraryReady": false
+      "itineraryReady": false,
+      "objectiveAreas": {
+        "82062": {
+          "accept": 1584
+        },
+        "97197": {
+          "objective": 1584
+        }
+      }
     },
     {
       "mapId": 249,
@@ -1761,7 +1811,8 @@
         6163,
         8945,
         8968,
-        8991
+        8991,
+        9257
       ],
       "possiblePrerequisiteIds": [
         5281,
@@ -1860,14 +1911,21 @@
         9020,
         9021,
         9022,
-        9032
+        9032,
+        9250,
+        9251
       ],
       "missingPrerequisiteIds": [],
       "questLevelValues": [
         60
       ],
       "clientVerified": false,
-      "itineraryReady": false
+      "itineraryReady": false,
+      "objectiveAreas": {
+        "9257": {
+          "objective": 2017
+        }
+      }
     },
     {
       "mapId": 349,
@@ -2071,11 +2129,13 @@
         5518,
         5519,
         5525,
+        5526,
         5528,
         7429,
         7441,
         7461,
         7462,
+        7463,
         7481,
         7482,
         7483,
@@ -2096,6 +2156,8 @@
         7506,
         7507,
         7508,
+        7581,
+        7631,
         7703,
         7877,
         8948,
@@ -2105,6 +2167,17 @@
         8990
       ],
       "possiblePrerequisiteIds": [
+        5527,
+        7563,
+        7564,
+        7623,
+        7624,
+        7625,
+        7626,
+        7627,
+        7628,
+        7629,
+        7630,
         8905,
         8906,
         8907,
@@ -2190,7 +2263,22 @@
         60
       ],
       "clientVerified": false,
-      "itineraryReady": false
+      "itineraryReady": false,
+      "objectiveAreas": {
+        "5526": {
+          "objective": 2557
+        },
+        "7463": {
+          "accept": 2557
+        },
+        "7581": {
+          "objective": 2557
+        },
+        "7631": {
+          "objective": 2557,
+          "turnin": 2557
+        }
+      }
     },
     {
       "mapId": 449,
@@ -3356,7 +3444,12 @@
         22
       ],
       "clientVerified": false,
-      "itineraryReady": false
+      "itineraryReady": false,
+      "objectiveAreas": {
+        "97288": {
+          "accept": 16611
+        }
+      }
     },
     {
       "mapId": 3005,
@@ -4181,11 +4274,35 @@
       "entryArea": 16,
       "entryHint": "前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。",
       "categoryQuestIds": [
+        92065,
+        92066,
         92069,
+        92070,
+        92343,
         92344,
-        97173
+        97173,
+        97198,
+        97327
       ],
       "objectiveAreas": {
+        "92065": {
+          "objective": 16554
+        },
+        "92066": {
+          "objective": 16554
+        },
+        "92343": {
+          "objective": 16554
+        },
+        "97198": {
+          "objective": 16554
+        },
+        "97327": {
+          "objective": 16554
+        },
+        "92070": {
+          "accept": 16554
+        },
         "97173": {
           "item:276893": 16554
         }
@@ -4219,9 +4336,30 @@
       "entryArea": 490,
       "entryHint": "前往安戈洛环形山北部山地，进入塑造者之台。",
       "categoryQuestIds": [
-        95928
+        95790,
+        95924,
+        95925,
+        95926,
+        95928,
+        97049
       ],
       "objectiveAreas": {
+        "95924": {
+          "objective": 16667
+        },
+        "95925": {
+          "objective": 16667
+        },
+        "95926": {
+          "objective": 16667
+        },
+        "97049": {
+          "objective": 16667
+        },
+        "95790": {
+          "accept": 16667,
+          "objective": 16667
+        },
         "95928": {
           "item:271894": 16667,
           "item:271898": 16667,
@@ -4316,8 +4454,18 @@
           ],
           "Horde": [
             93680,
-            544
+            544,
+            545,
+            92434
           ]
+        },
+        "objectiveAreas": {
+          "92459": {
+            "objective": 16544
+          },
+          "97287": {
+            "objective": 16544
+          }
         }
       },
       {
@@ -4426,7 +4574,40 @@
         "entryHint": "前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。",
         "objectiveQuestIds": [
           97173
-        ]
+        ],
+        "objectiveAreas": {
+          "92065": {
+            "objective": 16554
+          },
+          "92066": {
+            "objective": 16554
+          },
+          "92343": {
+            "objective": 16554
+          },
+          "97198": {
+            "objective": 16554
+          },
+          "97327": {
+            "objective": 16554
+          },
+          "92070": {
+            "accept": 16554
+          }
+        },
+        "prerequisites": {
+          "92065": 86814,
+          "86814": 87346,
+          "87346": 86798,
+          "86798": 86797,
+          "86797": [
+            86777,
+            86792,
+            86796
+          ],
+          "86777": 86752,
+          "86752": 86746
+        }
       },
       {
         "name": "Shaper's Terrace",
@@ -4443,7 +4624,25 @@
         "entryHint": "前往安戈洛环形山北部山地，进入塑造者之台。",
         "objectiveQuestIds": [
           95928
-        ]
+        ],
+        "objectiveAreas": {
+          "95924": {
+            "objective": 16667
+          },
+          "95925": {
+            "objective": 16667
+          },
+          "95926": {
+            "objective": 16667
+          },
+          "97049": {
+            "objective": 16667
+          },
+          "95790": {
+            "accept": 16667,
+            "objective": 16667
+          }
+        }
       }
     ]
   },

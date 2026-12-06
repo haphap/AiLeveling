@@ -29,7 +29,7 @@ test("奥卡兹岛和监狱门口提示前置，关闭保留选区，点击才�
     B.Dungeon.EntrancePreparation=function()
         return {id=95194,title="塞拉摩的内线",group=3,position={map=1453,x=.7831,y=.7074,entityName="马迪亚斯·肖尔"}},true
     end
-    B.Dungeon.StartTaskBatch=function(_,id) B.char.taskBatch={id=id};return true end
+    B.Dungeon.StartTaskBatch=function(_,id,quest) B.char.taskBatch={id=id,entryQuest=quest};return true end
     B.UI:UpdateNearby({});eq(notice.entryDungeon,nil)
     local old=GetSubZoneText
     GetSubZoneText=function() return "奥卡兹岛" end
@@ -42,7 +42,7 @@ test("奥卡兹岛和监狱门口提示前置，关闭保留选区，点击才�
     local _,point=B.Dungeon.WalkEntrance(d,s,nil,B.Data)
     eq(point.map,1445);eq(point.x,.753)
     s.position=point;B.UI:UpdateNearby({});eq(notice.entryDungeon,d)
-    notice.scripts.OnClick(nil,"LeftButton");eq(B.char.taskBatch.id,d.id)
+    notice.scripts.OnClick(nil,"LeftButton");eq(B.char.taskBatch.id,d.id);eq(B.char.taskBatch.entryQuest,95194)
     eq(notice.shown,false)
     B.finish()
 end)

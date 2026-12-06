@@ -347,7 +347,10 @@ function D:GetQuest(id,state)
     local parent=q.taskFacts and q.taskFacts.prerequisite or
         catalog and catalog.version==A.clientVersion and catalog.prerequisites and catalog.prerequisites[id]
     if parent and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
-        q.preQuestGroup={parent}
+        q.preQuestGroup=type(parent)=="table" and parent or {parent}
+    end
+    if (id==92065 or id==92066) and catalog and catalog.version==A.clientVersion then
+        q.requiredMinRep=q.requiredMinRep or {576,0} -- Timbermaw Hold, Neutral
     end
     q.repeatable = math.floor((q.specialFlags or 0) / 1) % 2 == 1
     local quests=state and state.quests or A.state and A.state.quests
@@ -694,9 +697,11 @@ local function contactHint(point,spawn,turnin)
     return point
 end
 
--- The Forever spy and beachhead chains have scripted steps without quest pins.
+-- Some scripted Forever approaches have no objective pin.
 -- Use the contact's spawn as a landmark only after checking the live waypoint.
-local prisonSteps={
+local scriptedSteps={
+    [92432]={map=1421,269127,"达拉然城入口","前往达拉然城门口，找大法师茉德拉的影像交付。"},
+    [92434]={map=1421,269127,"达拉然城入口","沿洛丹伦湖岸找到达拉然城入口，再与大法师茉德拉的影像交谈。"},
     [95194]={260146,"塞拉摩旅店","去塞拉摩旅店里屋找萨利·麦克利里。"},
     [95196]={260271,"塞拉摩城外","到塞拉摩城外墓地后方与萨利·麦克利里会合。"},
     [95198]={4968,"塞拉摩法师塔","在塞拉摩法师塔使用军情七处伪装套件，替换守卫，听完密谈后解除伪装。"},
@@ -704,11 +709,11 @@ local prisonSteps={
     [95285]={260383,"奥卡兹岛滩头","与乌尔卡中士交谈，了解岛上的情况。"},
 }
 
-local function prisonLandmark(self,id)
-    local cue=prisonSteps[id]
+local function scriptedLandmark(self,id)
+    local cue=scriptedSteps[id]
     if not cue then return end
     for _,p in ipairs(self:EntityPoints(self.db.Npc,cue[1],false)) do
-        if p.map==1445 then
+        if p.map==(cue.map or 1445) then
             p.siteName,p.travelHint,p.approximate=cue[2],cue[3],true
             return p
         end
@@ -734,7 +739,7 @@ function D:Target(q, state, pickupMap)
         if target and (not target.approximate or target.sourceKind=="patrol") then return target end
         local waypoint=nativeWaypoint(q.id)
         if waypoint and waypointFitsTarget(self,q,state,waypoint,target) then return waypoint end
-        if not target or target.areaOnly then target=prisonLandmark(self,q.id) or target end
+        if not target or target.areaOnly then target=scriptedLandmark(self,q.id) or target end
         if waypoint or target then return target end
         if self:DeliveryOnly(q,state) then
             return self:Target(q,{position=state.position,faction=state.faction,completed=state.completed,
@@ -827,6 +832,18 @@ function D:Target(q, state, pickupMap)
     if (sourceCount>0 or offeredOnly) and unavailable==sourceCount then return nil,true end
     -- The journal category and a starter item's drop area are not the quest giver's position.
     if not active then
+        -- The Hall of Thanes prerequisite starts with a field drop, not a quest giver.
+        if pickupItem and pickupItem.id==274268 then
+            for _,npc in ipairs(self.db.Item.Get(pickupItem.id,"npcDrops") or {}) do
+                for _,p in ipairs(self:EntityPoints(self.db.Npc,npc,false,nil,1)) do
+                    if p.map==1426 then
+                        pickupItem.text="到丹莫罗铁环营地击败黑铁间谍，拾取「黑铁地图」后在背包中使用。"
+                        p.travelHint,p.approximate,p.siteName=pickupItem.text,true,"铁环营地"
+                        return p,nil,pickupItem
+                    end
+                end
+            end
+        end
         if pickupItem and #sources[3]==1 and A.Dungeon and A.Dungeon.StarterDrop then
             local cue,point,area=A.Dungeon.StarterDrop(pickupItem.id,state,self.db)
             if cue then
@@ -1371,7 +1388,7 @@ function D:ObjectiveTargets(q,state)
             if pin and not pin.ready and not inside and not unmapped and (not point or point.areaOnly) and matchesSourceMap(pin,point) then
                 point={map=pin.map,x=pin.x,y=pin.y,label="客户端任务标记"}
             end
-            if not point or point.areaOnly then point=prisonLandmark(self,q.id) or point end
+            if not point or point.areaOnly then point=scriptedLandmark(self,q.id) or point end
             if point then
                 if point.entityId then
                     local entity=point.entityKind=="npc" and self.db.Npc or self.db.Object

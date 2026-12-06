@@ -31,7 +31,8 @@ ANNOUNCED = [
                        '95809':{'accept':16732}, '98815':{'objective':16732}},
      'prerequisites':{'95795':95772,'95809':95647}},
     {'name':'City of Dalaran','levels':[28,33],'location':'Alterac Mountains','mapId':2959,
-     'preparationQuests':{'Alliance':[92432],'Horde':[93680,544]}},
+     'preparationQuests':{'Alliance':[92432],'Horde':[93680,544,545,92434]},
+     'objectiveAreas':{'92459':{'objective':16544},'97287':{'objective':16544}}},
     {'name':'The Drowned City','levels':[35,40],'location':'Stranglethorn Vale, west of Grom\'gol','mapId':2970,
      'identitySource':'https://wowforevertalents.com/dungeons/the-drowned-city/','lfgId':3270,'areaId':16550,'entryArea':33,
      'entryHint':'前往荆棘谷格罗姆高营地以西的海域，从水下洞口进入沉没之城。',
@@ -50,11 +51,30 @@ ANNOUNCED = [
      'prerequisites':{'96377':96337}},
     {'name':'Blackmaw Hold','levels':[55,60],'location':'Azshara','mapId':2974,
      'identitySource':'https://wowforevertalents.com/dungeons/blackmaw-hold/','lfgId':3268,'areaId':16554,'entryArea':16,
-     'entryHint':'前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。','objectiveQuestIds':[97173]},
+     'entryHint':'前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。','objectiveQuestIds':[97173],
+     'objectiveAreas':{**{str(q):{'objective':16554} for q in (92065,92066,92343,97198,97327)},
+                       '92070':{'accept':16554}},
+     # The return to Lagroar requires all three field assignments.
+     'prerequisites':{'92065':86814,'86814':87346,'87346':86798,'86798':86797,
+                      '86797':[86777,86792,86796],'86777':86752,'86752':86746}},
     {'name':"Shaper's Terrace",'levels':[58,60],'location':"Un'Goro Crater, northern hills",'mapId':3001,
      'identitySource':'https://wowforevertalents.com/dungeons/the-shaper-s-terrace/','lfgId':3267,'areaId':16667,'entryArea':490,
-     'entryHint':'前往安戈洛环形山北部山地，进入塑造者之台。','objectiveQuestIds':[95928]},
+     'entryHint':'前往安戈洛环形山北部山地，进入塑造者之台。','objectiveQuestIds':[95928],
+     'objectiveAreas':{**{str(q):{'objective':16667} for q in (95924,95925,95926,97049)},
+                       '95790':{'accept':16667,'objective':16667}}},
 ]
+
+# Phase-specific references from DungeonsForever, checked against QuestieDB 1.1.5.
+# Quest headers can refer to a class or outdoor giver rather than the instance.
+EXTRA_PHASES = {
+    109: {q: {'objective':1477} for q in (8413,8418,8422,8425)},
+    229: {84377:{'accept':1583}},
+    230: {82062:{'accept':1584},97197:{'objective':1584}},
+    329: {9257:{'objective':2017}},
+    429: {5526:{'objective':2557},7463:{'accept':2557},7581:{'objective':2557},
+          7631:{'objective':2557,'turnin':2557}},
+    2999: {97288:{'accept':16611}},
+}
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -110,6 +130,7 @@ def build():
         # Observed quest-item source; this association does not replace provider/native objective positions.
         if mid == 3109:
             quests.add(98)
+        quests.update(EXTRA_PHASES.get(mid, {}))
         closure, pending = set(quests), list(quests)
         while pending:
             for parent in parents[pending.pop()]:
@@ -129,6 +150,8 @@ def build():
             row.update(entryArea=10, entryHint='前往暮色森林东北部的密斯特曼托庄园，进入后继续任务。',
                        observationSource='https://ahledger.com/wow-forever/dungeons/3109-manor-mistmantle',
                        questSource='https://ahledger.com/items/3629-mistmantle-family-ring')
+        if mid in EXTRA_PHASES:
+            row['objectiveAreas']={str(q):v for q,v in EXTRA_PHASES[mid].items()}
         rows.append(row)
     assert len(rows) == 73 and len({r['mapId'] for r in rows}) == len(rows)
     unresolved = [{'areaId':int(area),'name':d['name'],'reason':'not-linked-to-readable-client-map'}
@@ -202,8 +225,9 @@ def markdown(report):
     lines += ['', '补充地图身份来源及目标资料：', '']
     for row in report['supplementalMaps']:
         lines.append(f'- [{row["name"]}]({row["identitySource"]})：实例 {row["mapId"]}，原生首领 {len(row["encounterIds"])} 项，关联任务 {len(row["categoryQuestIds"])} 项。')
-    lines += ['', '奥卡兹监狱按 QuestieDB 1.1.5 的阵营前置和 DungeonsForever 的副本任务记录补入联盟「一趟湿活」和部落「一个兽人都不能少」，标明五项入本任务的执行区域，并把「国家机密」接回「铁链囚徒」和「可贵胜金」之后。入口附近提醒以 OpenMap 和 DaylightUI 的地图标记作补充，不以整张室外地图判定到达。','', '补充目录的入口使用官方所在地区中心及入口方向说明；已确认本内目标来自同构建服务器任务原文和已核对任务事实，其他分类任务保持普通关联。任务接交者仍从 QuestieDB 查询，缺少的任务以实际提供及日志接入。塑造者之台关联95928的四种水晶目标，来源见TASK_XP_AUDIT.json；其余两项已报告任务缺实际ID，尚未补入。', '']
-    lines += ['', '达拉然入城准备：联盟从任务 92432（An Alarming Request）开始，部落关联 93680（Key to the City）及 544（Prison Break In）。目录接入这些准备任务，资格和进度继续由数据库及原生日志决定；资料尚未给出整条解锁链的最终完成标记。', '',
+    lines += ['', '与 DungeonsForever 副本任务表交叉核对时，92747、356、447、450、451、99156、3445、3906、4262 和 8994 沿用前置链，不重复计作本内目标。92819、95798、95799、97290 和 8181 是本外后续，7622 是牧师野外任务，9240 与 QuestieDB 任务名冲突，均不据此增加本内目标。']
+    lines += ['', '奥卡兹监狱按 QuestieDB 1.1.5 的阵营前置和 DungeonsForever 的副本任务记录补入联盟「一趟湿活」和部落「一个兽人都不能少」，标明五项入本任务的执行区域，并把「国家机密」接回「铁链囚徒」和「可贵胜金」之后。入口附近提醒以 OpenMap 和 DaylightUI 的地图标记作补充，不以整张室外地图判定到达。','', '补充目录的入口使用官方所在地区中心及入口方向说明；已确认本内目标来自同构建服务器任务原文和已核对任务事实，其他分类任务保持普通关联。任务接交者仍从 QuestieDB 查询，缺少的任务以实际提供及日志接入。塑造者之台保留95928的四种水晶目标，另核对联盟95924、95925、95790与部落95926、97049。黑喉要塞、达拉然城、洛丹伦废墟、神庙、厄运之槌、斯坦索姆及黑石山相关副本按 QuestieDB 1.1.5 与 DungeonsForever 补充目标阶段。副本外的接取、交付沿用原任务链，不作为本内目标。', '']
+    lines += ['', '达拉然入城准备：联盟从任务 92432（An Alarming Request）开始，部落先做 93680 和 544，再做 545、92434。目录接入这些准备任务，资格和进度继续由数据库及原生日志决定；资料尚未给出整条解锁链的最终完成标记。', '',
               '密斯特曼托庄园3109的入口使用暮色森林区域中心与东北部方向说明。[实际插件观察](https://ahledger.com/wow-forever/dungeons/3109-manor-mistmantle)记录庄园内掉落[密斯特曼托家族戒指3629](https://ahledger.com/items/3629-mistmantle-family-ring)，QuestieDB将其关联任务98。目录保留该任务及原有前置，目标位置继续优先用原生航点；观察记录不用于覆盖数据库中的野外位置。', '',
               '以下列出全部可读的 party 类型地图。任务数按区域分类、别名及已观察任务物品关联，合并 18 个阵营／职业修正上下文；前置含备选分支，实际执行继续检查资格。', '',
              '| 实例 ID | 名称 | 区域 ID | 入口记录 | 分类关联任务 | 前置候选 |',

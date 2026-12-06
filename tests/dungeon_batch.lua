@@ -38,7 +38,7 @@ local function run(name,fn)
         fn();C_Map=old;UnitIsAFK=afk
     end)
 end
-run("入口前置随接取、完成和交付接续，已接本内任务后停止提示",function()
+run("入口前置随接取、完成和交付接续，接齐本内任务后停止提示",function()
     local B,s,data,_,d=fixture()
     local D=B.Dungeon
     s.position={map=1,x=.2,y=.3}
@@ -52,12 +52,46 @@ run("入口前置随接取、完成和交付接续，已接本内任务后停止
     s.quests[3]=nil;s.completed[3]=true
     eq(D.EntrancePreparation(d,s,data).id,1)
     s.quests[1]={objectives={}}
+    eq(D.EntrancePreparation(d,s,data).id,2)
+    s.skipped[2]="ignored";eq(D.EntrancePreparation(d,s,data),nil);s.skipped[2]=nil
+    s.quests[2]={objectives={}}
     eq(D.EntrancePreparation(d,s,data),nil)
     s.position.x=.9;eq(D.NearEntrance(s,data),nil)
     s.position.x=.2
     B.DungeonCatalog.entries.other={title="另一副本",instanceId=43,entrances=d.entrances}
     eq(D.NearEntrance(s,data),nil)
     B.Navigation.manual={title=d.title};eq(D.NearEntrance(s,data),d);B.Navigation.manual=nil
+end)
+run("副本分区入口和庄园子区域可触发提示，离开后恢复",function()
+    local B,s,data=fixture()
+    local old,sub=DF_NS,GetSubZoneText
+    local west={title="厄运之槌",instanceId=429}
+    local manor={title="密斯特曼托庄园",instanceId=3109}
+    B.DungeonCatalog.entries.west=west
+    B.DungeonCatalog.entries["reference:3109"]=manor
+    DF_NS={DungeonEntry={dire_maul_west={1,60,30}}}
+    s.position={map=1,x=.6,y=.3}
+    eq(B.Dungeon.NearEntrance(s,data),west)
+    s.position.map=1431
+    GetSubZoneText=function() return "密斯特曼托庄园" end
+    eq(B.Dungeon.NearEntrance(s,data),manor)
+    GetSubZoneText=function() return "暮色森林" end
+    eq(B.Dungeon.NearEntrance(s,data),nil)
+    DF_NS,GetSubZoneText=old,sub
+end)
+run("点击入口提示先执行指定前置，交付后保留整组并解除优先",function()
+    local B,s,data,_,d=fixture()
+    s.position={map=3,x=.2,y=.3}
+    assert(B.Dungeon:StartTaskBatch(d.id,3))
+    local function step(kind)
+        B.State:Refresh()
+        local a=plan(s,data,B.settings,B).fallback
+        eq(a.questId,3);eq(a.kind,kind)
+    end
+    step("accept");s.quests[3]={objectives={}};step("objective")
+    s.quests[3].ready=true;step("turnin")
+    s.completed[3]=true;s.quests[3]=nil;B.State:Refresh()
+    eq(s.taskBatch.entryQuest,nil);assert(s.taskBatch.baselines[1] and s.taskBatch.baselines[2])
 end)
 run("本次副本的野外交付跨过读图逐项接续，普通任务和新接取点不插队",function()
     local B,s,data,_,d=fixture()

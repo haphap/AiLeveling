@@ -62,7 +62,7 @@ def render():
                     refs[qid] = 'inside'
                 elif target['phase'] == 'objective' and inside and qid in refs and refs[qid] != 'inside' and any(row['areaId'] > 0 and m['mapId'] not in row['instanceMapIds'] for row in rows):
                     refs[qid] = 'alternative'
-            for qid in announced.get(m['mapId'], {}).get('objectiveAreas', {}):
+            for qid in m.get('objectiveAreas', announced.get(m['mapId'], {}).get('objectiveAreas', {})):
                 refs[int(qid)] = 'inside'
             for qid in preparation.get(m['mapId'], {}).get(faction, []):
                 refs[qid] = 'preparation'
@@ -88,7 +88,8 @@ def render():
     lines.append('A.DungeonCatalog.prerequisites={')
     for m in announced.values():
         for quest, parent in sorted(m.get('prerequisites', {}).items()):
-            lines.append(f'    [{int(quest)}]={int(parent)},')
+            value = '{' + ','.join(map(str, parent)) + '}' if isinstance(parent, list) else str(int(parent))
+            lines.append(f'    [{int(quest)}]={value},')
     lines.append('}')
     admission = json.loads((ROOT / 'docs/DUNGEON_ADMISSION.json').read_text())
     lines.append('-- Client entrance minimums; distinct from recommended quest levels.')

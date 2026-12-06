@@ -1321,7 +1321,12 @@ function B:Detail()
                 self.message=not ok and why or nil;self:Refresh(self.mode)
             end,not A.state.inInstance)
         end
-        if not A.state.inInstance and e.dungeon.areas and e.dungeon.areas[1] and e.dungeon.entrances and #e.dungeon.entrances>0 then
+        local hasEntrance=e.dungeon.entrances and #e.dungeon.entrances>0
+        if not hasEntrance and e.dungeon.entryArea and A.Dungeon.WalkEntrance then
+            local _,gate=A.Dungeon.WalkEntrance(e.dungeon,A.state,nil,A.Data)
+            hasEntrance=gate~=nil
+        end
+        if not A.state.inInstance and e.dungeon.areas and e.dungeon.areas[1] and hasEntrance then
             self:Action(4,"导航至入口",function()
                 local entry=A.Dungeon.TaskApproach({kind="dungeonEnter",title=e.title,areaId=e.dungeon.areas[1]},A.state,A.Data)
                 if entry.position and A.Navigation:Navigate(entry) then A.UI.details:Hide();return end
@@ -1748,7 +1753,7 @@ function B:DungeonDetail(e)
     local rewards=A.Dungeon.TaskRewards(e.tasks,current and batch.baselines or nil,choices)
     local minimum=A.DungeonCatalog and A.DungeonCatalog.entryLevels and A.DungeonCatalog.entryLevels[e.dungeon.instanceId]
     local entry=e.dungeon.entrances and e.dungeon.entrances[1]
-    local mapId=entry and A.Data.maps and A.Data.maps[entry[1]]
+    local mapId=A.Data.maps and A.Data.maps[entry and entry[1] or e.dungeon.entryArea]
     local map=mapId and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapId)
     view.levels:SetText(e.levels..(minimum and " · "..minimum.."级可进入" or "")..(map and map.name and " · "..map.name or ""))
     view.levels:ClearAllPoints();view.levels:SetPoint("TOPLEFT");view.levels:SetWidth(width)

@@ -35,8 +35,8 @@ A.DungeonCatalog={version="1.60.1",build="70862",entries={
         Horde={[2841]="inside",[2842]="category",[2843]="category",[2904]="inside",[2922]="category",[2923]="category",[2924]="inside",[2925]="category",[2926]="alternative",[2927]="category",[2928]="alternative",[2929]="inside",[2930]="inside",[2931]="category",[2945]="inside",[2947]="inside",[2949]="inside",[2951]="inside",[2952]="inside",[2953]="inside",[2962]="inside",[4601]="inside",[4602]="inside",[4603]="inside",[4604]="inside",[4605]="inside",[4606]="inside"},
     }},
     ["reference:109"]={id="reference:109",reference=true,instanceId=109,title="沉没的神庙",areas={1417,1477},entrances={{8,69.9,53.5}},quests={
-        Alliance={[1445]="alternative",[1446]="inside",[1475]="alternative",[3373]="inside",[3380]="category",[3446]="inside",[3447]="inside",[3528]="category",[4143]="inside",[4146]="inside",[8232]="inside",[8236]="inside",[8253]="inside",[8257]="inside",[8713]="inside",[8733]="inside",[9053]="inside"},
-        Horde={[1445]="alternative",[1446]="inside",[1475]="alternative",[3373]="inside",[3380]="category",[3446]="inside",[3447]="inside",[3528]="category",[4143]="inside",[4146]="inside",[8232]="inside",[8236]="inside",[8253]="inside",[8257]="inside",[8713]="inside",[8733]="inside",[9053]="inside"},
+        Alliance={[1445]="alternative",[1446]="inside",[1475]="alternative",[3373]="inside",[3380]="category",[3446]="inside",[3447]="inside",[3528]="category",[4143]="inside",[4146]="inside",[8232]="inside",[8236]="inside",[8253]="inside",[8257]="inside",[8413]="inside",[8418]="inside",[8422]="inside",[8425]="inside",[8713]="inside",[8733]="inside",[9053]="inside"},
+        Horde={[1445]="alternative",[1446]="inside",[1475]="alternative",[3373]="inside",[3380]="category",[3446]="inside",[3447]="inside",[3528]="category",[4143]="inside",[4146]="inside",[8232]="inside",[8236]="inside",[8253]="inside",[8257]="inside",[8413]="inside",[8418]="inside",[8422]="inside",[8425]="inside",[8713]="inside",[8733]="inside",[9053]="inside"},
     }},
     ["reference:129"]={id="reference:129",reference=true,instanceId=129,title="剃刀高地",areas={722},entrances={{17,49,93.9}},quests={
         Alliance={[3341]="inside",[3523]="inside",[3525]="inside",[3636]="inside",[6521]="category",[6522]="category",[6626]="category",[96773]="category",[97196]="category"},
@@ -51,12 +51,12 @@ A.DungeonCatalog={version="1.60.1",build="70862",entries={
         Horde={[2768]="inside",[2770]="inside",[2846]="inside",[2861]="category",[2864]="category",[2865]="inside",[2936]="category",[2991]="inside",[3042]="category",[3527]="inside",[8676]="inside",[96770]="category",[96775]="category"},
     }},
     ["reference:229"]={id="reference:229",reference=true,instanceId=229,title="黑石塔",areas={1583,10003,10004,10005,10006,10007},entrances={{51,34.8,85.3},{46,29.4,38.3}},quests={
-        Alliance={[4701]="inside",[4724]="inside",[4729]="category",[4734]="inside",[4735]="inside",[4742]="inside",[4743]="inside",[4764]="inside",[4765]="category",[4766]="category",[4768]="inside",[4769]="category",[4788]="inside",[4862]="inside",[4866]="category",[4867]="inside",[4903]="inside",[4907]="category",[4974]="inside",[4981]="inside",[4982]="inside",[4983]="inside",[5001]="inside",[5002]="inside",[5047]="inside",[5081]="inside",[5089]="inside",[5102]="inside",[5103]="inside",[5124]="inside",[5127]="inside",[5160]="inside",[5166]="inside",[5167]="inside",[5306]="inside",[6502]="inside",[6569]="alternative",[6602]="inside",[6821]="inside",[7761]="inside",[8644]="inside",[8907]="inside",[8911]="inside",[8912]="inside",[8915]="inside",[8919]="inside",[8920]="inside",[8931]="inside",[8934]="inside",[8935]="inside",[8938]="inside",[8940]="inside",[8941]="inside",[8942]="inside",[8951]="inside",[8952]="inside",[8954]="inside",[8955]="inside",[8957]="inside",[8959]="inside",[8961]="inside",[8966]="inside",[8989]="inside",[8995]="inside",[8996]="inside",[8999]="inside",[9000]="inside",[9001]="inside",[9002]="inside",[9003]="inside",[9004]="inside",[9005]="inside",[9006]="inside",[9007]="inside",[9008]="inside",[9009]="inside",[9010]="inside",[9011]="inside",[9012]="inside",[9013]="inside",[9014]="inside",[9016]="inside",[9017]="inside",[9019]="inside",[9022]="inside",[9319]="inside",[9386]="inside"},
-        Horde={[4701]="inside",[4724]="inside",[4729]="category",[4734]="inside",[4735]="inside",[4742]="inside",[4743]="inside",[4764]="inside",[4765]="category",[4766]="category",[4768]="inside",[4769]="category",[4788]="inside",[4862]="inside",[4866]="category",[4867]="inside",[4903]="inside",[4907]="category",[4974]="inside",[4981]="inside",[4982]="inside",[4983]="inside",[5001]="inside",[5002]="inside",[5047]="inside",[5081]="inside",[5089]="inside",[5102]="inside",[5103]="inside",[5124]="inside",[5127]="inside",[5160]="inside",[5166]="inside",[5167]="inside",[5306]="inside",[6502]="inside",[6569]="alternative",[6602]="inside",[6821]="inside",[7761]="inside",[8644]="inside",[8907]="inside",[8911]="inside",[8912]="inside",[8915]="inside",[8919]="inside",[8920]="inside",[8931]="inside",[8934]="inside",[8935]="inside",[8938]="inside",[8940]="inside",[8941]="inside",[8942]="inside",[8951]="inside",[8952]="inside",[8954]="inside",[8955]="inside",[8957]="inside",[8959]="inside",[8961]="inside",[8966]="inside",[8989]="inside",[8995]="inside",[8996]="inside",[8999]="inside",[9000]="inside",[9001]="inside",[9002]="inside",[9003]="inside",[9004]="inside",[9005]="inside",[9006]="inside",[9007]="inside",[9008]="inside",[9009]="inside",[9010]="inside",[9011]="inside",[9012]="inside",[9013]="inside",[9014]="inside",[9016]="inside",[9017]="inside",[9019]="inside",[9022]="inside",[9319]="inside",[9386]="inside"},
+        Alliance={[4701]="inside",[4724]="inside",[4729]="category",[4734]="inside",[4735]="inside",[4742]="inside",[4743]="inside",[4764]="inside",[4765]="category",[4766]="category",[4768]="inside",[4769]="category",[4788]="inside",[4862]="inside",[4866]="category",[4867]="inside",[4903]="inside",[4907]="category",[4974]="inside",[4981]="inside",[4982]="inside",[4983]="inside",[5001]="inside",[5002]="inside",[5047]="inside",[5081]="inside",[5089]="inside",[5102]="inside",[5103]="inside",[5124]="inside",[5127]="inside",[5160]="inside",[5166]="inside",[5167]="inside",[5306]="inside",[6502]="inside",[6569]="alternative",[6602]="inside",[6821]="inside",[7761]="inside",[8644]="inside",[8907]="inside",[8911]="inside",[8912]="inside",[8915]="inside",[8919]="inside",[8920]="inside",[8931]="inside",[8934]="inside",[8935]="inside",[8938]="inside",[8940]="inside",[8941]="inside",[8942]="inside",[8951]="inside",[8952]="inside",[8954]="inside",[8955]="inside",[8957]="inside",[8959]="inside",[8961]="inside",[8966]="inside",[8989]="inside",[8995]="inside",[8996]="inside",[8999]="inside",[9000]="inside",[9001]="inside",[9002]="inside",[9003]="inside",[9004]="inside",[9005]="inside",[9006]="inside",[9007]="inside",[9008]="inside",[9009]="inside",[9010]="inside",[9011]="inside",[9012]="inside",[9013]="inside",[9014]="inside",[9016]="inside",[9017]="inside",[9019]="inside",[9022]="inside",[9319]="inside",[9386]="inside",[84377]="inside"},
+        Horde={[4701]="inside",[4724]="inside",[4729]="category",[4734]="inside",[4735]="inside",[4742]="inside",[4743]="inside",[4764]="inside",[4765]="category",[4766]="category",[4768]="inside",[4769]="category",[4788]="inside",[4862]="inside",[4866]="category",[4867]="inside",[4903]="inside",[4907]="category",[4974]="inside",[4981]="inside",[4982]="inside",[4983]="inside",[5001]="inside",[5002]="inside",[5047]="inside",[5081]="inside",[5089]="inside",[5102]="inside",[5103]="inside",[5124]="inside",[5127]="inside",[5160]="inside",[5166]="inside",[5167]="inside",[5306]="inside",[6502]="inside",[6569]="alternative",[6602]="inside",[6821]="inside",[7761]="inside",[8644]="inside",[8907]="inside",[8911]="inside",[8912]="inside",[8915]="inside",[8919]="inside",[8920]="inside",[8931]="inside",[8934]="inside",[8935]="inside",[8938]="inside",[8940]="inside",[8941]="inside",[8942]="inside",[8951]="inside",[8952]="inside",[8954]="inside",[8955]="inside",[8957]="inside",[8959]="inside",[8961]="inside",[8966]="inside",[8989]="inside",[8995]="inside",[8996]="inside",[8999]="inside",[9000]="inside",[9001]="inside",[9002]="inside",[9003]="inside",[9004]="inside",[9005]="inside",[9006]="inside",[9007]="inside",[9008]="inside",[9009]="inside",[9010]="inside",[9011]="inside",[9012]="inside",[9013]="inside",[9014]="inside",[9016]="inside",[9017]="inside",[9019]="inside",[9022]="inside",[9319]="inside",[9386]="inside",[84377]="inside"},
     }},
     ["reference:230"]={id="reference:230",reference=true,instanceId=230,title="黑石深渊",areas={1584,1585},entrances={{51,34.8,85.3},{46,29.4,38.3}},quests={
-        Alliance={[3801]="category",[3802]="inside",[3907]="inside",[3911]="category",[3981]="inside",[3982]="inside",[4001]="inside",[4002]="category",[4003]="inside",[4004]="inside",[4024]="inside",[4063]="inside",[4081]="inside",[4082]="inside",[4083]="inside",[4121]="category",[4122]="category",[4123]="inside",[4126]="inside",[4128]="category",[4132]="inside",[4133]="category",[4134]="inside",[4136]="inside",[4201]="inside",[4241]="inside",[4242]="inside",[4263]="inside",[4264]="inside",[4282]="inside",[4286]="category",[4295]="inside",[4322]="inside",[4324]="category",[4341]="inside",[4342]="inside",[4361]="inside",[4362]="inside",[4363]="inside",[6642]="inside",[6643]="inside",[6644]="inside",[6645]="inside",[6646]="inside",[7201]="alternative",[7604]="inside",[7848]="inside",[8619]="inside",[8961]="inside",[9015]="inside"},
-        Horde={[3801]="category",[3802]="inside",[3907]="inside",[3911]="category",[3981]="inside",[3982]="inside",[4001]="inside",[4002]="category",[4003]="inside",[4004]="inside",[4024]="inside",[4063]="inside",[4081]="inside",[4082]="inside",[4083]="inside",[4121]="category",[4122]="category",[4123]="inside",[4126]="inside",[4128]="category",[4132]="inside",[4133]="category",[4134]="inside",[4136]="inside",[4201]="inside",[4241]="inside",[4242]="inside",[4263]="inside",[4264]="inside",[4282]="inside",[4286]="category",[4295]="inside",[4322]="inside",[4324]="category",[4341]="inside",[4342]="inside",[4361]="inside",[4362]="inside",[4363]="inside",[6642]="inside",[6643]="inside",[6644]="inside",[6645]="inside",[6646]="inside",[7201]="alternative",[7604]="inside",[7848]="inside",[8619]="inside",[8961]="inside",[9015]="inside"},
+        Alliance={[3801]="category",[3802]="inside",[3907]="inside",[3911]="category",[3981]="inside",[3982]="inside",[4001]="inside",[4002]="category",[4003]="inside",[4004]="inside",[4024]="inside",[4063]="inside",[4081]="inside",[4082]="inside",[4083]="inside",[4121]="category",[4122]="category",[4123]="inside",[4126]="inside",[4128]="category",[4132]="inside",[4133]="category",[4134]="inside",[4136]="inside",[4201]="inside",[4241]="inside",[4242]="inside",[4263]="inside",[4264]="inside",[4282]="inside",[4286]="category",[4295]="inside",[4322]="inside",[4324]="category",[4341]="inside",[4342]="inside",[4361]="inside",[4362]="inside",[4363]="inside",[6642]="inside",[6643]="inside",[6644]="inside",[6645]="inside",[6646]="inside",[7201]="alternative",[7604]="inside",[7848]="inside",[8619]="inside",[8961]="inside",[9015]="inside",[82062]="inside",[97197]="inside"},
+        Horde={[3801]="category",[3802]="inside",[3907]="inside",[3911]="category",[3981]="inside",[3982]="inside",[4001]="inside",[4002]="category",[4003]="inside",[4004]="inside",[4024]="inside",[4063]="inside",[4081]="inside",[4082]="inside",[4083]="inside",[4121]="category",[4122]="category",[4123]="inside",[4126]="inside",[4128]="category",[4132]="inside",[4133]="category",[4134]="inside",[4136]="inside",[4201]="inside",[4241]="inside",[4242]="inside",[4263]="inside",[4264]="inside",[4282]="inside",[4286]="category",[4295]="inside",[4322]="inside",[4324]="category",[4341]="inside",[4342]="inside",[4361]="inside",[4362]="inside",[4363]="inside",[6642]="inside",[6643]="inside",[6644]="inside",[6645]="inside",[6646]="inside",[7201]="alternative",[7604]="inside",[7848]="inside",[8619]="inside",[8961]="inside",[9015]="inside",[82062]="inside",[97197]="inside"},
     }},
     ["reference:269"]={id="reference:269",reference=true,instanceId=269,title="时光之穴",areas={2366},entrances={{440,65.7,49.8}},quests={
         Alliance={},
@@ -67,8 +67,8 @@ A.DungeonCatalog={version="1.60.1",build="70862",entries={
         Horde={[4771]="inside",[5067]="inside",[5068]="inside",[5167]="inside",[5341]="inside",[5343]="inside",[5382]="inside",[5384]="inside",[5466]="inside",[5515]="inside",[5529]="inside",[5531]="category",[5582]="inside",[7484]="inside",[7629]="inside",[7647]="inside",[7668]="inside",[8258]="inside",[8829]="inside",[8932]="inside",[8936]="inside",[8939]="inside",[8943]="inside",[8950]="inside",[8956]="inside",[8958]="inside",[8959]="inside",[8969]="inside",[8992]="inside",[8999]="inside",[9000]="inside",[9001]="inside",[9002]="inside",[9003]="inside",[9004]="inside",[9005]="inside",[9006]="inside",[9007]="inside",[9008]="inside",[9009]="inside",[9010]="inside",[9011]="inside",[9012]="inside",[9013]="inside",[9014]="inside",[9020]="inside",[9021]="inside",[9022]="inside",[9319]="inside",[9386]="inside"},
     }},
     ["reference:329"]={id="reference:329",reference=true,instanceId=329,title="斯坦索姆",areas={2017},entrances={{139,26.52,10.36},{139,41.45,17.74}},quests={
-        Alliance={[5063]="inside",[5067]="inside",[5068]="inside",[5122]="inside",[5125]="inside",[5166]="inside",[5212]="category",[5213]="inside",[5214]="inside",[5243]="inside",[5251]="inside",[5262]="inside",[5263]="inside",[5282]="inside",[5305]="inside",[5307]="inside",[5463]="inside",[5464]="inside",[5848]="inside",[6163]="inside",[7485]="inside",[7642]="inside",[8727]="inside",[8829]="inside",[8869]="inside",[8909]="inside",[8916]="inside",[8933]="inside",[8934]="inside",[8937]="inside",[8940]="inside",[8944]="inside",[8945]="inside",[8946]="inside",[8951]="inside",[8952]="inside",[8953]="inside",[8954]="inside",[8955]="inside",[8956]="inside",[8957]="inside",[8958]="inside",[8959]="inside",[8968]="inside",[8991]="inside",[9016]="inside",[9017]="inside",[9018]="inside",[9019]="inside",[9020]="inside",[9021]="inside",[9022]="inside",[9319]="inside",[9386]="inside"},
-        Horde={[5063]="inside",[5067]="inside",[5068]="inside",[5122]="inside",[5125]="inside",[5166]="inside",[5212]="category",[5213]="inside",[5214]="inside",[5243]="inside",[5251]="inside",[5262]="inside",[5263]="inside",[5282]="inside",[5305]="inside",[5307]="inside",[5463]="inside",[5464]="inside",[5848]="inside",[6163]="inside",[7485]="inside",[7642]="inside",[8727]="inside",[8829]="inside",[8869]="inside",[8909]="inside",[8916]="inside",[8933]="inside",[8934]="inside",[8937]="inside",[8940]="inside",[8944]="inside",[8945]="inside",[8946]="inside",[8951]="inside",[8952]="inside",[8953]="inside",[8954]="inside",[8955]="inside",[8956]="inside",[8957]="inside",[8958]="inside",[8959]="inside",[8968]="inside",[8991]="inside",[9016]="inside",[9017]="inside",[9018]="inside",[9019]="inside",[9020]="inside",[9021]="inside",[9022]="inside",[9319]="inside",[9386]="inside"},
+        Alliance={[5063]="inside",[5067]="inside",[5068]="inside",[5122]="inside",[5125]="inside",[5166]="inside",[5212]="category",[5213]="inside",[5214]="inside",[5243]="inside",[5251]="inside",[5262]="inside",[5263]="inside",[5282]="inside",[5305]="inside",[5307]="inside",[5463]="inside",[5464]="inside",[5848]="inside",[6163]="inside",[7485]="inside",[7642]="inside",[8727]="inside",[8829]="inside",[8869]="inside",[8909]="inside",[8916]="inside",[8933]="inside",[8934]="inside",[8937]="inside",[8940]="inside",[8944]="inside",[8945]="inside",[8946]="inside",[8951]="inside",[8952]="inside",[8953]="inside",[8954]="inside",[8955]="inside",[8956]="inside",[8957]="inside",[8958]="inside",[8959]="inside",[8968]="inside",[8991]="inside",[9016]="inside",[9017]="inside",[9018]="inside",[9019]="inside",[9020]="inside",[9021]="inside",[9022]="inside",[9257]="inside",[9319]="inside",[9386]="inside"},
+        Horde={[5063]="inside",[5067]="inside",[5068]="inside",[5122]="inside",[5125]="inside",[5166]="inside",[5212]="category",[5213]="inside",[5214]="inside",[5243]="inside",[5251]="inside",[5262]="inside",[5263]="inside",[5282]="inside",[5305]="inside",[5307]="inside",[5463]="inside",[5464]="inside",[5848]="inside",[6163]="inside",[7485]="inside",[7642]="inside",[8727]="inside",[8829]="inside",[8869]="inside",[8909]="inside",[8916]="inside",[8933]="inside",[8934]="inside",[8937]="inside",[8940]="inside",[8944]="inside",[8945]="inside",[8946]="inside",[8951]="inside",[8952]="inside",[8953]="inside",[8954]="inside",[8955]="inside",[8956]="inside",[8957]="inside",[8958]="inside",[8959]="inside",[8968]="inside",[8991]="inside",[9016]="inside",[9017]="inside",[9018]="inside",[9019]="inside",[9020]="inside",[9021]="inside",[9022]="inside",[9257]="inside",[9319]="inside",[9386]="inside"},
     }},
     ["reference:349"]={id="reference:349",reference=true,instanceId=349,title="玛拉顿",areas={2100,10000},entrances={{405,29.1,62.5}},quests={
         Alliance={[7028]="alternative",[7029]="inside",[7041]="inside",[7044]="inside",[7046]="inside",[7064]="inside",[7065]="inside",[7066]="inside",[7067]="category",[7068]="category",[7070]="category",[8635]="inside",[93404]="category",[96776]="category"},
@@ -79,8 +79,8 @@ A.DungeonCatalog={version="1.60.1",build="70862",entries={
         Horde={[5722]="inside",[5723]="inside",[5724]="inside",[5725]="inside",[5728]="inside",[5761]="inside"},
     }},
     ["reference:429"]={id="reference:429",reference=true,instanceId=429,title="厄运之槌",areas={2557},entrances={{357,59.2,45.1}},quests={
-        Alliance={[1193]="category",[1318]="category",[5518]="alternative",[5519]="alternative",[5525]="category",[5528]="category",[7429]="category",[7441]="category",[7461]="category",[7462]="category",[7481]="category",[7482]="category",[7483]="category",[7484]="category",[7485]="category",[7488]="category",[7489]="category",[7492]="category",[7494]="category",[7498]="category",[7499]="category",[7500]="category",[7501]="category",[7502]="category",[7503]="category",[7504]="category",[7505]="category",[7506]="category",[7507]="category",[7508]="category",[7703]="category",[7877]="category",[8948]="category",[8949]="category",[8950]="category",[8967]="category",[8990]="category"},
-        Horde={[1193]="category",[1318]="category",[5518]="alternative",[5519]="alternative",[5525]="category",[5528]="category",[7429]="category",[7441]="category",[7461]="category",[7462]="category",[7481]="category",[7482]="category",[7483]="category",[7484]="category",[7485]="category",[7488]="category",[7489]="category",[7492]="category",[7494]="category",[7498]="category",[7499]="category",[7500]="category",[7501]="category",[7502]="category",[7503]="category",[7504]="category",[7505]="category",[7506]="category",[7507]="category",[7508]="category",[7703]="category",[7877]="category",[8948]="category",[8949]="category",[8950]="category",[8967]="category",[8990]="category"},
+        Alliance={[1193]="category",[1318]="category",[5518]="alternative",[5519]="alternative",[5525]="category",[5526]="inside",[5528]="category",[7429]="category",[7441]="category",[7461]="category",[7462]="category",[7463]="inside",[7481]="category",[7482]="category",[7483]="category",[7484]="category",[7485]="category",[7488]="category",[7489]="category",[7492]="category",[7494]="category",[7498]="category",[7499]="category",[7500]="category",[7501]="category",[7502]="category",[7503]="category",[7504]="category",[7505]="category",[7506]="category",[7507]="category",[7508]="category",[7581]="inside",[7631]="inside",[7703]="category",[7877]="category",[8948]="category",[8949]="category",[8950]="category",[8967]="category",[8990]="category"},
+        Horde={[1193]="category",[1318]="category",[5518]="alternative",[5519]="alternative",[5525]="category",[5526]="inside",[5528]="category",[7429]="category",[7441]="category",[7461]="category",[7462]="category",[7463]="inside",[7481]="category",[7482]="category",[7483]="category",[7484]="category",[7485]="category",[7488]="category",[7489]="category",[7492]="category",[7494]="category",[7498]="category",[7499]="category",[7500]="category",[7501]="category",[7502]="category",[7503]="category",[7504]="category",[7505]="category",[7506]="category",[7507]="category",[7508]="category",[7581]="inside",[7631]="inside",[7703]="category",[7877]="category",[8948]="category",[8949]="category",[8950]="category",[8967]="category",[8990]="category"},
     }},
     ["reference:2720"]={id="reference:2720",reference=true,instanceId=2720,title="灼热盆地",areas={},entrances={},quests={
         Alliance={},
@@ -119,8 +119,8 @@ A.DungeonCatalog={version="1.60.1",build="70862",entries={
         Horde={},
     }},
     ["reference:2959"]={id="reference:2959",reference=true,minLevel=28,maxLevel=33,instanceId=2959,title="达拉然城",areas={16544},entrances={{36,8.46,59.21}},quests={
-        Alliance={[92432]="preparation",[92456]="category",[92457]="category",[92458]="category",[92489]="category",[96984]="category",[96986]="category",[96987]="category",[96988]="category"},
-        Horde={[544]="preparation",[92456]="category",[92457]="category",[92458]="category",[92489]="category",[93680]="preparation",[96984]="category",[96986]="category",[96987]="category",[96988]="category"},
+        Alliance={[92432]="preparation",[92456]="category",[92457]="category",[92458]="category",[92459]="inside",[92489]="category",[96984]="category",[96986]="category",[96987]="category",[96988]="category",[97287]="inside"},
+        Horde={[544]="preparation",[545]="preparation",[92434]="preparation",[92456]="category",[92457]="category",[92458]="category",[92459]="inside",[92489]="category",[93680]="preparation",[96984]="category",[96986]="category",[96987]="category",[96988]="category",[97287]="inside"},
     }},
     ["reference:2998"]={id="reference:2998",reference=true,minLevel=24,maxLevel=29,instanceId=2998,title="挖掘场：湿地",areas={16732},entrances={{11,47.79,56.16}},quests={
         Alliance={[95646]="inside",[95647]="inside",[95663]="category",[95664]="category",[95682]="inside",[95697]="inside",[95737]="category",[95772]="inside",[95795]="inside",[95809]="inside",[95810]="category",[98815]="inside",[98823]="category",[98824]="category"},
@@ -139,24 +139,24 @@ A.DungeonCatalog={version="1.60.1",build="70862",entries={
         Horde={[98]="category"},
     }},
     ["reference:2970"]={id="reference:2970",reference=true,minLevel=35,maxLevel=40,instanceId=2970,title="沉没之城",areas={16550},entrances={},entryArea=33,entryHint="前往荆棘谷格罗姆高营地以西的海域，从水下洞口进入沉没之城。",quests={
-        Alliance={[95775]="category",[95776]="category",[95787]="category",[95788]="category",[95789]="category",[95791]="category",[96774]="category",[97130]="category"},
-        Horde={[95775]="category",[95776]="category",[95787]="category",[95788]="category",[95789]="category",[95791]="category",[96774]="category",[97130]="category"},
+        Alliance={[95775]="inside",[95776]="inside",[95787]="inside",[95788]="inside",[95789]="inside",[95791]="inside",[96774]="inside",[97130]="inside"},
+        Horde={[95775]="inside",[95776]="inside",[95787]="inside",[95788]="inside",[95789]="inside",[95791]="inside",[96774]="inside",[97130]="inside"},
     }},
     ["reference:3039"]={id="reference:3039",reference=true,minLevel=40,maxLevel=45,instanceId=3039,title="克罗多克要塞",areas={16842},entrances={},entryArea=16591,entryHint="前往河谷林地北部的克罗多克要塞，从山间洞口进入。",quests={
-        Alliance={[94968]="category",[94972]="category",[94973]="category",[94974]="category",[94975]="category",[94980]="category",[94981]="category",[94982]="category",[94983]="category",[94984]="category",[94997]="category",[94998]="category",[96771]="category"},
-        Horde={[94968]="category",[94972]="category",[94973]="category",[94974]="category",[94975]="category",[94980]="category",[94981]="category",[94982]="category",[94983]="category",[94984]="category",[94997]="category",[94998]="category",[96771]="category"},
+        Alliance={[94968]="inside",[94972]="inside",[94973]="category",[94974]="category",[94975]="category",[94980]="category",[94981]="category",[94982]="inside",[94983]="inside",[94984]="inside",[94997]="category",[94998]="category",[96771]="inside"},
+        Horde={[94968]="inside",[94972]="inside",[94973]="category",[94974]="category",[94975]="category",[94980]="category",[94981]="category",[94982]="inside",[94983]="inside",[94984]="inside",[94997]="category",[94998]="category",[96771]="inside"},
     }},
     ["reference:2994"]={id="reference:2994",reference=true,minLevel=48,maxLevel=53,instanceId=2994,title="奥卡兹监狱",areas={16620},entrances={},entryArea=15,entryHint="前往尘泥沼泽东北方的奥卡兹岛，进入岛下的奥卡兹监狱。",quests={
-        Alliance={[95262]="inside",[95263]="category",[95309]="inside",[95483]="category",[96332]="inside",[96334]="inside",[96335]="inside",[96337]="inside",[96377]="category",[96381]="inside",[96772]="category"},
-        Horde={[95262]="inside",[95263]="category",[95309]="inside",[95483]="category",[96332]="inside",[96334]="inside",[96335]="inside",[96337]="inside",[96377]="category",[96381]="inside",[96772]="category"},
+        Alliance={[95262]="inside",[95263]="category",[95309]="inside",[95483]="category",[96332]="inside",[96334]="inside",[96335]="inside",[96337]="inside",[96377]="category",[96381]="inside",[96772]="inside"},
+        Horde={[95262]="inside",[95263]="category",[95309]="inside",[95483]="category",[96332]="inside",[96334]="inside",[96335]="inside",[96337]="inside",[96377]="category",[96381]="inside",[96772]="inside"},
     }},
     ["reference:2974"]={id="reference:2974",reference=true,minLevel=55,maxLevel=60,instanceId=2974,title="黑喉要塞",areas={16554},entrances={},entryArea=16,entryHint="前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。",quests={
-        Alliance={[92069]="category",[92344]="category",[97173]="category"},
-        Horde={[92069]="category",[92344]="category",[97173]="category"},
+        Alliance={[92065]="inside",[92066]="inside",[92069]="category",[92070]="inside",[92343]="inside",[92344]="category",[97173]="inside",[97198]="inside",[97327]="inside"},
+        Horde={[92065]="inside",[92066]="inside",[92069]="category",[92070]="inside",[92343]="inside",[92344]="category",[97173]="inside",[97198]="inside",[97327]="inside"},
     }},
     ["reference:3001"]={id="reference:3001",reference=true,minLevel=58,maxLevel=60,instanceId=3001,title="塑造者之台",areas={16667},entrances={},entryArea=490,entryHint="前往安戈洛环形山北部山地，进入塑造者之台。",quests={
-        Alliance={[95928]="category"},
-        Horde={[95928]="category"},
+        Alliance={[95790]="inside",[95924]="inside",[95925]="inside",[95926]="inside",[95928]="inside",[97049]="inside"},
+        Horde={[95790]="inside",[95924]="inside",[95925]="inside",[95926]="inside",[95928]="inside",[97049]="inside"},
     }},
 }}
 -- Display recommendations, separate from task preparation and entrance requirements.
@@ -192,6 +192,20 @@ A.DungeonCatalog.recommendedLevels={
 }
 -- Destinations explicitly located inside by server quest text or checked task facts.
 A.DungeonCatalog.objectiveAreas={
+    [8413]={["objective"]=1477},
+    [8418]={["objective"]=1477},
+    [8422]={["objective"]=1477},
+    [8425]={["objective"]=1477},
+    [84377]={["accept"]=1583},
+    [82062]={["accept"]=1584},
+    [97197]={["objective"]=1584},
+    [9257]={["objective"]=2017},
+    [5526]={["objective"]=2557},
+    [7463]={["accept"]=2557},
+    [7581]={["objective"]=2557},
+    [7631]={["objective"]=2557,["turnin"]=2557},
+    [92459]={["objective"]=16544},
+    [97287]={["objective"]=16544},
     [95646]={["objective"]=16732},
     [95647]={["objective"]=16732,["turnin"]=16732},
     [95682]={["objective"]=16732},
@@ -200,6 +214,7 @@ A.DungeonCatalog.objectiveAreas={
     [95795]={["accept"]=16732},
     [95809]={["accept"]=16732},
     [98815]={["objective"]=16732},
+    [97288]={["accept"]=16611},
     [96395]={["accept"]=16919,["npc:261306"]=16919,["turnin"]=16919},
     [95775]={["item:270308"]=16550,["item:270309"]=16550,["item:270310"]=16550,["item:270311"]=16550},
     [95776]={["npc:258924"]=16550},
@@ -223,13 +238,31 @@ A.DungeonCatalog.objectiveAreas={
     [96337]={["accept"]=16620},
     [96381]={["objective"]=16620},
     [96772]={["item:276890"]=16620},
+    [92065]={["objective"]=16554},
+    [92066]={["objective"]=16554},
+    [92070]={["accept"]=16554},
+    [92343]={["objective"]=16554},
     [97173]={["item:276893"]=16554},
+    [97198]={["objective"]=16554},
+    [97327]={["objective"]=16554},
+    [95790]={["accept"]=16667,["objective"]=16667},
+    [95924]={["objective"]=16667},
+    [95925]={["objective"]=16667},
+    [95926]={["objective"]=16667},
     [95928]={["item:271894"]=16667,["item:271898"]=16667,["item:271902"]=16667,["item:271912"]=16667},
+    [97049]={["objective"]=16667},
 }
 A.DungeonCatalog.prerequisites={
     [95795]=95772,
     [95809]=95647,
     [96377]=96337,
+    [86752]=86746,
+    [86777]=86752,
+    [86797]={86777,86792,86796},
+    [86798]=86797,
+    [86814]=87346,
+    [87346]=86798,
+    [92065]=86814,
 }
 -- Client entrance minimums; distinct from recommended quest levels.
 A.DungeonCatalog.entryLevels={

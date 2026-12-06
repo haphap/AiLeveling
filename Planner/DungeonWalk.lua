@@ -320,6 +320,11 @@ local approachesByMap={
     [1447]={2974,.386,.332}, [1449]={3001,.481,.061},
 }
 
+local function atlasGate(pin)
+    return type(pin)=="table" and type(pin[1])=="number" and pin[1]>0 and
+        type(pin[2])=="number" and pin[2]>0 and pin[2]<100 and type(pin[3])=="number" and pin[3]>0 and pin[3]<100
+end
+
 function D.WalkEntrance(d,state,wing,data)
     local entrances=d.entrances or {}
     local index=1
@@ -334,8 +339,7 @@ function D.WalkEntrance(d,state,wing,data)
         local ns=_G.DF_NS
         local atlas=ns and ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[d.instanceId]
         local pin=ns and ns.DungeonEntry and ns.DungeonEntry[atlas]
-        if type(pin)=="table" and type(pin[1])=="number" and pin[1]>0 and
-            type(pin[2])=="number" and pin[2]>0 and pin[2]<100 and type(pin[3])=="number" and pin[3]>0 and pin[3]<100 then
+        if atlasGate(pin) then
             point={map=pin[1],x=pin[2]/100,y=pin[3]/100,label=d.title.."入口"}
         end
         point=point or journalGate(d,zone,true)
@@ -375,15 +379,32 @@ function D.NearEntrance(state,data)
             elseif not manual or not best or manual.title~=best.title then best=nil end
         end
     end
+    local ns=_G.DF_NS
+    local gates=ns and ns.DungeonEntry
+    local function atlas(d,key)
+        local pin=gates[key]
+        if atlasGate(pin) and pin[1]==p.map then consider(d,pin[2]/100,pin[3]/100) end
+    end
     local marker=approachesByMap[p.map]
     local catalog=D.Catalog()
     local dungeon=marker and catalog["reference:"..marker[1]]
-    if dungeon then
-        local sub=p.map==1445 and GetSubZoneText and GetSubZoneText()
-        if (not canaccessvalue or canaccessvalue(sub)) and (sub=="奥卡兹岛" or sub=="Alcaz Island" or sub=="奧卡茲島") then return dungeon end
-        consider(dungeon,marker[2],marker[3])
+    if (p.map==1445 or p.map==1431) and GetSubZoneText then
+        local sub=GetSubZoneText()
+        if not canaccessvalue or canaccessvalue(sub) then
+            if p.map==1445 and (sub=="奥卡兹岛" or sub=="Alcaz Island" or sub=="奧卡茲島") then return dungeon end
+            if p.map==1431 and (sub=="密斯特曼托庄园" or sub=="Manor Mistmantle" or sub=="密斯特曼托莊園") then
+                return catalog["reference:3109"]
+            end
+        end
     end
+    if dungeon then consider(dungeon,marker[2],marker[3]) end
     for _,d in pairs(catalog) do
+        if type(gates)=="table" then
+            local key=ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[d.instanceId]
+            if key then atlas(d,key) end
+            local wings=D.atlasWings[d.instanceId]
+            if wings then for _,wing in ipairs(wings) do atlas(d,wing) end end
+        end
         for _,entry in ipairs(d.entrances or {}) do
             if data.maps[entry[1]]==p.map then consider(d,entry[2]/100,entry[3]/100) end
         end

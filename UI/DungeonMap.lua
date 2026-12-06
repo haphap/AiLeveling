@@ -154,6 +154,14 @@ function B:DungeonMapPages(e,ns)
     if approach and approach>0 then
         local page=zone(approach)
         page.entrance=true;page.hint=e.dungeon.entryHint
+        if A.Dungeon and A.Dungeon.WalkEntrance and #(e.dungeon.entrances or {})==0 then
+            local _,gate=A.Dungeon.WalkEntrance(e.dungeon,A.state,nil,A.Data)
+            if gate and valid(gate.x,gate.y,1) then
+                local dest=zone(gate.map)
+                dest.entrance=true
+                dest.pins[#dest.pins+1]={key="entry",id=1,label=gate.label,location=dest.label,point=gate,inspectOnly=true}
+            end
+        end
     end
     for i,entry in ipairs(e.dungeon.entrances or {}) do
         local map=A.Data.maps and A.Data.maps[entry[1]]

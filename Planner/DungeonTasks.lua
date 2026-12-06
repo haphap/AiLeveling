@@ -414,19 +414,21 @@ function D.EntrancePreparation(d,state,data)
             for _,id in ipairs(row.preparation or {}) do required[id]=true end
         end
     end
-    local pickup
+    local pickup,direct
     for _,row in ipairs(steps) do
         local p=row.position
-        if row.allowed and not row.requireCheck and p and not p.areaOnly and not p.startItemId and
+        if row.allowed and not row.requireCheck and p and not p.areaOnly and
             not D.TaskInstance(p,state,data,row.areaId) and not D.TaskPvP(p,state,data,row.areaId) then
             if required[row.id] and row.relation~="inside" then return row,true end
             if row.group==3 and not row.lowValue and not state.completed[row.id] then
                 local q=data:GetQuest(row.id,state)
                 if q and (next(q.preQuestGroup or {}) or next(q.preQuestSingle or {})) then pickup=pickup or row end
+                local areas=A.DungeonCatalog.objectiveAreas
+                if q and not q.repeatable and (row.relation=="inside" or areas and areas[row.id]) then direct=direct or row end
             end
         end
     end
-    return pickup
+    return pickup or direct
 end
 
 local function levelingPenalty(low)
@@ -790,11 +792,14 @@ function D:TaskBatchSnapshot(state,previous)
         batch.waiting=nil
         if d and state.instanceId==d.instanceId then batch.entered=true end
     end
-    state.taskBatch={id=batch.id,baselines=baselines,waiting=batch.waiting,returning=batch.returning,entered=batch.entered,exitOnly=batch.exitOnly,sameParty=self.exitParty~=nil,visitDifficulty=self.exitDifficulty}
-    return "dungeonTasks:"..tostring(batch.id)..":"..tostring(batch.waiting)..":"..tostring(batch.returning)..":"..tostring(batch.entered)..":"..table.concat(ids,",")
+    local entry=batch.entryQuest
+    if entry and (type(entry)~="number" or state.inInstance or state.completed[entry] or
+        (state.skipped or {})[entry] or (state.chainDeferred or {})[entry]) then batch.entryQuest=nil end
+    state.taskBatch={id=batch.id,baselines=baselines,entryQuest=batch.entryQuest,waiting=batch.waiting,returning=batch.returning,entered=batch.entered,exitOnly=batch.exitOnly,sameParty=self.exitParty~=nil,visitDifficulty=self.exitDifficulty}
+    return "dungeonTasks:"..tostring(batch.id)..":"..tostring(batch.entryQuest)..":"..tostring(batch.waiting)..":"..tostring(batch.returning)..":"..tostring(batch.entered)..":"..table.concat(ids,",")
 end
 
-function D:StartTaskBatch(id)
+function D:StartTaskBatch(id,entryQuest)
     if not A.ready or A.refreshAt then return false,"任务状态正在更新" end
     if A.Transport and A.Transport:InFlight() then return false,"落地后再安排任务" end
     local d=D.Catalog()[id]
@@ -807,7 +812,7 @@ function D:StartTaskBatch(id)
     end
     if not next(baselines) then return false,"当前没有可准备的关联任务" end
     A.Selection:Clear()
-    A.char.taskBatch={id=id,baselines=baselines}
+    A.char.taskBatch={id=id,baselines=baselines,entryQuest=entryQuest}
     A.char.gearTarget,A.char.gearBaseline,A.char.serviceStop=nil,nil,nil
     A.char.paused=false;A.Navigation.manual=nil
     self.lastTaskTrip=nil
@@ -1125,6 +1130,17 @@ end
 function D.TaskBatchStage(choices,state,data)
     local selected,reason=afterExit(choices,state,data)
     if selected then return selected,reason end
+    -- A click on the entrance notice commits to the displayed outdoor step.
+    -- Keep the whole batch, releasing the priority on hand-in or entry.
+    local entry=not state.inInstance and state.taskBatch and state.taskBatch.entryQuest
+    if entry then
+        for _,choice in ipairs(choices) do
+            if choice.questId==entry and not (choice.lowValue or choice.requireCheck or choice.entryBlocked) then
+                local action=choice.actions[1]
+                if not D.TaskInstance(action.position,state,data,action.areaId) then return {choice} end
+            end
+        end
+    end
     if state.inInstance and D.PendingRunChoices then choices=D.PendingRunChoices(choices) or choices end
     local preferred,here,pickups,preparation,prerequisites={},{},{},{},{}
     local handins,insideHandins,unfinished={},{},false
