@@ -79,12 +79,43 @@ UI.metrics={tight=4,gap=8,padding=12,section=16,indent=24,icon=16,smallIcon=12,
     cardY=10,iconGap=6,headerIcon=22,bottom=18,guidePadding=14,guideIndent=25,navigationWidth=314,detailInset=184,button=28,hit=24,radius=8,controlRadius=6}
 local metrics=UI.metrics
 local media="Interface\\AddOns\\AiLeveling\\Media\\"
-function UI:ClassColor()
+local function playerClassColor()
     local class=A.state and A.state.class
     if not class and UnitClass then local _,playerClass=UnitClass("player");class=playerClass end
-    local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    return RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+end
+
+function UI:ClassColor()
+    local color=playerClassColor()
     if color then return color.r,color.g,color.b end
     return 1,1,1
+end
+
+-- The tracker can be created before the first player snapshot is available.
+local barPainters={}
+local barSource,barBase,barLight,barDark
+function UI:RefreshBarColors()
+    local color=playerClassColor()
+    if barBase and barSource==color then return end
+    barSource=color
+    if color then
+        barBase={color.r,color.g,color.b,1}
+        barLight={0,0,0,1}
+        barDark={0,0,0,1}
+        for i=1,3 do
+            barLight[i]=barBase[i]*0.82+0.18
+            barDark[i]=barBase[i]*0.82
+        end
+    else
+        barBase,barLight,barDark=self.hudMaterial.focus,self.hudMaterial.gold,self.hudMaterial.bronze
+    end
+    for _,paint in ipairs(barPainters) do paint(barBase,barLight,barDark) end
+end
+
+function UI:BindBarColor(paint)
+    if not barBase then self:RefreshBarColors() end
+    barPainters[#barPainters+1]=paint
+    paint(barBase,barLight,barDark)
 end
 
 function UI:Accent()
@@ -509,8 +540,9 @@ function UI:HUDFocus(frame)
     local wash=frame:CreateTexture(nil,"BACKGROUND",nil,-4)
     surface.wash=wash
     wash:SetPoint("TOPLEFT",3,-1);wash:SetPoint("BOTTOMRIGHT",-3,1)
-    self:HUDGradient(wash,"HORIZONTAL",{material.gold[1],material.gold[2],material.gold[3],0.10},
-        {material.gold[1],material.gold[2],material.gold[3],0})
+    self:BindBarColor(function(base)
+        self:HUDGradient(wash,"HORIZONTAL",{base[1],base[2],base[3],0.10},{base[1],base[2],base[3],0})
+    end)
     self:BindBackground(wash,material.card,"trackerTransparency",function(t,_,_,_,alpha)
         t:SetAlpha(math.min(1,alpha/0.4))
     end)
@@ -1007,6 +1039,7 @@ function UI:Create()
     charFooter.barBack:SetPoint("TOPLEFT",14,-32);charFooter.barBack:SetSize(140,4)
     charFooter.barBack:SetColorTexture(1,1,1,0.10)
     charFooter.barFill=charFooter:CreateTexture(nil,"ARTWORK")
+    self:BindBarColor(function(base) charFooter.barFill:SetColorTexture(unpack(base)) end)
     charFooter.barFill:SetPoint("TOPLEFT",14,-32);charFooter.barFill:SetSize(1,4)
     self.charFooter=charFooter
     self.detailHeading=self:Text(self.details,"title",colors.white)
@@ -1151,7 +1184,6 @@ function UI:UpdateDetailSidebar()
     local maxXP=state.maxXP or 0
     local ratio=level and level>=60 and 1 or (maxXP>0 and math.max(0,math.min(1,(state.xp or 0)/maxXP)) or 0)
     footer.pct:SetText(level and level>=60 and "满级" or maxXP>0 and string.format("%.0f%%",ratio*100) or "")
-    footer.barFill:SetColorTexture(unpack(colors.focus))
     footer.barFill:SetSize(math.max(1,140*ratio),4)
     footer.barFill:SetShown(ratio>0)
 end

@@ -31,19 +31,22 @@ end
 -- Only the tips are round. Stretching a circular mask along a thin rail bows its sides.
 local function focusMark(parent)
     local mark=CreateFrame("Frame",nil,parent)
-    local function tip(anchor,color)
+    local function tip(anchor)
         local cap=mark:CreateTexture(nil,"BACKGROUND")
         cap:SetTexture(media.."pill.tga")
-        cap:SetVertexColor(unpack(color))
         cap:SetPoint(anchor)
         return cap
     end
-    mark.upper=tip("TOPLEFT",hud.gold)
-    mark.lower=tip("BOTTOMLEFT",hud.bronze)
+    mark.upper=tip("TOPLEFT")
+    mark.lower=tip("BOTTOMLEFT")
     mark.fill=mark:CreateTexture(nil,"ARTWORK")
     mark.fill:SetPoint("TOPLEFT",mark.upper,"LEFT")
     mark.fill:SetPoint("BOTTOMRIGHT",mark.lower,"RIGHT")
-    UI:HUDGradient(mark.fill,"VERTICAL",hud.bronze,hud.gold)
+    UI:BindBarColor(function(_,light,dark)
+        mark.upper:SetVertexColor(unpack(light))
+        mark.lower:SetVertexColor(unpack(dark))
+        UI:HUDGradient(mark.fill,"VERTICAL",dark,light)
+    end)
     return mark
 end
 
@@ -1070,7 +1073,8 @@ function UI:CreateTracker()
         GameTooltip:Hide()
     end)
     notice.fill=self:HUDWindow(notice,"hudTransparency",true)
-    notice.mark=notice:CreateTexture(nil,"ARTWORK");self:HUDGradient(notice.mark,"VERTICAL",hud.bronze,hud.gold)
+    notice.mark=notice:CreateTexture(nil,"ARTWORK")
+    self:BindBarColor(function(_,light,dark) self:HUDGradient(notice.mark,"VERTICAL",dark,light) end)
     notice.iconBox=CreateFrame("Frame",nil,notice)
     notice.icon=notice.iconBox:CreateTexture(nil,"ARTWORK")
     notice.heading=text(notice,"guideNote",hud.focus);notice.heading:SetText("顺便完成")
@@ -1194,7 +1198,7 @@ function UI:CreateTracker()
         button:HookScript("OnLeave",function() GameTooltip:Hide() end)
     end
     T.divider=trackerDivider(T.content)
-    T.headerLine=T.content:CreateTexture(nil,"ARTWORK");self:HUDGradient(T.headerLine,"HORIZONTAL",hud.gold,hud.bronze)
+    T.headerLine=T.content:CreateTexture(nil,"ARTWORK")
     T.headerLine:SetPoint("TOPLEFT",T.divider,"TOPLEFT")
     T.career=noticeLine(T.content,"guideBody",palette.white)
     T.career.heading=text(T.career,"guideNote",palette.gold)
@@ -1420,10 +1424,13 @@ function UI:CreateTracker()
     end)
     T.progress:SetScript("OnLeave",function() GameTooltip:Hide() end)
     T.progressBack=T.progress:CreateTexture(nil,"BACKGROUND");T.progressBack:SetColorTexture(1,1,1,0.10)
-    T.progressFill=T.progress:CreateTexture(nil,"ARTWORK");T.progressFill:SetColorTexture(unpack(palette.gold))
+    T.progressFill=T.progress:CreateTexture(nil,"ARTWORK")
     roundBar(T.progress,T.progressBack,2)
     roundBar(T.progress,T.progressFill,2)
-    self:HUDGradient(T.progressFill,"HORIZONTAL",hud.bronze,hud.gold)
+    self:BindBarColor(function(_,light,dark)
+        self:HUDGradient(T.progressFill,"HORIZONTAL",dark,light)
+        self:HUDGradient(T.headerLine,"HORIZONTAL",dark,light)
+    end)
     T.progressLabel=text(T.progress,"guideNote",palette.muted);T.progressLabel:SetPoint("LEFT");T.progressLabel:SetText("本级经验")
     T.progressText=text(T.progress,"guideLabel",palette.white);T.progressText:SetPoint("RIGHT");T.progressText:SetWidth(40);T.progressText:SetJustifyH("RIGHT")
     -- The secure item buttons and the freely resizable card share a fixed lower edge.
@@ -1486,9 +1493,13 @@ local function renderObjectives(owner,parent,pool,objectives,sharedIndex,detail,
             row.count=text(row,detail and "body" or "guideLabel",palette.white);row.count:SetJustifyH("RIGHT")
             row.count.useNumberFont=true;UI:StyleFont(row.count.fontEntry)
             row.check=text(row,detail and "task" or "guideLabel",palette.muted);row.check:SetJustifyH("RIGHT")
-            row.active=row:CreateTexture(nil,"ARTWORK");row.active:SetColorTexture(unpack(palette.focus))
+            row.active=row:CreateTexture(nil,"ARTWORK")
             row.barBack=row:CreateTexture(nil,"BACKGROUND");row.barBack:SetColorTexture(1,1,1,0.09);row.barBack:Hide()
-            row.barFill=row:CreateTexture(nil,"ARTWORK");row.barFill:SetColorTexture(unpack(palette.gold));row.barFill:Hide()
+            row.barFill=row:CreateTexture(nil,"ARTWORK");row.barFill:Hide()
+            UI:BindBarColor(function(base)
+                row.active:SetColorTexture(unpack(base))
+                row.barFill:SetColorTexture(unpack(base))
+            end)
             if not detail then roundBar(row,row.barBack,2);roundBar(row,row.barFill,2) end
             pool[i]=row
         end
@@ -1523,7 +1534,6 @@ local function renderObjectives(owner,parent,pool,objectives,sharedIndex,detail,
         row.showBar=showBar
         row.barBack:SetShown(showBar)
         row.barFill:SetShown(showBar and row.ratio>0)
-        if showBar then row.barFill:SetColorTexture(unpack(hud.focus)) end
         row:Show()
     end
     for i=#objectives+1,#pool do pool[i]:Hide() end
@@ -1761,7 +1771,8 @@ function UI:RenderJourney(journey,dynamic)
         local row=T.journeyRows[i]
         if not row then
             row=CreateFrame("Frame",nil,T.journey)
-            row.mark=row:CreateTexture(nil,"ARTWORK");self:FadeMark(row.mark,palette.gold)
+            row.mark=row:CreateTexture(nil,"ARTWORK")
+            self:BindBarColor(function(base) self:FadeMark(row.mark,base) end)
             row.mark:SetShown(i==1)
             row.number=text(row,"guideLabel",palette.muted);row.number:SetJustifyH("RIGHT")
             row.icon=row:CreateTexture(nil,"ARTWORK")
@@ -1868,6 +1879,7 @@ end
 function UI:RenderTracker(along)
     local T=self.tracker
     if not T then return end
+    self:RefreshBarColors()
     local state=A.state or {}
     local plan=trackerPlan(state)
     local action=A.Navigation:Current()

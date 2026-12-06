@@ -352,7 +352,28 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     eq(B.UI.tracker.navBackground.TOPLEFT.color[4],0.94)
     B.settings.alpha=0.5;B.UI:ApplyStyle()
     eq(B.UI.details.alpha,1);eq(B.UI.tracker.navBearing.alpha,0.5);eq(B.UI.nav.alpha,0.5);eq(B.UI.navFrame.alpha or 1,1)
-    eq(B.UI.tracker.headerLine.color[2],B.UI.hudMaterial.gold[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,14)
+    eq(B.UI.tracker.headerLine.color[2],B.UI.hudMaterial.bronze[2]);eq(B.UI.title.fontSize,14);eq(B.UI.tracker.location.fontSize,14)
+    -- Player data can arrive after the tracker and its textures have been created.
+    do
+        local t=B.UI.tracker
+        local class,oldColors=B.state.class,RAID_CLASS_COLORS
+        RAID_CLASS_COLORS={DRUID={r=1,g=0.49,b=0.04},MAGE={r=0.25,g=0.78,b=0.92}}
+        for _,token in ipairs({"DRUID","MAGE"}) do
+            B.state.class=token
+            B.UI:RenderTracker()
+            local color=RAID_CLASS_COLORS[token]
+            eq(B.UI.charFooter.barFill.color[3],color.b)
+            eq(t.currentMark.lower.color[2],color.g*0.82)
+            eq(t.currentMark.upper.color[3],color.b*0.82+0.18)
+            eq(t.headerLine.color[2],t.progressFill.color[2])
+            eq(t.nearby.mark.color[2],t.currentMark.lower.color[2])
+            eq(t.dungeonBar.accept.fill.TOPLEFT.color[1],B.UI.colors.gold[1])
+        end
+        RAID_CLASS_COLORS=oldColors
+        B.state.class=class
+        B.UI:RenderTracker()
+        eq(t.currentMark.upper.color[2],B.UI.hudMaterial.gold[2])
+    end
     eq(B.UI.title.fontFlags,"");eq(B.UI.title.shadowColor[4],0.6)
     face="UpdatedDaylightFont";scale=1.2
     for fs,role in pairs(texts) do fs:SetFont(face,sizes[role]*scale,"");fs:SetShadowColor(0,0,0,0) end
