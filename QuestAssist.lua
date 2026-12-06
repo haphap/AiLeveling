@@ -411,8 +411,40 @@ function Q:TaskGossipOption()
     return {key=table.concat({"task",guid,action.questId,method,value,option.name},":"),select=C_GossipInfo[method],value=value}
 end
 
+-- Keep the native quest text and buttons untouched. Each badge follows the
+-- visibility of its own panel, including the map detail view.
+local function prerequisiteBadge(key,parent,id)
+    local badge=Q[key]
+    local label=parent and readable(id) and type(id)=="number" and A.UI and A.UI.DungeonPrerequisite and A.UI.DungeonPrerequisite(id)
+    if not label then
+        if badge then badge:Hide() end
+        return
+    end
+    if not badge then
+        badge=A.UI:Panel(nil,parent,240,28)
+        Q[key]=badge
+        badge:SetClampedToScreen(true)
+        if key=="mapPrerequisite" then badge:SetPoint("TOPRIGHT",parent,"TOPLEFT",-8,-8)
+        else badge:SetPoint("TOPLEFT",parent,"TOPRIGHT",8,-8) end
+        badge.text=A.UI:Text(badge,"guideLabel",A.UI.colors.gold)
+        badge.text:SetPoint("CENTER")
+    end
+    local scale=A.UI:FontScale()
+    badge.text:SetWidth(0)
+    badge.text:SetText(label)
+    local width=math.min(280*scale,math.ceil(badge.text:GetStringWidth())+1)
+    badge.text:SetWidth(width)
+    badge:SetSize(width+20*scale,badge.text:GetStringHeight()+14*scale)
+    badge:Show()
+end
+
 -- Only act on a dialog the player opened; the client events still acknowledge progress.
 function Q:DialogEvent(event)
+    if event=="QUEST_DETAIL" or event=="QUEST_PROGRESS" or event=="QUEST_COMPLETE" then
+        prerequisiteBadge("dialogPrerequisite",QuestFrame,GetQuestID and GetQuestID())
+    elseif event=="QUEST_FINISHED" or event=="GOSSIP_SHOW" or event=="GOSSIP_CLOSED" or event=="PLAYER_ENTERING_WORLD" then
+        if self.dialogPrerequisite then self.dialogPrerequisite:Hide() end
+    end
     if event=="QUEST_FINISHED" or event=="GOSSIP_CLOSED" or event=="PLAYER_ENTERING_WORLD" then self.dialogDone=nil;self.dialogPending=nil;return end
     if event~="GOSSIP_SHOW" and event~="QUEST_DETAIL" and event~="QUEST_PROGRESS" and event~="QUEST_COMPLETE" then return end
     self.dialogPending=nil
@@ -551,6 +583,12 @@ end
 
 function Q:Create()
     if self.container or InCombatLockdown() then return end
+    if hooksecurefunc and QuestMapFrame_ShowQuestDetails and not self.mapPrerequisiteHook then
+        self.mapPrerequisiteHook=true
+        hooksecurefunc("QuestMapFrame_ShowQuestDetails",function(id)
+            prerequisiteBadge("mapPrerequisite",QuestMapFrame and QuestMapFrame.DetailsFrame,id)
+        end)
+    end
     local anchor,nav=A.UI.navAnchor,A.UI.navFrame
     local f = CreateFrame("Frame", "AiLevelingItems", anchor)
     f:SetSize(118,26);f:Hide()

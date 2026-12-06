@@ -53,7 +53,8 @@ local function regionLocations(entry,home,stats,filter,hints)
             local location=string.format("%s  %.1f, %.1f",name,p.x*100,p.y*100)
             if p.approximate then location=location.." · "..(p.sourceKind=="patrol" and "巡逻" or "参考位置") end
             local label=phase.label.." · "..title
-            if dungeonNames[q.id] then label=dungeonNames[q.id].." · "..label end
+            local dungeon=A.UI.DungeonPrerequisite(q.id,state) or dungeonNames[q.id]
+            if dungeon then label=dungeon.." · "..label end
             if goalName then label=label.." · "..goalName end
             if blocked then label=label.." · "..blocked end
             maps[p.map]=maps[p.map] or {}

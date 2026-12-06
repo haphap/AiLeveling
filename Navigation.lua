@@ -586,6 +586,7 @@ local function showPinTip(pin)
     local title=quest and quest.title or primary.title or "目的地"
     GameTooltip:SetOwner(pin,"ANCHOR_RIGHT")
     GameTooltip:SetText((not pin.side and (point.current and "当前目标 · " or point.upcoming and "接下来 · ") or "")..title)
+    local shown={}
     for _,action in ipairs(pin.phaseActions or point.actions) do
         if not pin.mini or action==primary or availableAction(action) then
             local active=A.state.quests[action.questId]
@@ -604,6 +605,12 @@ local function showPinTip(pin)
                 label=action==primary and active and detail or label.."\n"..detail
             end
             GameTooltip:AddLine(label,1,1,1,true)
+            local id=action.questId
+            if id and not shown[id] and A.UI and A.UI.DungeonPrerequisite then
+                local prerequisite=A.UI.DungeonPrerequisite(id)
+                if prerequisite then GameTooltip:AddLine(prerequisite,1,.82,.35,true) end
+                shown[id]=true
+            end
         end
     end
     local pos=N.Target(primary) or point.position

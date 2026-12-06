@@ -266,6 +266,8 @@ local function questEntry(choice,q,state,focused)
     elseif not allowed and status=="未接取" then status=why end
     local c=status=="可交付" and green or state.quests[id] and A.UI.hex.white or allowed and gold or muted
     local meta={color(c,status)}
+    local prerequisite=A.UI.DungeonPrerequisite(id,state)
+    if prerequisite then meta[#meta+1]=color(gold,prerequisite) end
     if skipped then table.insert(meta,1,color(muted,why)) end
     if choice.revisitLevel then meta[#meta+1]=color(muted,choice.revisitLevel.."级回访") end
     if choice.unlock then meta[#meta+1]=color(gold,A.TaskGuide.UnlockText(choice.unlock)) end
@@ -1156,6 +1158,8 @@ function B:Detail()
         local level=active and active.level or q and q.questLevel or e.choice.level
         if level and level>0 then parts[#parts+1]="等级 "..level end
         parts[#parts+1]="#"..e.questId
+        local prerequisite=A.UI.DungeonPrerequisite(e.questId)
+        if prerequisite then parts[#parts+1]=color(gold,prerequisite) end
         local point=nextAction and (nextAction.recipient or nextAction.position)
         local zone=point and (point.zoneName or point.map and C_Map and C_Map.GetMapInfo and (C_Map.GetMapInfo(point.map) or {}).name)
         if zone then parts[#parts+1]=zone end
@@ -1349,7 +1353,9 @@ function B:Detail()
                     local live=A.state.quests[q.id]
                     local level=(q.questLevel or 0)>0 and color(muted,"["..q.questLevel.."]").."  " or ""
                     local place=locations and locations[q.id]
+                    local prerequisite=A.UI.DungeonPrerequisite(q.id)
                     items[#items+1]=level..questLink(q.id,live and live.title or q.title,nil,dimmed)..
+                        (prerequisite and ("\n"..color(gold,prerequisite)) or "")..
                         (place and ("\n"..color(muted,table.concat(place,"\n"))) or "")
                 end
                 if #items>0 then regionLists[#regionLists+1]={label=label,tint=tint,items=items,pair=pair}
@@ -1377,6 +1383,8 @@ function B:Detail()
                 local status=A.state.quests[c.questId] and (A.state.quests[c.questId].ready and "可交付" or "已接取") or "未接取"
                 local detail=kind=="revisit" and (entry.level.."级回访 · "..status) or
                     kind=="turnin" and (c.status=="turnin" and "现在交付" or "本轮完成后交付") or status
+                local prerequisite=A.UI.DungeonPrerequisite(c.questId)
+                if prerequisite then detail=detail.." · "..color(gold,prerequisite) end
                 items[#items+1]=questLink(c.questId,c.title).."\n"..color(muted,detail..(kind~="revisit" and point and point.entityName and (" · "..point.entityName) or ""))
             end
             regionLists[#regionLists+1]={label=label,tint=kind=="turnin" and green or kind=="accept" and blue or muted,items=items,pair=true}
@@ -1954,7 +1962,9 @@ function B:DungeonQuestList(view,e,width)
                 GameTooltip:AddLine(A.UI.DungeonPickupStatus(task,A.state),unpack(tones[task.group]))
                 if task.reason then GameTooltip:AddLine(task.reason,1,0.8,0.5,true) end
                 if task.requireCheck then GameTooltip:AddLine("向任务发布者查看任务",0.8,0.8,0.8,true) end
-                if task.relation=="preparation" then GameTooltip:AddLine("入本前准备",0.8,0.8,0.8,true) end
+                local prerequisite=A.UI.DungeonPrerequisite(task.id)
+                if prerequisite then GameTooltip:AddLine(prerequisite,1,.82,.35,true)
+                elseif task.relation=="preparation" then GameTooltip:AddLine("入本前准备",0.8,0.8,0.8,true) end
                 if task.recipientName then GameTooltip:AddLine("交付给 "..task.recipientName,0.8,0.8,0.8,true) end
                 local active=A.state.quests[task.id]
                 for _,o in ipairs(active and active.objectives or {}) do if o.text then GameTooltip:AddLine(o.text,0.8,0.8,0.8,true) end end
@@ -2012,7 +2022,9 @@ function B:DungeonQuestList(view,e,width)
         row.direction=direction
         local meta={}
         if task.questLevel and task.questLevel>0 then meta[1]=task.questLevel.."级" end
-        if task.relation=="preparation" then meta[#meta+1]="入本前准备" end
+        local prerequisite=A.UI.DungeonPrerequisite(task.id)
+        if prerequisite then meta[#meta+1]=color(gold,prerequisite)
+        elseif task.relation=="preparation" then meta[#meta+1]="入本前准备" end
         if task.xp then meta[#meta+1]=color(gold,task.xp.." 经验") end
         if seconds then meta[#meta+1]="路程 "..A.UI.ClockText(seconds) end
         if task.gear then meta[#meta+1]="装备提升" end

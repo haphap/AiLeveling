@@ -240,6 +240,70 @@ function D.Catalog()
     return catalog and catalog.entries or {}
 end
 
+-- Follow prerequisite edges backwards from confirmed dungeon steps. Category,
+-- breadcrumb and next-in-chain links alone do not establish a requirement.
+local function prerequisiteLabels(index,state,data)
+    local labels={}
+    local function matches(id)
+        local q=data:GetQuest(id)
+        return q and not (q.taskFacts and q.taskFacts.hidden=="retired") and
+            A.Eligibility.InMask(q.requiredRaces,state.raceMask) and A.Eligibility.InMask(q.requiredClasses,state.classMask)
+    end
+    for _,d in pairs(D.Catalog()) do
+        local seen={}
+        local function visit(id,optional,root)
+            if not matches(id) then return end
+            local rank=optional and 1 or 2
+            if not root then
+                local names=labels[id] or {}
+                labels[id]=names
+                names[d.title]=math.max(names[d.title] or 0,rank)
+            end
+            if (seen[id] or 0)>=rank then return end
+            seen[id]=rank
+            for _,edge in ipairs(index.incoming[id] or {}) do
+                local kind=edge.kind
+                if kind=="all" or kind=="any" or kind=="alternative" or kind=="parent" or kind=="opens" then
+                    local choice=kind=="alternative"
+                    if kind=="any" then choice=#data:GetQuest(id).preQuestSingle>1 end
+                    if kind=="all" and not edge.exact then
+                        local parent=data:GetQuest(edge.from)
+                        choice=parent and next(parent.exclusiveTo or {})~=nil
+                    end
+                    visit(edge.from,optional or choice)
+                end
+            end
+        end
+        for id,kind in pairs(d.quests[state.faction] or {}) do
+            if kind=="preparation" then visit(id,false)
+            elseif (kind=="inside" or kind=="alternative") and index.incoming[id] then
+                visit(id,kind=="alternative",true)
+            end
+        end
+        if d.instanceId==189 then
+            for id in pairs(data.cathedralSteps or {}) do visit(id,false,true) end
+        end
+    end
+    for id,names in pairs(labels) do
+        local list={}
+        for name,rank in pairs(names) do list[#list+1]=name..(rank==1 and "（可选）" or "") end
+        table.sort(list)
+        labels[id]=#list>0 and ("副本前置 · "..table.concat(list,"、")) or nil
+    end
+    return labels
+end
+
+function D.PrerequisiteLabel(id,state,data)
+    local index=data and data.chainIndex
+    if not id or not index or not index.incoming or not state or not state.faction then return end
+    local cache=index.dungeonPrerequisites
+    if not cache or cache.faction~=state.faction or cache.race~=state.raceMask or cache.class~=state.classMask then
+        cache={faction=state.faction,race=state.raceMask,class=state.classMask,labels=prerequisiteLabels(index,state,data)}
+        index.dungeonPrerequisites=cache
+    end
+    return cache.labels[id]
+end
+
 local function taskRow(id,relation,state,data,localObjectives,deferGear)
     local active=state.quests[id]
     local q=data:GetQuest(id,state) or active and {id=id,title=active.title,questLevel=active.level}

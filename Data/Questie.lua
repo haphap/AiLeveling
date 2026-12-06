@@ -934,9 +934,9 @@ function D:CacheQuest(q,state)
 end
 
 -- Aeonas has no world spawn in the Cathedral wing of Scarlet Monastery.
-local cathedral={[79946]={objective=796,turnin=796},[79963]={accept=796,objective=796,turnin=796},[79970]={accept=796}}
+D.cathedralSteps={[79946]={objective=796,turnin=796},[79963]={accept=796,objective=796,turnin=796},[79970]={accept=796}}
 local function dungeonAreas(q,state)
-    if cathedral[q.id] then return cathedral[q.id] end
+    if D.cathedralSteps[q.id] then return D.cathedralSteps[q.id] end
     local catalog=A.DungeonCatalog
     return catalog and (state.clientVersion or A.clientVersion)==catalog.version and
         catalog.objectiveAreas and catalog.objectiveAreas[q.id]

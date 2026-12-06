@@ -940,6 +940,8 @@ local function questTooltip(owner)
     end
     local quest=owner.questId and (A.state.quests or {})[owner.questId]
     GameTooltip:SetText(quest and quest.title or owner.candidate and owner.candidate.title or "当前步骤")
+    local prerequisite=UI.DungeonPrerequisite(owner.questId)
+    if prerequisite then GameTooltip:AddLine(prerequisite,1,.82,.35,true) end
     if owner.detail then GameTooltip:AddLine(owner.detail,0.94,0.91,0.83,true)
     elseif owner.progress then GameTooltip:AddLine(owner.progress:GetText(),0.94,0.91,0.83,true) end
     if owner.metrics then GameTooltip:AddLine(owner.metrics,1,0.83,0.45,true) end
@@ -2077,7 +2079,11 @@ function UI:RenderTracker(along)
     local outside=region and goal and goal.questId and goal.position and goal.position.map~=region.map
     local label=outside and (plan.preparingQuest and "跨区前置" or goal.kind=="turnin" and "跨区交付" or "跨区任务") or "区域规划"
     local focusLabel=region and (label.." · "..region.title) or plan.taskBatch and plan.preparingQuest and "副本前置" or "当前追踪"
-    T.focusLabel:SetText(A.Navigation.manual and "当前追踪" or focusLabel)
+    local prerequisite=self.DungeonPrerequisite(model.questId,state)
+    if prerequisite and not A.char.paused then
+        focusLabel=region and not A.Navigation.manual and (focusLabel.."\n"..prerequisite) or prerequisite
+    elseif A.Navigation.manual then focusLabel="当前追踪" end
+    T.focusLabel:SetText(focusLabel)
     local statusTag=model.questId and (model.kind=="objective" and current and not current.ready and "进行中" or self.QuestStatus(state,model.questId,plan))
         or (model.kind=="flight" and "交通中") or ""
     T.primaryLabel:SetText(statusTag)
@@ -2626,6 +2632,15 @@ function UI:LayoutTracker()
     local cardPad=showActive and spacing.padding*scale or 0
     T.card:ClearAllPoints();T.card:SetPoint("TOPLEFT",0,-cardTop)
     T.primaryLabel:SetShown(showActive and (T.primaryLabel:GetText() or "")~="")
+    if T.skipParent~=T.card then T.skip:SetParent(T.card);T.skipParent=T.card end
+    T.skip:SetShown(showActive and self.QuestDeferral(T.questTitle.questId)=="暂时不做")
+    if T.skip:IsShown() then
+        local w=math.ceil(T.skip.text:GetStringWidth())+gap
+        T.skip:ClearAllPoints()
+        T.skip:SetPoint("TOPRIGHT",0,2*scale)
+        T.skip:SetSize(w,18*scale)
+    end
+    T.focusLabel:SetWidth(math.max(1,width-2*scale-(T.skip:IsShown() and T.skip:GetWidth()+gap or 0)))
     T.focusLabel:SetShown(showActive)
     T.focusLabel:ClearAllPoints();T.focusLabel:SetPoint("TOPLEFT",2*scale,0)
     local sectionH=T.focusLabel:IsShown() and (T.focusLabel:GetStringHeight()+6*scale) or 0
@@ -2641,14 +2656,6 @@ function UI:LayoutTracker()
     if complete.step then
         complete:SetSize(spacing.hit*scale,spacing.hit*scale)
         titleWidth=titleWidth-complete:GetWidth()-gap
-    end
-    if T.skipParent~=T.card then T.skip:SetParent(T.card);T.skipParent=T.card end
-    T.skip:SetShown(showActive and self.QuestDeferral(T.questTitle.questId)=="暂时不做")
-    if T.skip:IsShown() then
-        local w=math.ceil(T.skip.text:GetStringWidth())+gap
-        T.skip:ClearAllPoints()
-        T.skip:SetPoint("TOPRIGHT",0,2*scale)
-        T.skip:SetSize(w,18*scale)
     end
     T.primaryPill:SetShown(T.primaryLabel:IsShown())
     if T.primaryLabel:IsShown() then

@@ -38,6 +38,26 @@ local function run(name,fn)
         fn();C_Map=old;UnitIsAFK=afk
     end)
 end
+run("任务信息区分副本多步前置、任选、阵营和普通后续",function()
+    local B,s,data,q,d=fixture()
+    q[3].preQuestSingle={4,5}
+    q[2].breadcrumbForQuestId=1
+    q[2].nextQuestInChain=1
+    data.chainIndex=B.Chains.NewIndex()
+    for _,quest in pairs(q) do B.Chains.IndexQuest(data.chainIndex,quest,data) end
+    local label=B.UI.DungeonPrerequisite
+    eq(label(3),"副本前置 · 测试副本")
+    eq(label(4),"副本前置 · 测试副本（可选）")
+    eq(label(2),nil);eq(label(1),nil)
+    s.quests[3]={ready=true}
+    eq(label(3),"副本前置 · 测试副本")
+    s.faction="Horde";eq(label(3),nil)
+    d.quests.Horde={[4]="preparation",[1]="inside"}
+    s.classMask=2;q[1].requiredClasses=1
+    eq(label(4),"副本前置 · 测试副本");eq(label(3),nil)
+    s.classMask=1
+    eq(label(3),"副本前置 · 测试副本")
+end)
 run("入口前置随接取、完成和交付接续，接齐本内任务后停止提示",function()
     local B,s,data,_,d=fixture()
     local D=B.Dungeon

@@ -1335,6 +1335,12 @@ function UI.ActionText(action,settings)
     return action.text or ({move="前往下一目的地",accept="接取任务",objective="完成任务目标",turnin="交付任务"})[action.kind] or "继续当前行动"
 end
 
+function UI.DungeonPrerequisite(id,state)
+    if A.Dungeon and A.Dungeon.PrerequisiteLabel then
+        return A.Dungeon.PrerequisiteLabel(id,state or A.state,A.Data)
+    end
+end
+
 function UI.QuestStatus(state,id,plan)
     local q=(state.quests or {})[id]
     if q then return q.ready and "可交付" or "已接取" end
