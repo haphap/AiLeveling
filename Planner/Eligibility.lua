@@ -35,19 +35,23 @@ end
 local incursions={}
 for _,id in ipairs({
     81716,81727,81728,81729,81986,82068,
+    84011,84012,84013,84014,84015,84016, -- Repeatable gathering missions
     81730,81731,81732,81733,81734,81735,81736,81737,81738,81739,81740,81741,81742,81743,81744,81745,81746,81747,
     81768,81769,81770,81771,81772,81773,81774,81775,81776,81777,81778,81779,81780,81781,81782,81783,81784,81785,
     81786,81787,81788,81789,81817,81820,81826,81830,81832,81833,81834,81835,81837,81838,81839,81850,81851,81852,
     81855,81856,81857,81858,81859,81860,81861,81863,81864,81865,81866,81867,81868,81870,81871,81872,81873,81874,
 }) do incursions[id]=true end
 
-function E.UnconfirmedIncursion(id,s)
-    if not incursions[id] or s.quests[id] then return false end
-    if not s.questOffers then return true end
+local function offered(id,s)
+    if not s.questOffers then return false end
     for _,offers in pairs(s.questOffers) do
-        if offers[id] then return false end
+        if offers[id] then return true end
     end
-    return true
+    return false
+end
+
+function E.UnconfirmedIncursion(id,s)
+    return incursions[id]==true and not s.quests[id] and not offered(id,s)
 end
 
 -- Keep the geographic catalog cached across unrelated quest progress updates.
@@ -62,6 +66,15 @@ end
 function E.Closed(q,s)
     if s.quests[q.id] then return end
     if E.UnconfirmedIncursion(q.id,s) then return "梦魇入侵任务尚未在游戏内确认" end
+    if q.id==81944 then
+        local materials=s.quests[81790]
+        if (s.bags and s.bags[220169] or 0)>0 or materials and materials.ready then return "已取得信仰的象征" end
+        for _,o in ipairs(materials and materials.objectives or {}) do
+            if o.finished and (o.targetId==220169 or o.text and o.text:find("信仰的象征",1,true)) then
+                return "已取得信仰的象征"
+            end
+        end
+    end
     for _, id in ipairs(q.exclusiveTo or {}) do if started(s, id) then return "互斥任务已开始" end end
     if (q.nextQuestInChain or 0) > 0 and started(s, q.nextQuestInChain) then return "后续任务已开始" end
     if (q.breadcrumbForQuestId or 0) > 0 and started(s, q.breadcrumbForQuestId) then return "指向任务已开始" end
@@ -79,6 +92,11 @@ function E.Check(q, s, data, ignorePrerequisites)
     if (q.requiredMaxLevel or 0) > 0 and s.level > q.requiredMaxLevel then return false, "超过可接等级" end
     if E.InMask(q.requiredRaces, s.raceMask) ~= true then return false, "种族条件不满足或未知" end
     if E.InMask(q.requiredClasses, s.classMask) ~= true then return false, "职业条件不满足或未知" end
+    -- A real offer or the actual starter letter supersedes a missing historical turn-in.
+    if q.aeonasLink and not ignorePrerequisites then
+        local item=q.startedBy and q.startedBy[3] and q.startedBy[3][1]
+        ignorePrerequisites=offered(q.id,s) or item and (s.bags and s.bags[item] or 0)>0
+    end
     for _, id in ipairs(not ignorePrerequisites and q.preQuestGroup or {}) do
         if id == 0 or not E.Prerequisite(id, s, data) then return false, "前置未交付", math.abs(id) end
     end

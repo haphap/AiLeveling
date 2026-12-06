@@ -156,6 +156,12 @@ function D.TaskApproach(action,state,data)
     if state.inInstance and state.instanceId==instance.instanceId then
         if action.position then return action end
         local inside={};for k,v in pairs(action) do inside[k]=v end
+        if instance.instanceId==189 and (action.questId==79946 or action.questId==79963 or action.questId==79970) then
+            inside.siteName="血色修道院 · 大教堂"
+            inside.text="在血色修道院大教堂内找到艾奥纳斯，"..(action.kind=="accept" and "接取任务。" or
+                action.kind=="turnin" and "交付任务。" or action.questId==79963 and "将他的生命值恢复至全满。" or "与他交谈。")
+            return inside
+        end
         inside.siteName=instance.title
         inside.text="在"..instance.title.."内，"..(action.text or "按任务日志继续任务。")
         if action.questId and data.QuestContact and (action.kind=="accept" or action.kind=="turnin") then

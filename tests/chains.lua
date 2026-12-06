@@ -201,6 +201,16 @@ test("前置准备遵守全部任一及可替代关系，完成一个备选即�
     eq(table.concat(B.Chains.Preparation(1,d,s),","),"1")
     q[1].preQuestGroup={-2};eq(#B.Chains.Preparation(1,d,s),0)
 end)
+test("前置只有副本区域时可指向入口，接取已被排除时不再指引",function()
+    local B,s,d,q=preparationFixture()
+    q[1].preQuestGroup={2}
+    B.Dungeon={TaskInstance=function(_,_,_,area) return area==796 and {instanceId=189} end}
+    d.UnmappedTargetArea=function() return 796 end
+    d.Target=function() return nil end
+    eq(B.Chains.Preparation(1,d,s)[1],2)
+    d.Target=function() return nil,true end
+    eq(#B.Chains.Preparation(1,d,s),0)
+end)
 test("准备前置不绕过角色资格暂缓未知关系与缺失资料，也不遍历无法完成的必需分支",function()
     local B,s,d,q=preparationFixture();q[1].preQuestGroup={2,99}
     eq(#B.Chains.Preparation(1,d,s),0)

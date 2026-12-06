@@ -20,6 +20,45 @@ local function fixture()
     s.quests={[1]={objectives={{text="日志中无法对应的目标",type="monster",numRequired=3,numFulfilled=1}}}}
     return B,q,s,rows,npcs
 end
+test("艾奥纳斯逐步解锁，关键材料缺少信仰的象征时才推荐支线",function()
+    local B,_,s,rows,npcs=fixture()
+    local data=B.Data
+    B.Eligibility=A.Eligibility
+    s.quests,s.level={},51
+    rows.objectives,rows.startedBy={},{}
+    data.db.Quest.GetAll=function(id,keys)
+        local result={}
+        for n,key in ipairs(keys) do result[n]=rows[key] end
+        return result
+    end
+    local chain={78093,96438,79939,79940,96449,79945,79946,79963,79970,81762,81764,81765,81766,96476,81790,81885,82135}
+    local child=data:GetQuest(81944)
+    assert(not A.Eligibility.Check(child,s,data))
+    for i=2,#chain do
+        local q=data:GetQuest(chain[i])
+        assert(not A.Eligibility.Check(q,s,data))
+        s.completed[chain[i-1]]=true
+        assert(A.Eligibility.Check(q,s,data))
+        if q.id==81766 then
+            s.bags[219930]=1
+            eq(data:Target(q,s).startItemId,219930)
+            s.bags[219930]=nil
+        elseif q.id==81790 then
+            s.quests[81790]={objectives={{text="信仰的象征"}}}
+            assert(A.Eligibility.Check(child,s,data))
+            s.bags[220169]=1
+            assert(not A.Eligibility.Check(child,s,data))
+            s.bags[220169]=nil
+            s.quests[81790].objectives[1].finished=true
+            assert(not A.Eligibility.Check(child,s,data))
+            s.quests[81790]=nil
+        end
+    end
+    assert(not A.Eligibility.Check(child,s,data))
+    s.quests[81944]={ready=true,mapPin={map=1453,x=.48,y=.49,ready=true}}
+    local target=data:Target(child,s)
+    eq(target.map,1453);eq(target.x,.48);eq(target.entityId,nil)
+end)
 test("当心背后在旅店接取后去墓地会合，客户端标记优先",function()
     local B,q,s,rows,npcs=fixture()
     q.id,q.zoneOrSort=95196,15

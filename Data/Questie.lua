@@ -94,6 +94,7 @@ end
 function D:BuildIndex()
     self.byArea, self.count = {}, 0
     self.requirements = {skills = {}, reputations = {}, spells = {}, specializations = {}, startItems = {}, pickupItems = {}}
+    indexThreshold(self.requirements.pickupItems,{220169,1}) -- Symbol of Faith
     local sets=A.ItemSets
     if sets and sets.version==A.clientVersion and sets.interface==A.interface then
         for _,set in pairs(sets.sets) do
@@ -331,6 +332,21 @@ function D:QuestTitle(id,native,database)
     return A.questTitlesZhCN[id] or native or database
 end
 
+-- Forever splits the Aeonas story across three quest chains. Keep explicit DB
+-- prerequisites when present. 81944 supplies a material during 81790, not after 82135.
+local aeonasPrevious={
+    [96438]=78093,[79939]=96438,[79940]=79939,[96449]=79940,[79945]=96449,
+    [79946]=79945,[79963]=79946,[79970]=79963,[81762]=79970,[81764]=81762,
+    [81765]=81764,[81766]=81765,[96476]=81766,[81790]=96476,[81885]=81790,[82135]=81885,
+}
+local aeonasNext={}
+for child,parent in pairs(aeonasPrevious) do aeonasNext[parent]=child end
+-- The dropped letters start the quests. Their sourceItemIds are the post-accept copies.
+local letters={
+    [79945]={item=215468,source=217957,text="在避难所击败血色十字军刺客，拾取「大十字军战士谕令」并在背包中使用。"},
+    [81766]={item=219930,source=221575,text="在塞拉摩旅店拾取艾尔利克的「染血信函」，在背包中使用它接取任务。"},
+}
+
 function D:GetQuest(id,state)
     if self.cache[id] then return self.cache[id] end
     local values = self.db.Quest.GetAll(id, fields)
@@ -349,6 +365,13 @@ function D:GetQuest(id,state)
     if parent and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup=type(parent)=="table" and parent or {parent}
     end
+    if aeonasPrevious[id] and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
+        q.preQuestGroup={aeonasPrevious[id]}
+        q.aeonasLink=true
+    end
+    if aeonasNext[id] and (q.nextQuestInChain or 0)==0 then q.nextQuestInChain=aeonasNext[id] end
+    if id==81944 then q.parentQuest=81790;q.availableUntilCompleted=81790 end
+    if letters[id] and not next(q.startedBy or {}) then q.startedBy={[3]={letters[id].item}} end
     if (id==92065 or id==92066) and catalog and catalog.version==A.clientVersion then
         q.requiredMinRep=q.requiredMinRep or {576,0} -- Timbermaw Hold, Neutral
     end
@@ -749,6 +772,7 @@ function D:Target(q, state, pickupMap)
         return
     end
     local sources = self.db.Quest.Get(q.id, group) or {}
+    if not active and letters[q.id] and not next(sources) then sources=q.startedBy or sources end
     local pickupItem
     if not active then
         for _,item in ipairs(sources[3] or {}) do
@@ -766,6 +790,9 @@ function D:Target(q, state, pickupMap)
     local best, bestDistance, sourceCount, unavailable = nil, nil, 0, 0
     local pin=active and active.ready and active.mapPin
     if pin and not pin.ready then pin=nil end
+    -- Localized 81944 text can describe 79970. A live hand-in pin takes priority over either static source.
+    if q.id==81944 and active and active.ready and not pin and C_QuestLog and C_QuestLog.ReadyForTurnIn and
+        C_QuestLog.ReadyForTurnIn(q.id) then pin=nativeWaypoint(q.id) end
     local bestPriority=0
     local function nearer(point,priority)
         if priority<bestPriority then return false end
@@ -813,6 +840,9 @@ function D:Target(q, state, pickupMap)
     if best and not best.approximate and best.entityKind=="npc" and best.sourceAreaId and not matchesRecipient then
         matchesRecipient=patrolTarget(best,self.db.Npc.Get(best.entityId,"waypoints"),state.position,self.maps,active and "turnin" or "accept",pin)
     end
+    if q.id==81944 and pin and not matchesRecipient then
+        return {map=pin.map,x=pin.x,y=pin.y,label="任务交付点"}
+    end
     if pin and (matchesRecipient or not best or best.areaOnly) and waypointFitsTarget(self,q,state,pin,best,true) then
         local point={map=pin.map,x=pin.x,y=pin.y,label="任务交付点"}
         -- A nearby quest POI confirms the recipient. Keep the surveyed 3D spawn
@@ -832,6 +862,16 @@ function D:Target(q, state, pickupMap)
     if (sourceCount>0 or offeredOnly) and unavailable==sourceCount then return nil,true end
     -- The journal category and a starter item's drop area are not the quest giver's position.
     if not active then
+        local letter=letters[q.id]
+        if letter and pickupItem and pickupItem.id==letter.item then
+            pickupItem.text=letter.text
+            local point=self:EntityPoints(self.db.Npc,letter.source,false)[1]
+            if point then
+                point.travelHint,point.approximate=letter.text,true
+                point.siteName=q.id==81766 and "塞拉摩旅店" or "艾奥纳斯的秘密避难所"
+                return point,nil,pickupItem
+            end
+        end
         -- The Hall of Thanes prerequisite starts with a field drop, not a quest giver.
         if pickupItem and pickupItem.id==274268 then
             for _,npc in ipairs(self.db.Item.Get(pickupItem.id,"npcDrops") or {}) do
@@ -893,7 +933,10 @@ function D:CacheQuest(q,state)
         (not facts.sourceItemId or facts.sourceItemId==(q.sourceItemId or 0)) then return facts end
 end
 
+-- Aeonas has no world spawn in the Cathedral wing of Scarlet Monastery.
+local cathedral={[79946]={objective=796,turnin=796},[79963]={accept=796,objective=796,turnin=796},[79970]={accept=796}}
 local function dungeonAreas(q,state)
+    if cathedral[q.id] then return cathedral[q.id] end
     local catalog=A.DungeonCatalog
     return catalog and (state.clientVersion or A.clientVersion)==catalog.version and
         catalog.objectiveAreas and catalog.objectiveAreas[q.id]
@@ -1323,6 +1366,20 @@ function D:ObjectiveTargets(q,state)
             end
         elseif entry.kind=="npc" or entry.kind=="object" then
             consider(entry.kind=="npc" and self.db.Npc or self.db.Object,entry.id,"QuestieDB 任务目标分布",index,entry.kind,entry)
+        elseif entry.kind=="item" and q.id==81790 and entry.id==220169 then
+            -- The symbol is a quest reward, not a drop. Respect a skipped or completed errand.
+            local live=state.routeState or state
+            local errand=self:GetQuest(81944,live)
+            if live.quests[81790] and errand and A.Eligibility.Check(errand,live,self) then
+                local target=self:Target(errand,live)
+                if target then
+                    local point={}
+                    for k,v in pairs(target) do point[k]=v end
+                    point.objectiveIndex,point.targetKind,point.targetId=index,"item",entry.id
+                    point.travelHint="完成「发现使命之人……」，领取「信仰的象征」。"
+                    chosen[index]=point
+                end
+            end
         elseif entry.kind=="item" and q.id==470 and entry.id==3349 then
             -- Sida specifies Ironbeard's Tomb. Crimson Ooze spawns there; Black Ooze also spawns across Wetlands.
             consider(self.db.Npc,1031,"铁须之墓",index,"npc",entry)

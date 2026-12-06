@@ -104,10 +104,11 @@ test("梦魇入侵只认实接和现场可接，旧区域规划不被活动任�
     eq(plan(s,B.Data).fallback.kind,"turnin")
     s.quests[81855]=nil;s.completed[81855]=true
     assert(plan(s,B.Data).fallback.title:find("已收尾",1,true))
-    for _,id in ipairs({81716,81730,81768,81786,81874,81986,82068}) do
+    for _,id in ipairs({81716,81730,81768,81786,81874,81986,82068,84011,84012,84013,84014,84015,84016}) do
         assert(not A.Eligibility.Check(F.Quest(id),s,B.Data))
     end
-    for _,id in ipairs({81748,81818,81862,81944,92698}) do
+    assert(not A.Eligibility.UnconfirmedIncursion(81944,s))
+    for _,id in ipairs({81748,81818,81862,84010,84017,92698}) do
         assert(A.Eligibility.Check(F.Quest(id),s,B.Data))
     end
 end)

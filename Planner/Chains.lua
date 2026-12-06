@@ -22,7 +22,14 @@ function C.Preparation(id,data,state,includeUnlocated)
             return nil,(state.skipped or {})[id] or (state.chainDeferred or {})[id] or A.Eligibility.Closed(q,state)
         end
         if A.Eligibility.Check(q,state,data) then
-            if includeUnlocated and state.quests[id] or data:Target(q,state) then return {[id]=true} end
+            if includeUnlocated and state.quests[id] then return {[id]=true} end
+            local point,blocked=data:Target(q,state)
+            if point then return {[id]=true} end
+            -- A known instance entrance is usable even without an interior coordinate.
+            local area=not blocked and data.UnmappedTargetArea and data:UnmappedTargetArea(q,state)
+            if area and A.Dungeon and A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(nil,state,data,area) then
+                return {[id]=true}
+            end
             -- Item-started chains can begin with the quest that supplies the starting item.
             local items=data.db and data.db.Item
             local sources={}
