@@ -845,8 +845,55 @@ function UI:ClassReminderMenu(owner)
     end)
 end
 
+function UI.RegionDungeonHints(map)
+    local plan=A.plan
+    if not map or A.settings.dungeons==false or not plan or plan.revision~=A.state.revision or
+        A.state.inInstance or A.state.taskBatch or A.char.taskBatch or A.state.completionKnown==false then return end
+    return plan.regionDungeons and plan.regionDungeons[map]
+end
+
+function UI.RegionDungeonText(hint)
+    local row=hint.row
+    local verb=hint.inside and "本内目标" or row.group==1 and "交付" or row.group==2 and "继续" or
+        row.pickupItem and (row.pickupItem.held and "使用物品开启" or "拾取物品开启") or "接取"
+    local info=hint.remote and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(row.position.map)
+    local where=hint.remote and ((info and info.name or "跨区").." · ") or ""
+    return hint.title.." · "..(hint.pre and "前置 · " or "")..where..verb.."《"..row.title.."》"
+end
+
+function UI:RegionDungeonMenu(owner,map)
+    GameTooltip:Hide()
+    local hints=self.RegionDungeonHints(map)
+    if not hints then return end
+    self:Menu(owner,function(_,menu)
+        for _,hint in ipairs(hints) do
+            local caption=hint.inside and (hint.title.." · 进本做任务") or self.RegionDungeonText(hint)
+            menu:CreateButton("副本指引 · "..caption,function()
+                if self.RegionDungeonHints(map)~=hints then A:Message("任务状态已更新，请重新选择。");return end
+                local ok,why=A.Dungeon:StartTaskBatch(hint.dungeonId,hint.row.id)
+                if ok then self.details:Hide() else A:Message(why) end
+            end)
+        end
+        local seen={}
+        for _,hint in ipairs(hints) do
+            if not seen[hint.dungeonId] then
+                seen[hint.dungeonId]=true
+                menu:CreateButton("查看"..hint.title.."任务",function()
+                    self.Dungeon.selected=hint.dungeonId;self.details:Show();self:SelectTab(4)
+                end)
+            end
+        end
+        if self.tracker and owner==self.tracker.dungeons then
+            menu:CreateButton("本级稍后提醒",function()
+                owner.dismissedLevel=A.state.level;self:RenderTracker()
+            end)
+        end
+    end)
+end
+
 function UI.DungeonReminders(state,plan)
-    if A.settings.dungeons==false or A.char.paused or A.error or state.inInstance or state.regionTarget or state.taskBatch or state.gearTarget then return {} end
+    if A.settings.dungeons==false or A.char.paused or A.error or state.inInstance or state.taskBatch or state.gearTarget then return {} end
+    if state.regionTarget then return UI.RegionDungeonHints(state.regionTarget.map) or {} end
     return plan.dungeonChoices or (plan.suggestedDungeon and {plan.suggestedDungeon}) or {}
 end
 
@@ -1241,6 +1288,7 @@ function UI:CreateTracker()
             local ok,why=A.Selection:Automatic()
             if not ok then A:Message(why) end
             self:RenderTracker()
+        elseif A.state.regionTarget then self:RegionDungeonMenu(T.dungeons,A.state.regionTarget.map)
         else self:DungeonReminderMenu(T.dungeons) end
     end)
     T.dungeons:SetScript("OnEnter",function()
@@ -1252,6 +1300,15 @@ function UI:CreateTracker()
         end
         GameTooltip:SetText("副本建议")
         local candidate=T.dungeons.candidate
+        if candidate and candidate.row then
+            GameTooltip:SetText(self.RegionDungeonText(candidate))
+            local row=candidate.row
+            local p=row.position or {}
+            local detail=row.pickupItem and row.pickupItem.text or p.travelHint or p.entityName
+            if detail then GameTooltip:AddLine(detail,1,1,1,true) end
+            GameTooltip:AddLine("点击查看全部提示。选择指引后切换为副本行程。",unpack(palette.gold))
+            GameTooltip:Show();return
+        end
         if candidate and candidate.recommendation then
             GameTooltip:AddLine(candidate.recommendation.." · 当前可做 "..candidate.availableTasks.."项",1,1,1,true)
         end
@@ -1947,8 +2004,9 @@ function UI:RenderTracker(along)
     T.dungeons.candidate=suggested
     local batch=A.char.taskBatch
     local dungeon=batch and A.DungeonCatalog and A.DungeonCatalog.entries[batch.id]
-    T.dungeons.heading:SetText(batch and ("副本行程"..(dungeon and " · "..dungeon.title or "")) or ("副本建议 · "..#dungeons.."处  >"))
-    T.dungeons.text:SetText(batch and "返回正常练级  >" or suggested and
+    T.dungeons.heading:SetText(batch and ("副本行程"..(dungeon and " · "..dungeon.title or "")) or
+        state.regionTarget and ("本区副本任务 · "..#dungeons.." 项  >") or ("副本建议 · "..#dungeons.."处  >"))
+    T.dungeons.text:SetText(batch and "返回正常练级  >" or suggested and suggested.row and self.RegionDungeonText(suggested) or suggested and
         (self:Icon("entry",16).." "..suggested.title.." · "..dungeonRewardSummary(suggested)..
         (suggested.recommendation and " · "..suggested.recommendation or "")) or "")
     local bag=A.settings.rewardAdvice~=false and A.Gear and A.Gear.BagUpgrade(state,A.char.ignoredGear) or nil
@@ -2843,6 +2901,11 @@ function UI:LayoutTracker()
     if T.gear:IsShown() or T.camp:IsShown() or cardBodyH>0 then childHeight=childHeight+spacing.tight*scale end
     local clipped=math.max(0,childHeight-preceding-({compact=100,normal=200,expanded=280})[density]*scale)
     local bottom=travelling and childHeight+gap or layoutItinerary(childHeight)
+    local regional=not batch and A.state.regionTarget and T.dungeons:IsShown()
+    if regional then
+        T.dungeons:ClearAllPoints();T.dungeons:SetPoint("TOPLEFT",0,-bottom)
+        bottom=bottom+T.dungeons:GetHeight()+gap
+    end
     local function sectionHeading(rule,label,visible)
         rule:SetShown(visible);label:SetShown(visible)
         if not visible then return end
@@ -2894,7 +2957,7 @@ function UI:LayoutTracker()
         T.region:SetHeight(height);bottom=bottom+height+gap
     end
     for _,notice in ipairs({T.career,T.dungeons}) do
-        if notice:IsShown() and (notice~=T.dungeons or not batch) then
+        if notice:IsShown() and (notice~=T.dungeons or not (batch or regional)) then
             notice:ClearAllPoints();notice:SetPoint("TOPLEFT",0,-bottom)
             bottom=bottom+notice:GetHeight()+gap
         end

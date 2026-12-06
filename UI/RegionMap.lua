@@ -13,10 +13,17 @@ local function mapName(map)
     return info and info.name or ("地图 #"..map)
 end
 
-local function regionLocations(entry,home,stats,filter)
+local function regionLocations(entry,home,stats,filter,hints)
     local data=A.Data
     local state=setmetatable({browseMap=home,objectiveTargets={}},{__index=A.state})
     local maps,locations,seen={[home]={}},{},{}
+    local dungeonNames={}
+    for _,hint in ipairs(hints or {}) do
+        if not (hint.remote or hint.inside) then
+            local id=hint.row.id
+            dungeonNames[id]=(dungeonNames[id] and dungeonNames[id].."、" or "")..hint.title
+        end
+    end
     local function add(q,key)
         if not q or seen[q.id] or (filter and filter~=key) or (key=="done" and not filter) then return end
         seen[q.id]=true
@@ -46,6 +53,7 @@ local function regionLocations(entry,home,stats,filter)
             local location=string.format("%s  %.1f, %.1f",name,p.x*100,p.y*100)
             if p.approximate then location=location.." · "..(p.sourceKind=="patrol" and "巡逻" or "参考位置") end
             local label=phase.label.." · "..title
+            if dungeonNames[q.id] then label=dungeonNames[q.id].." · "..label end
             if goalName then label=label.." · "..goalName end
             if blocked then label=label.." · "..blocked end
             maps[p.map]=maps[p.map] or {}
@@ -90,6 +98,13 @@ local function regionLocations(entry,home,stats,filter)
                     add(data:GetQuest(id),live and (live.ready and "ready" or "active") or "open")
                 end
             end
+        end
+    end
+    -- Supplement pins from dungeon log categories without changing zone totals.
+    for _,hint in ipairs(hints or {}) do
+        local row=hint.row
+        if dungeonNames[row.id] and not seen[row.id] then
+            add(data:GetQuest(row.id,state),phaseOrder[row.group])
         end
     end
     return maps,locations
@@ -264,6 +279,8 @@ function B:RegionMapTitle(entry,stats,filter)
         view.canvas=CreateFrame("Frame",nil,view)
         view.canvas.pins,view.canvas.tiles={},{}
         view.note=UI:Text(view,"guideNote",UI.colors.muted)
+        view.dungeons=UI:ListButton(view,"",1,function(owner) UI:RegionDungeonMenu(owner,view.home) end,"guideNote")
+        view.dungeons.text:ClearAllPoints();view.dungeons.text:SetPoint("LEFT",10,0)
         view:RegisterEvent("MAP_EXPLORATION_UPDATED")
         view:SetScript("OnEvent",function()
             view.canvas.map=nil
@@ -271,8 +288,10 @@ function B:RegionMapTitle(entry,stats,filter)
         end)
     end
     if home~=view.home or view.filter~=filter then view.shownMap=home end
-    if home~=view.home or view.zone~=entry.catalogZone or view.region~=entry.region or view.revision~=A.state.revision or view.filter~=filter then
-        view.maps,view.locations=regionLocations(entry,home,stats,filter)
+    local hints=UI.RegionDungeonHints(home)
+    if view.hints~=hints or home~=view.home or view.zone~=entry.catalogZone or view.region~=entry.region or view.revision~=A.state.revision or view.filter~=filter then
+        view.hints=hints
+        view.maps,view.locations=regionLocations(entry,home,stats,filter,hints)
         view.filter=filter
         view.mapIDs,view.counts={},{}
         for map,rows in pairs(view.maps) do
@@ -302,10 +321,20 @@ function B:ShowRegionMap(top)
     local rows,width,gap=view.maps[map],self.info:GetWidth(),UI.metrics.gap*UI:FontScale()
     view:SetPoint("TOPLEFT",0,-top);view:SetWidth(width);view:Show()
     local y=0
+    local hints=map==view.home and view.hints
+    local button=view.dungeons
+    button:SetShown(not not hints)
+    if hints then
+        button:SetPoint("TOPLEFT");button.text:SetWidth(width-20)
+        local label=UI.RegionDungeonText(hints[1])
+        button.text:SetText("|cff"..UI.hex.gold.."副本任务 · "..#hints.." 项|r    "..label.."  >")
+        button:SetSize(width,button.text:GetStringHeight()+gap)
+        y=button:GetHeight()+gap
+    end
     local canvas=view.canvas
     local height=drawArt(canvas,map,width)
     canvas:SetPoint("TOPLEFT",view,"TOPLEFT",0,-y);canvas:SetShown(height>0)
-    if height>0 then placePins(canvas,rows,canvas:GetWidth(),height);y=height end
+    if height>0 then placePins(canvas,rows,canvas:GetWidth(),height);y=y+height end
     local note=height==0 and "底图暂不可用，可在列表查看地点" or #rows==0 and "本图暂无符合条件的任务点"
     view.note:SetShown(not not note)
     if note then

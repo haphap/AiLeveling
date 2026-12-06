@@ -23,7 +23,7 @@
     </td>
     <td width="65%" valign="top" align="center">
       <a href="https://github.com/haphap/AiLeveling/blob/main/docs/images/plan.png"><img src="https://raw.githubusercontent.com/haphap/AiLeveling/main/docs/images/plan.png" width="640" alt="从任务链接打开的单项任务详情"></a>
-      <br><b>查看任务详情。</b><br>点击任务名称可查看目标、奖励和任务原文。在「练级区域」选中地图并点击「开始区域规划」，优先安排本区可接取、推进和交付的任务。本区暂时没有可执行的步骤时，任务栏会标明相关的跨区前置、目标或交付。
+      <br><b>查看任务详情。</b><br>点击任务名称可查看目标、奖励和任务原文。在「练级区域」选中地图并点击「开始区域规划」，优先安排本区可接取、推进和交付的任务。本区暂时没有可执行的步骤时，任务栏会标明相关的跨区前置、目标或交付。区域地图上方和规划中的任务栏还会提示本区可顺手完成的副本任务，以及本区副本缺少的前置。点击提示可查看清单，选择「副本指引」才会切换行程。
     </td>
   </tr>
 </table>

@@ -738,8 +738,9 @@ function P.Build(state, data, options)
     if region and not result.best and not result.fallback then
         result.fallback={kind="selectionBlocked",title=region.title.." · "..regionStatus,text="在练级区域页可结束区域规划，恢复自动练级。"}
     end
-    if not region and A.Dungeon.SuggestTaskBatch then
-        local suggested,choices=A.Dungeon.SuggestTaskBatch(state,data,options)
+    if A.Dungeon.SuggestTaskBatch then
+        local suggested,choices,regions=A.Dungeon.SuggestTaskBatch(state,data,options)
+        result.regionDungeons=regions
         result.suggestedDungeon=result.suggestedDungeon or suggested
         result.dungeonChoices=choices
         local outdoor=result.taskQueue

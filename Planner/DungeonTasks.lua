@@ -404,9 +404,9 @@ local function belongsInTrip(row,state)
         (row.allowed and state.quests[row.id]~=nil or D.CanContinueTask(row))
 end
 
--- Show one actionable outdoor step, not every locked descendant of the same quest.
-function D.EntrancePreparation(d,state,data)
-    local rows,steps=D.Tasks(d,state,data,nil,true,true)
+-- The entrance notice and the region page must agree on the current prerequisite,
+-- including chains catalogued under a different zone.
+local function outdoorSteps(rows,steps,state,data,visit)
     local required={}
     for _,row in ipairs(rows) do
         if belongsInTrip(row,state) then
@@ -414,21 +414,81 @@ function D.EntrancePreparation(d,state,data)
             for _,id in ipairs(row.preparation or {}) do required[id]=true end
         end
     end
-    local pickup,direct
+    local first,pickup,direct
     for _,row in ipairs(steps) do
         local p=row.position
         if row.allowed and not row.requireCheck and p and not p.areaOnly and
             not D.TaskInstance(p,state,data,row.areaId) and not D.TaskPvP(p,state,data,row.areaId) then
-            if required[row.id] and row.relation~="inside" then return row,true end
+            local pre=required[row.id] and row.relation~="inside"
+            if pre then first=first or row end
             if row.group==3 and not row.lowValue and not state.completed[row.id] then
                 local q=data:GetQuest(row.id,state)
                 if q and (next(q.preQuestGroup or {}) or next(q.preQuestSingle or {})) then pickup=pickup or row end
                 local areas=A.DungeonCatalog.objectiveAreas
                 if q and not q.repeatable and (row.relation=="inside" or areas and areas[row.id]) then direct=direct or row end
             end
+            if visit and (pre or not row.lowValue and (row.group<=2 or not state.completed[row.id])) then visit(row,pre) end
         end
     end
-    return pickup or direct
+    return first or pickup or direct,first~=nil
+end
+
+function D.EntrancePreparation(d,state,data)
+    local rows,steps=D.Tasks(d,state,data,nil,true,true)
+    return outdoorSteps(rows,steps,state,data)
+end
+
+-- Index optional stops separately: never put a remote dungeon in the user's
+-- outdoor queue or count its XP twice in the geographic quest catalogue.
+local function regionStops(maps,d,rows,state,data,appropriate)
+    local gates,localStops={},{}
+    local function gate(area)
+        local map=data.maps and data.maps[area]
+        if map then gates[map]=true end
+    end
+    gate(d.entryArea)
+    for _,entry in ipairs(d.entrances or {}) do gate(entry[1]) end
+    local function add(map,row,pre,remote,inside)
+        if not map then return end
+        local list=maps[map] or {}
+        maps[map]=list
+        list[#list+1]={dungeonId=d.id,title=d.title,row=row,pre=pre,remote=remote,inside=inside,gate=gates[map]}
+    end
+    local steps=currentSteps(rows,state,data)
+    local function eligible(row)
+        return state.quests[row.id] or appropriate
+    end
+    local nextRow,pre=outdoorSteps(rows,steps,state,data,function(row,required)
+        if not eligible(row) then return end
+        local map=row.position.map
+        if map then localStops[map]=true;add(map,row,required) end
+    end)
+    local inside
+    for _,row in ipairs(steps) do
+        if row.allowed and row.group==2 and D.TaskInstance(row.position,state,data,row.areaId)==d then
+            inside=row;break
+        end
+    end
+    for map in pairs(gates) do
+        if nextRow and eligible(nextRow) and nextRow.position.map~=map and (pre or not localStops[map]) then
+            add(map,nextRow,pre,true)
+        elseif not localStops[map] and inside then add(map,inside,false,false,true) end
+    end
+end
+
+local function regionRank(x)
+    if x.inside then return 6 end
+    if not x.remote and x.row.group==1 then return 1 end
+    if x.gate and x.pre then return x.remote and 3 or 2 end
+    if x.remote then return 7 end
+    return x.pre and 4 or 5
+end
+
+local function regionOrder(a,b)
+    local x,y=regionRank(a),regionRank(b)
+    if x~=y then return x<y end
+    if a.dungeonId~=b.dungeonId then return a.dungeonId<b.dungeonId end
+    return taskOrder(a.row,b.row)
 end
 
 local function levelingPenalty(low)
@@ -463,7 +523,7 @@ end
 -- Recommend a task group before the player opens the dungeon tab.
 function D.SuggestTaskBatch(state,data,options)
     if not options.dungeons or state.inInstance or state.taskBatch or state.gearTarget then return end
-    local candidates,targets={},{}
+    local candidates,targets,regions={},{},{}
     for _,d in pairs(D.Catalog()) do
         if d.reference then
             local range=A.DungeonCatalog.recommendedLevels and A.DungeonCatalog.recommendedLevels[d.instanceId]
@@ -475,7 +535,10 @@ function D.SuggestTaskBatch(state,data,options)
             local rows,current={},{}
             local ongoing=false
             local insideTurnInXP=0
-            for _,row in ipairs(D.Tasks(d,state,data,targets)) do
+            local all=D.Tasks(d,state,data,targets,state.regionTarget~=nil)
+            regionStops(regions,d,all,state,data,not above and (not below or state.level>=range[1]-2))
+            -- An explicit region has its own route. Only collect hints for the map and HUD.
+            for _,row in ipairs(not state.regionTarget and all or {}) do
                 if not row.lowValue and not row.requireCheck and row.group~=5 and D.CanContinueTask(row) then
                     local later=row.group~=1 and (row.questLevel or state.level)>state.level+2
                     local prepare=false
@@ -548,6 +611,7 @@ function D.SuggestTaskBatch(state,data,options)
         end
         coroutine.yield()
     end
+    for _,list in pairs(regions) do table.sort(list,regionOrder) end
     table.sort(candidates,function(a,b)
         if a.priority~=b.priority then return a.priority<b.priority end
         if a.ongoing~=b.ongoing then return a.ongoing end
@@ -569,7 +633,7 @@ function D.SuggestTaskBatch(state,data,options)
         end
         if best>1 then table.insert(candidates,1,table.remove(candidates,best)) end
     end
-    return candidates[1],candidates
+    return candidates[1],candidates,regions
 end
 
 function D:ContinueTask(d,id,currentOnly)
@@ -903,7 +967,7 @@ function D.TaskBatchChoices(state,data)
         choice.preparingQuest=roots[choice.questId]
         choice.dungeonPreparation=members[choice.questId] and members[choice.questId].relation=="preparation"
         if levelingPenalty(choice.lowValue) then
-            if choice.preparingQuest or choice.dungeonPreparation then choice.lowValue=nil
+            if choice.preparingQuest or choice.dungeonPreparation or choice.questId==batch.entryQuest then choice.lowValue=nil
             else detours[#detours+1]=choice end
         end
         if not (choice.lowValue or choice.entryBlocked or choice.acceptBlocked or choice.requireCheck) then hasStep=true end
@@ -1130,7 +1194,7 @@ end
 function D.TaskBatchStage(choices,state,data)
     local selected,reason=afterExit(choices,state,data)
     if selected then return selected,reason end
-    -- A click on the entrance notice commits to the displayed outdoor step.
+    -- A click on an entrance or region hint commits to the displayed outdoor step.
     -- Keep the whole batch, releasing the priority on hand-in or entry.
     local entry=not state.inInstance and state.taskBatch and state.taskBatch.entryQuest
     if entry then

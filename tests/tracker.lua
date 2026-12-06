@@ -52,6 +52,12 @@ test("选区追踪区分本地任务与跨区前置，手动导航不冒用区�
     B.state.regionTarget={map=1,title="辛特兰"}
     B.plan.fallback=B.action
     B.UI:RenderTracker();eq(label:GetText(),"区域规划 · 辛特兰")
+    local reminder=B.UI.tracker.dungeons
+    B.plan.regionDungeons={[1]={{title="祖尔法拉克",dungeonId="zf",pre=true,row={id=5,title="枯木巨魔的牢笼",group=3}}}}
+    B.UI:RenderTracker();assert(reminder:IsShown() and reminder.text:GetText():find("枯木巨魔的牢笼",1,true))
+    reminder:Click();assert(B.menu["查看祖尔法拉克任务"]);eq(B.char.taskBatch,nil)
+    B.state.regionTarget.map=3;B.UI:RenderTracker();assert(not reminder:IsShown())
+    B.state.regionTarget.map=1
     B.action.position.map=2;B.plan.preparingQuest={id=3,title="后续任务"}
     B.UI:RenderTracker();eq(label:GetText(),"跨区前置 · 辛特兰")
     B.Navigation.manual={};B.UI:RenderTracker();eq(label:GetText(),"当前追踪")

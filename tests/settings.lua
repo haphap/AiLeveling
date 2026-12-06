@@ -164,6 +164,32 @@ test("区域统计下的地图和列表联动，按当前任务阶段更新位�
     assert(ready.x<active.x and active.x<offer.x)
     chart.legend[3].scripts.OnClick()
     assert(not offer:IsShown() and not view.canvas.pins[4]:IsShown())
+    -- The current filter also applies to supplementary dungeon pins. The
+    -- regional total must not absorb the dungeon's own log category.
+    local extra={id=11,group=3,title="巨龙日记",position={map=1,x=.4,y=.2}}
+    q[11]=F.Quest(11);q[11].title=extra.title
+    local original=B.Data.Target
+    function B.Data:Target(quest,...)
+        if quest.id==11 then return extra.position end
+        return original(self,quest,...)
+    end
+    local hint={title="奥卡兹监狱",dungeonId="prison",row=extra}
+    B.plan={revision=B.state.revision,regionDungeons={[1]={hint}}}
+    browser:Detail()
+    assert(view.dungeons:IsShown() and view.dungeons.text:GetText():find("巨龙日记",1,true))
+    eq(view.locations[11],nil)
+    chart.legend[3].scripts.OnClick()
+    assert(view.locations[11]);eq(#browser.selected.catalogZone.quests,9)
+    assert(view.maps[1][#view.maps[1]].label:find("奥卡兹监狱",1,true))
+    local batch
+    B.Dungeon.StartTaskBatch=function(_,id,quest) batch={id,quest};return true end
+    view.dungeons:Click();eq(batch,nil)
+    local start=B.menu["副本指引 · "..B.UI.RegionDungeonText(hint)].callback
+    B.state.revision=B.state.revision+1;B.Message=function() end;start();eq(batch,nil)
+    browser:Detail();assert(not view.dungeons:IsShown());eq(view.locations[11],nil)
+    B.plan.revision=B.state.revision;browser:Detail()
+    view.dungeons:Click();B.menu["副本指引 · "..B.UI.RegionDungeonText(hint)].callback()
+    eq(batch[1],"prison");eq(batch[2],11)
     C_Map,C_MapExplorationInfo=oldMap,oldExploration;B.finish()
 end)
 

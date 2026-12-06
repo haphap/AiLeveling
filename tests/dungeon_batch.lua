@@ -79,6 +79,28 @@ run("副本分区入口和庄园子区域可触发提示，离开后恢复",func
     eq(B.Dungeon.NearEntrance(s,data),nil)
     DF_NS,GetSubZoneText=old,sub
 end)
+run("区域规划按实际地点提示副本前置、交付及异地接取，不改区内路线",function()
+    local B,s,data,_,d=fixture()
+    d.entrances={{200,20,30}}
+    data.maps[200]=4
+    s.regionTarget={map=1,title="野外",ids={4}}
+    local function hints()
+        local result=plan(s,data,B.settings,B)
+        eq(result.fallback.questId,4);eq(result.suggestedDungeon,nil)
+        return result.regionDungeons
+    end
+    local maps=hints()
+    eq(maps[1][1].row.id,3);assert(maps[1][1].pre)
+    eq(maps[3][1].row.id,2);eq(maps[4][1].row.id,3);assert(maps[4][1].remote)
+    s.quests[3]={objectives={}};eq(hints()[1][1].row.group,2)
+    s.quests[3].ready=true;eq(hints()[1][1].row.group,1)
+    s.quests[3]=nil;s.completed[3]=true;eq(hints()[1][1].row.id,1)
+    s.skipped[2]="ignored";eq(hints()[3],nil)
+    s.quests[1]={objectives={}};assert(hints()[4][1].inside)
+    s.quests[1].ready=true;eq(hints()[1][1].row.group,1)
+    s.quests[1]=nil;s.completed[1]=true;eq(next(hints()),nil)
+    B.settings.dungeons=false;eq(hints(),nil)
+end)
 run("点击入口提示先执行指定前置，交付后保留整组并解除优先",function()
     local B,s,data,_,d=fixture()
     s.position={map=3,x=.2,y=.3}
