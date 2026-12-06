@@ -517,6 +517,8 @@ local function nearerSource(state,point,distance,best,bestDistance,preferredMap)
         return distance and (not bestDistance or distance<bestDistance)
     end
     local travel=state.routeState or state
+    local region=travel.regionTarget
+    if region and (point.map==region.map)~=(best.map==region.map) then return point.map==region.map end
     if state.position and travel.runSpeed and travel.clientVersion and not travel.inInstance and
         not point.areaOnly and not best.areaOnly and A.Flights and A.Flights.Routes and
         A.Travel.Separated(point,best,A.Navigation) then

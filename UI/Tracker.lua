@@ -534,7 +534,6 @@ function UI.TrackerModel(state,plan,action,paused,along)
     elseif plan.serviceDeferred then model.hint=plan.serviceDeferred
     elseif plan.taskBatch and plan.taskBatch.waiting then model.hint="等队时先做附近任务；队伍就绪后继续副本"
     elseif plan.taskBatch then model.hint=plan.taskBatch.title.." · 任务安排剩余 "..plan.taskBatch.remaining.." 项"
-    elseif state.regionTarget then model.hint="区域规划 · "..state.regionTarget.title
     elseif state.locked and action and state.locked==action.questId then model.hint="按你锁定的任务继续" end
     if action and action.kind=="objective" and A.Data and A.Data.DungeonObjectiveStep then
         model.dungeonStep=A.Data:DungeonObjectiveStep(action.questId,state)
@@ -1971,7 +1970,11 @@ function UI:RenderTracker(along)
     T.foldedArea=zone~=T.foldedLocation and zone or ""
     T.foldedCount=A.char.paused and "已暂停" or ("已接 %d 项"):format(count)
     local nextStep,nextId,nextTitle=model.nextStep,model.nextId,model.nextTitle
-    T.focusLabel:SetText("当前追踪")
+    local region=state.regionTarget
+    local goal=plan.fallback
+    local outside=region and goal and goal.questId and goal.position and goal.position.map~=region.map
+    local label=outside and (plan.preparingQuest and "跨区前置" or goal.kind=="turnin" and "跨区交付" or "跨区任务") or "区域规划"
+    T.focusLabel:SetText(region and not A.Navigation.manual and (label.." · "..region.title) or "当前追踪")
     local statusTag=model.questId and (model.kind=="objective" and current and not current.ready and "进行中" or self.QuestStatus(state,model.questId,plan))
         or (model.kind=="flight" and "交通中") or ""
     T.primaryLabel:SetText(statusTag)

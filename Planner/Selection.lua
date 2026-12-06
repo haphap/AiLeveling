@@ -79,12 +79,17 @@ function S:StartRegion(entry)
     local visit=entry.region
     local map=entry.map or visit and visit.map
     if not map then return false,"没有区域资料" end
-    local ids={}
+    -- The region page also shows work catalogued elsewhere with a stop on this map.
+    local ids,seen={},{}
+    local function add(id)
+        if id and not seen[id] then ids[#ids+1]=id;seen[id]=true end
+    end
     if entry.catalogZone then
-        for _,q in ipairs(entry.catalogZone.quests) do ids[#ids+1]=q.id end
-    elseif visit then
-        for _,c in ipairs(visit.choices) do ids[#ids+1]=c.questId end
-        for _,r in ipairs(visit.revisit or {}) do ids[#ids+1]=r.choice.questId end
+        for _,q in ipairs(entry.catalogZone.quests) do add(q.id) end
+    end
+    if visit then
+        for _,c in ipairs(visit.choices or {}) do add(c.questId) end
+        for _,r in ipairs(visit.revisit or {}) do add(r.choice.questId) end
     end
     if #ids==0 then return false,"本区没有收录任务" end
     return selectLeveling({map=map,title=entry.title,ids=ids})

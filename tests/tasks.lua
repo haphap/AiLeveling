@@ -206,6 +206,13 @@ test("接交点目标分布与物品来源按跨区域直线距离选择",functi
     end}}
     local s=F.State();s.position={map=1,x=0,y=0.5}
     eq(B.Data:Target({id=1},s).map,2)
+    s.regionTarget={map=1}
+    eq(B.Data:Target({id=1},s).map,1)
+    eq(B.Data:Target({id=1},s,2).map,2)
+    local _,selected=B.Data:ReferenceObjectiveTargets({id=1},s)
+    eq(selected[1].map,1);eq(selected[3].map,1)
+    s.quests[1]={ready=true};eq(B.Data:Target({id=1},s).map,1)
+    s.quests[1]=nil;s.regionTarget=nil
     local observed={map=1,x=0.7,y=0.5,entityKind="npc",entityId=12,approximate=true}
     s.questOffers={[12]={[1]={nativeOffer=observed}}}
     eq(B.Data:Target({id=1},s).entityId,11)

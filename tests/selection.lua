@@ -84,6 +84,38 @@ test("整区规划从跨区前置接续到下一项，保留忽略并可退出",
     state.completed[3]=true;assert(check(nil,"selectionBlocked").fallback.title:find("已收尾",1,true))
     B.Selection:Automatic();eq(state.regionTarget,nil);eq(B.char.regionTarget,nil)
 end)
+test("选区先做区内可定位的任务，跨区前置不会占住本轮导航",function()
+    local B=fixture()
+    local s,data=B.state,B.Data
+    B.indexReady=true
+    data:GetQuest(2).preQuestGroup={1}
+    s.quests[1]={ready=true,objectives={}}
+    local point={[1]=1,[2]=2,[3]=2}
+    data.Target=function(_,q) return point[q.id] and {map=point[q.id],x=0.2,y=0.2} end
+    local entry={map=2,title="目标区域",catalogZone={quests={data:GetQuest(2),data:GetQuest(3)}}}
+    assert(B.Selection:StartRegion(entry))
+    local function check(id,kind)
+        local p=plan(s,data)
+        eq(p.fallback.questId,id);eq(p.fallback.kind,kind)
+        eq(p.taskOrder[1].questId,id)
+    end
+    check(3,"accept")
+    s.position.map=2;s.quests[3]={objectives={}};check(3,"objective")
+    s.quests[3].ready=true;check(3,"turnin")
+    s.quests[3]=nil;s.completed[3]=true;check(1,"turnin")
+    s.quests[1]=nil;s.completed[1]=true;check(2,"accept")
+    s.quests[3]={objectives={}};s.completed[3]=nil;point[3]=nil
+    check(2,"accept")
+    point[3]=2;s.quests[3]=nil;s.questCount=s.questLimit
+    s.completed[1]=nil;s.quests[1]={ready=true,objectives={}}
+    check(1,"turnin")
+    entry.catalogZone.quests={data:GetQuest(2)}
+    entry.region={choices={{questId=2},{questId=3}},revisit={}}
+    assert(B.Selection:StartRegion(entry));eq(#s.regionTarget.ids,2)
+    s.questCount=1;check(3,"accept")
+    s.position.map=1
+    B.Selection:Automatic();check(1,"turnin")
+end)
 test("列表选中真实任务后统一检查时效，副本须明确接受",function()
     local B=fixture();assert(loadfile("UI/Main.lua"))("AiLeveling",B)
     assert(loadfile("UI/Plan.lua"))("AiLeveling",B)

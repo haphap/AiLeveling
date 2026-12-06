@@ -538,10 +538,22 @@ local function regionChoices(target,state,data,options)
     end
     table.sort(ids)
     local choices=P.TaskChoices(state,data,ids,true,options)
-    for _,choice in ipairs(choices) do choice.preparingQuest=parents[choice.questId] end
+    -- Choose the map before optimizing travel. Otherwise an accepted prerequisite
+    -- elsewhere can displace every available pickup in the selected region.
+    local localSteps={}
+    for _,choice in ipairs(choices) do
+        choice.preparingQuest=parents[choice.questId]
+        local action=choice.actions[1]
+        local point=action.position
+        if point and point.map==target.map and not point.areaOnly and
+            not (choice.requireCheck or choice.entryBlocked or choice.acceptBlocked or choice.lowValue or
+                A.TaskGuide and A.TaskGuide.ItemGainBlocked(action,state)) then
+            localSteps[#localSteps+1]=choice
+        end
+    end
     local status=remaining==0 and "区域任务已收尾" or
         ("尚余 "..remaining.." 项 · "..(reason or "请查看任务的接取条件和目标位置"))
-    return choices,status
+    return #localSteps>0 and localSteps or choices,status
 end
 
 function P.Build(state, data, options)

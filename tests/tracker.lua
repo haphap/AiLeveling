@@ -18,6 +18,17 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("选区追踪区分本地任务与跨区前置，手动导航不冒用区域标题",function()
+    local B=ready()
+    local label=B.UI.tracker.focusLabel
+    B.state.regionTarget={map=1,title="辛特兰"}
+    B.plan.fallback=B.action
+    B.UI:RenderTracker();eq(label:GetText(),"区域规划 · 辛特兰")
+    B.action.position.map=2;B.plan.preparingQuest={id=3,title="后续任务"}
+    B.UI:RenderTracker();eq(label:GetText(),"跨区前置 · 辛特兰")
+    B.Navigation.manual={};B.UI:RenderTracker();eq(label:GetText(),"当前追踪")
+    B.finish()
+end)
 test("副本出本提示直接给出行动，推荐依据放在悬停说明",function()
     local B=ready()
     local U,T=B.UI,B.UI.tracker
