@@ -48,7 +48,44 @@ function N.StaleAction(action,state,plan)
     end
 end
 
+-- DungeonsForever sizes a whole batch of world quest pins at 1 / canvas scale.
+-- During a map transition it skips repainting a zero-width canvas. Let its own
+-- renderer restore both scale and anchor offsets once the canvas is usable.
+local function watchDungeonPins()
+    local module=DF_NS and DF_NS.MapModule
+    local map=WorldMapFrame
+    if N.dungeonPinHook or not (module and type(module.PaintQuestPin)=="function" and
+        type(module.SyncWorldQuestPins)=="function" and map and map.GetCanvas and map.HookScript and
+        map.IsShown and hooksecurefunc and C_Timer and C_Timer.After) then return end
+    local canvas=map:GetCanvas()
+    if not (canvas and canvas.GetScale and canvas.SetScale and canvas.GetWidth and canvas.HookScript) then return end
+    local sample,queued
+    local function check()
+        queued=nil
+        if not (sample and sample:IsShown() and map:IsShown() and map:GetCanvas()==canvas and
+            sample:GetParent()==canvas and canvas:GetWidth()>1) then return end
+        local scale=canvas:GetScale()
+        if scale>0 and math.abs(sample:GetScale()*scale-1)>.01 then
+            module.SyncWorldQuestPins()
+        end
+    end
+    local function queue()
+        if not sample or queued then return end
+        queued=true
+        C_Timer.After(0,check)
+    end
+    hooksecurefunc(module,"PaintQuestPin",function(pin,_,_,style)
+        if style=="world" and pin and pin.GetScale and pin.GetParent and pin.IsShown then sample=pin end
+    end)
+    hooksecurefunc(canvas,"SetScale",queue)
+    if map.OnCanvasScaleChanged then hooksecurefunc(map,"OnCanvasScaleChanged",queue) end
+    canvas:HookScript("OnSizeChanged",queue)
+    map:HookScript("OnShow",queue)
+    N.dungeonPinHook=true
+end
+
 function N:Initialize()
+    watchDungeonPins()
     self.hbd = LibStub and LibStub("HereBeDragons-2.0", true)
     self.hbdPins = LibStub and LibStub("HereBeDragons-Pins-2.0", true)
 end
@@ -983,6 +1020,7 @@ local function minimapTarget(position)
 end
 
 function N:DrawPins()
+    watchDungeonPins()
     syncNativeOffers()
     if self.mapAreaAction and (not isAreaTarget(self.mapAreaAction) or A.state.dead or A.char.paused or A.settings.mapTaskScope=="off") then clearMapArea() end
     self.hasHandinPins=nil

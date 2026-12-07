@@ -108,6 +108,33 @@ test("点任务标记聚焦原生地图范围，保留导航和原生选择",fun
     OpenWorldMap,QuestMapFrame_GetDetailQuestID,GameTooltip=oldOpen,oldDetail,oldTooltip
     B.finish()
 end)
+test("无限副本手册的世界任务图钉仅在地图缩放失配时重绘",function()
+    local oldDF,oldMap,oldHook,oldTimer=DF_NS,WorldMapFrame,hooksecurefunc,C_Timer
+    local B=engine()
+    local hooks,queued={},nil
+    local scale,width,applied,redraws=1/15,750,15,0
+    local function hook(_,name,fn) assert(not hooks[name]);hooks[name]=fn end
+    hooksecurefunc=hook
+    C_Timer={After=function(_,fn) assert(not queued);queued=fn end}
+    local function flush() local fn=queued;queued=nil;if fn then fn() end end
+    local canvas={GetScale=function() return scale end,SetScale=function() end,GetWidth=function() return width end,HookScript=hook}
+    local pin={GetScale=function() return applied end,GetParent=function() return canvas end,IsShown=function() return true end}
+    WorldMapFrame={GetCanvas=function() return canvas end,IsShown=pin.IsShown,HookScript=hook}
+    DF_NS={MapModule={PaintQuestPin=function() end,SyncWorldQuestPins=function()
+        redraws=redraws+1;applied=1/scale
+    end}}
+    B.Navigation:DrawPins();B.Navigation:DrawPins()
+    hooks.PaintQuestPin(pin,"locked",1)
+    hooks.SetScale();flush();eq(redraws,0)
+    hooks.PaintQuestPin(pin,"locked",1,"world")
+    scale,width=1,0
+    hooks.SetScale();flush();eq(redraws,0)
+    width=750
+    hooks.OnSizeChanged();hooks.SetScale();flush()
+    eq(redraws,1);eq(18*applied*scale,18)
+    hooks.OnShow();flush();eq(redraws,1)
+    DF_NS,WorldMapFrame,hooksecurefunc,C_Timer=oldDF,oldMap,oldHook,oldTimer
+end)
 test("同处交付与原生问号共用图标，保留行程序号和小地图",function()
     local B=setupMap()
     local nav=B.Navigation
