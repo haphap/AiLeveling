@@ -1502,7 +1502,7 @@ function UI:CreateTracker()
         self:HUDGradient(T.headerLine,"HORIZONTAL",dark,light)
     end)
     T.progressLabel=text(T.progress,"guideNote",palette.muted);T.progressLabel:SetPoint("LEFT");T.progressLabel:SetText("本级经验")
-    T.progressText=text(T.progress,"guideLabel",palette.white);T.progressText:SetPoint("RIGHT");T.progressText:SetWidth(40);T.progressText:SetJustifyH("RIGHT")
+    T.progressText=text(T.progress,"guideNote",palette.white);T.progressText:SetPoint("RIGHT");T.progressText:SetWidth(40);T.progressText:SetJustifyH("RIGHT")
     -- The secure item buttons and the freely resizable card share a fixed lower edge.
     local anchor=CreateFrame("Frame",nil,UIParent)
     self.navAnchor=anchor;anchor:SetSize(spacing.navigationWidth,48);anchor:SetClampedToScreen(true)
@@ -1920,11 +1920,6 @@ function UI:UpdateTrackerXP(state)
     if T.foldedHeader then
         T.headerLine:SetWidth(math.max(1,T.divider:GetWidth()*(T.progressRatio or 0)))
         T.headerLine:SetShown((T.progressRatio or 0)>0)
-    end
-    local digits=not capped and T.progressRatio~=nil
-    if T.progressText.useNumberFont~=digits then
-        T.progressText.useNumberFont=digits
-        self:StyleFont(T.progressText.fontEntry)
     end
     T.progressText:SetText(capped and "满级" or T.progressRatio and ("%.0f%%"):format(T.progressRatio*100) or "")
     if T.progress:GetWidth()>0 then
@@ -2994,7 +2989,8 @@ function UI:LayoutTracker()
     T.progressFill:ClearAllPoints();T.progressFill:SetPoint("BOTTOMLEFT");T.progressFill:SetSize(math.max(1,width*(T.progressRatio or 0)),4*scale)
     T.progressFill:SetShown(T.progressRatio~=nil and T.progressRatio>0)
     T.pace:ClearAllPoints()
-    T.pace:SetPoint("BOTTOMLEFT",pad,(spacing.padding+(T.progress:IsShown() and 6 or 0))*scale)
+    if T.progress:IsShown() then T.pace:SetPoint("TOPLEFT",T.progress,"TOPLEFT")
+    else T.pace:SetPoint("BOTTOMLEFT",pad,spacing.padding*scale) end
     T.pace:SetWidth(width-(T.progress:IsShown() and labelWidth+gap or 0))
     local hasFooter=not collapsed and (T.progress:IsShown() or T.pace:IsShown())
     local footerHeight=hasFooter and (spacing.padding*scale+lineHeight+gap+(T.progress:IsShown() and 6*scale or 0)) or 0
