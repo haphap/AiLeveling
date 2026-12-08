@@ -1112,6 +1112,7 @@ run("副本接取点可临时导航，乘船接取后恢复原行程",function()
     eq(B.Navigation:Current(),boat);eq(B.Navigation.Target(boat),departure);eq(B.char.taskBatch,batch)
     local manual=B.Navigation.manual
     B.Navigation:SetPlan(p);eq(B.Navigation.manual,manual);eq(B.Navigation:Sequence().index,1)
+    B.settings.arrow=false
     B.Navigation.hbd={};B.Navigation.Distance=function(_,a,b) return a.map==b.map and math.sqrt((a.x-b.x)^2+(a.y-b.y)^2)*5000 or nil end
     B.UI.SetNavigation=function() end
     B.Navigation:Update();eq(boat.atDeparture,true);eq(B.Navigation:Sequence().index,1)

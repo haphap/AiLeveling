@@ -1471,12 +1471,14 @@ test("Shortest Path 的实走步骤跟随路段更新且保留玩家改道",func
     local provider=B.ShortestPath
     local old=ShortestPathForever
     local expectedHandins,submittedTitle,renames=nil,nil,0
+    local replacement
     local calls,owner,listen,legs=0,nil,nil,{{mode="walk",text="走到地铁入口",seconds=42},{mode="tram",text="乘地铁前往铁炉堡",seconds=71}}
     ShortestPathForever={API={
         Subscribe=function(fn) listen=fn end,
         CurrentStop=function(key) return owner==key and 1 or nil end,
         JourneyState=function() return {owner=owner,busy=owner~=nil} end,
         NavigateRoute=function(key,stops)
+            if replacement then eq(owner,nil);legs=replacement end
             calls=calls+1;owner=key
             submittedTitle=stops[1].title
             eq(stops[1].map,B.action.position.map);eq(stops[1].kind,B.action.kind);assert(stops[1].hold)
@@ -1487,7 +1489,7 @@ test("Shortest Path 的实走步骤跟随路段更新且保留玩家改道",func
             eq(key,owner);eq(index,1);submittedTitle=title;renames=renames+1
         end,
         Journey=function() return {owner=owner,legs=legs,secondsLeft=113} end,
-        Cancel=function(key) eq(owner,key);owner=nil end}}
+        Cancel=function(key) eq(owner,key);owner=nil;return true end}}
     B.Navigation.Near=function() return false end
     local legacy={kind="transit",questAction=B.action}
     provider:Sync(legacy);provider:Sync(B.action)
@@ -1512,10 +1514,21 @@ test("Shortest Path 的实走步骤跟随路段更新且保留玩家改道",func
     B.state=setmetatable({},{__index=B.state});provider:Sync(B.action);eq(calls,3)
     colocated[2]=nil;B.state=setmetatable({},{__index=B.state});expectedHandins="1"
     provider:Sync(B.action);eq(calls,4)
+    -- Same hand-in, but the original crossing is already behind us.
+    assert(loadfile("Planner/Travel.lua"))("AiLeveling",B)
+    B.Navigation.Distance=function() return 403 end
+    legs={{mode="boat",text="乘船前往塞拉摩",from={map=1437,x=.047,y=.638},to={map=1445,x=.717,y=.567}}}
+    listen({replan=true})
+    replacement={{mode="walk",text="前往交付",seconds=21}}
+    B.state.position=nil;provider:Sync(B.action);eq(calls,4)
+    B.state.position={map=1445,x=.66,y=.49}
+    B.combat(true);provider:Sync(B.action);eq(calls,4);eq(owner,"AiLeveling")
+    B.combat(false);provider:Sync(B.action);provider:Sync(B.action)
+    eq(calls,5);eq(provider.journey.steps[1].title,"前往交付")
     B.char.paused=true;provider:Sync(legacy);eq(owner,nil);eq(provider.journey,nil)
     B.char.paused=false;B.state.dead=true
     owner="AiLeveling";provider:Sync(nil);eq(owner,nil)
-    owner="玩家";provider:Sync(nil);eq(owner,"玩家");eq(calls,4)
+    owner="玩家";provider:Sync(nil);eq(owner,"玩家");eq(calls,5)
     ShortestPathForever=old;B.finish()
 end)
 

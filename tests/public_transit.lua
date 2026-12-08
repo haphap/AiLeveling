@@ -161,6 +161,19 @@ test("船舶导航在码头等候跨图保持并只推进到站步骤",function(
     n:SetPlan({fallback=changed});eq(n:Current(),changed)
     n.actions={transit,goal};n.index=1;s.dead=true;n:SetPlan({fallback=goal});eq(n:Current(),nil)
     s.dead=false;eq(n:Current(),goal)
+
+    -- A portal into town can bypass both the flight to the dock and the boat.
+    s.position=legs[1].from
+    s.quests[9]={objectives={}}
+    local trip=B.Flights.Actions(route,goal,n)
+    table.insert(trip,1,{kind="transit",mode="flight",departure=s.position,position=legs[1].from})
+    B.plan={origin=s.position,revision=s.revision,travelActions=trip}
+    n:SetPlan(B.plan);n:Update()
+    s.position=nil;n:Update();eq(n.index,1)
+    s.position={map=2,x=.45,y=0};n:Update()
+    eq(n:Current(),goal);eq(n.index,3);eq(s.completed[9],nil)
+    assert(not B.Travel.ReachedCrossing(s.position,goal.position,legs[1].to,n))
+    assert(not B.Travel.ReachedCrossing({map=2,x=1,y=0},legs[1].from,{map=2,x=0,y=0},n))
     GetTime,GetPlayerFacing=oldTime,oldFacing
 end)
 end

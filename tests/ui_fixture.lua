@@ -168,7 +168,7 @@ local function setup(fullUI,daylight,nameplates)
     return B
 end
 local function setupMap()
-    local B=setup();B.Transport.FlightGate=function() end
+    local B=setup();B.Transport.FlightGate=function() end;B.Travel=A.Travel
     assert(loadfile("Navigation.lua"))("AiLeveling",B)
     local adds={world=0,mini=0}
     B.Navigation.hbdPins={IsMinimapIconOnEdge=function(_,pin) return pin.onEdge end,RemoveAllWorldMapIcons=function() end,RemoveAllMinimapIcons=function() end,

@@ -53,7 +53,7 @@ function P:Read()
         if trip and trip.owner==owner then
             local steps={}
             for _,leg in ipairs(trip.legs) do
-                steps[#steps+1]={kind=leg.mode,title=leg.text,seconds=leg.seconds}
+                steps[#steps+1]={kind=leg.mode,title=leg.text,seconds=leg.seconds,from=leg.from,to=leg.to}
                 if self.flight==nil and leg.mode~="walk" then
                     self.flight=leg.mode=="flight" and leg or false
                 end
@@ -71,6 +71,16 @@ function P:Read()
     end
     if A.Transport and A.Transport.taxiMapOpen then A.Navigation:RefreshTaxiMarker() end
     A.dirty=true
+end
+
+local function bypassedCrossing(self,state)
+    local pos=state.position
+    if not (self.owned and self.journey and pos and self.crossingMap~=pos.map) or state.onTaxi then return end
+    for _,step in ipairs(self.journey.steps) do
+        if (step.kind=="boat" or step.kind=="zeppelin" or step.kind=="tram" or step.kind=="portal") and
+            A.Travel.ReachedCrossing(pos,step.from,step.to,A.Navigation) then return true end
+    end
+    self.crossingMap=pos.map
 end
 
 function P:Sync(action)
@@ -98,7 +108,8 @@ function P:Sync(action)
     local same=sameGoal(self.goal,goal)
     local ids,key=self.handinIDs,self.handinKey
     if not same or goal and goal.kind=="turnin" and self.handinState~=state then ids,key=handins(goal,state) end
-    if same and key==self.handinKey and (goal or not api.CurrentStop(owner)) then
+    local reroute=same and goal and bypassedCrossing(self,state)
+    if not reroute and same and key==self.handinKey and (goal or not api.CurrentStop(owner)) then
         local renamed=title~=self.title
         self.title=title
         if renamed and title and self.owned and api.RenameStop then
@@ -122,7 +133,11 @@ function P:Sync(action)
     local status=api.JourneyState()
     if not status then return end
     local ours=status.owner==owner
-    self.owned,self.journey,self.flight=nil,nil,nil
+    -- Resubmitting an identical stop only relabels it in ShortestPathForever.
+    -- Release our stale route first, without taking a player's replacement route.
+    if reroute and (not ours or not api.Cancel(owner)) then return end
+    self.owned,self.journey,self.flight,self.guidancePoint=nil,nil,nil,nil
+    self.crossingMap=state.position and state.position.map
     self.goal,self.title=goal,title
     self.handinState,self.handinIDs,self.handinKey=state,ids,key
     self.waiting=goal and status.busy and not ours

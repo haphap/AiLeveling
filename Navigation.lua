@@ -119,10 +119,10 @@ function N:SetPlan(plan)
     A.QuestAssist:Update()
 end
 
-function N:Advance()
+function N:Advance(through)
     local sequence=self:Sequence()
     self.upcomingQuest=nil
-    sequence.index, self.transitDeparted = sequence.index + 1, nil
+    sequence.index, self.transitDeparted = (through or sequence.index) + 1, nil
     self:RefreshPins()
     A.QuestAssist:Update()
     A.dirty = true
@@ -212,6 +212,9 @@ function N:RouteStatus(plan,state)
     if (self.planInstance or nil)~=(state.inInstance and state.instanceId or nil) or
         plan and plan.routeFocus~=state.routeFocus then return "replaced" end
     if not (state.position and plan and plan.origin and plan.origin.map~=state.position.map) then return end
+    -- Keep the next step usable while a zone-change replan waits for movement to stop.
+    local previous=self.actions and self.actions[self.index-1]
+    if previous and previous.publicTransit and previous.position and previous.position.map==state.position.map then return end
     local step=self.actions and self.actions[self.index]
     if leveling(state) and not (step and step.publicTransit and step.atDeparture) then return "moved" end
 end
@@ -1196,8 +1199,30 @@ function N:WorldMarkerStatus()
     return #visible>0 and table.concat(visible,"，") or "未检测到距离文字"
 end
 
+-- Reconcile the travel prefix before LocalAction can discard it on zone change.
+-- A shortcut can bypass the flight to the dock as well as the boat itself.
+local function resumeCrossing(self)
+    local state=A.state
+    if not state.position or A.char.paused or state.dead or state.onTaxi or state.inInstance or
+        A.Transport and (A.Transport.tram or A.Transport.flight) or A.Hearth and (A.Hearth.cast or A.Hearth.pending) then return end
+    -- Check the first fix after a zone change, not every tick as a ship approaches shore.
+    if self.crossingMap==state.position.map then return end
+    self.crossingMap=state.position.map
+    local seq=self:Sequence()
+    if not seq.actions or not self.manual and self:RouteStatus(self.plan,state)=="replaced" then return end
+    for i=seq.index,#seq.actions do
+        local step=seq.actions[i]
+        if step.kind~="transit" then return end
+        if step.publicTransit and A.Travel.ReachedCrossing(state.position,step.departure,step.position,self) then
+            self:Advance(i)
+            return
+        end
+    end
+end
+
 function N:Update()
     syncWorldMarkers()
+    resumeCrossing(self)
     local action
     if A.ShortestPath and ShortestPathForever then
         local current=self:LocalAction()

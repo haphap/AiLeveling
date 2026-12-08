@@ -21,6 +21,15 @@ function T.Separated(from,to,navigation)
     return from and to and land(from,navigation)~=land(to,navigation)
 end
 
+-- A portal can land in town rather than on the scheduled pier. Match both
+-- the destination zone and its vicinity, never just a continent or a ferry's shared map.
+function T.ReachedCrossing(position,from,to,navigation)
+    if not (position and from and to and from.map and to.map and from.map~=to.map and position.map==to.map
+        and position.x and position.y and to.x and to.y) or T.Separated(position,to,navigation) then return false end
+    local distance=navigation:Distance(position,to)
+    return distance~=nil and distance<=600
+end
+
 function T.Walk(from,to,state,navigation)
     if not from or not to or not state then return end
     if from.map and from.map==to.map and type(from.x)=="number" and type(from.y)=="number" and
