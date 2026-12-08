@@ -112,7 +112,8 @@ local function uiFixture(quests)
     assert(loadfile("UI/Chains.lua"))("AiLeveling",B)
     B.UI.SelectTab=function() B.UI.Chains:Refresh() end
     local saved=CreateFrame;CreateFrame=function() return widget() end
-    B.UI.Chains:Create({});B.UI.Chains:Refresh()
+    B.UI.details={GetWidth=function() return 1000 end}
+    B.UI.Chains:Create(B.UI.details);B.UI.Chains:Refresh()
     B.savedCreateFrame=saved
     return B
 end

@@ -1676,31 +1676,6 @@ end
 
 local dungeonPageSize=6
 
-local function fitDungeonWindow(browser,contentHeight,insets)
-    local ui=A.UI
-    -- Leave room for the navigation buttons and character footer on short pages.
-    local height=math.min(ui.dungeonHeightLimit,math.max(520,math.ceil(contentHeight+insets)))
-    local delta=height-ui.details:GetHeight()
-    if delta==0 then return end
-    local list=browser.list
-    local oldListHeight=list:GetHeight()
-    ui.details:SetHeight(height);ui.sidebar:SetHeight(height)
-    browser.frame:SetHeight(browser.frame:GetHeight()+delta)
-    browser.info:SetHeight(height-insets)
-    list:SetHeight(oldListHeight+delta)
-    local offset=list:GetVerticalScroll()
-    local pitch=browser.rowPitch
-    if delta<0 then
-        -- A selected row near the old bottom edge should stay in sight.
-        for i=math.floor(offset/pitch)+1,math.min(#browser.filtered,math.ceil((offset+oldListHeight)/pitch)) do
-            if browser.filtered[i]==browser.selected then offset=math.max(offset,i*pitch-list:GetHeight());break end
-        end
-    end
-    offset=math.min(offset,math.max(0,browser.child:GetHeight()-list:GetHeight()))
-    if list:GetVerticalScroll()~=offset then list:SetVerticalScroll(offset) end
-    browser:DrawRows(offset)
-end
-
 function B:DungeonDetail(e)
     local width=self.info:GetWidth()
     local view=self.dungeonDetail
@@ -1844,10 +1819,8 @@ function B:DungeonDetail(e)
         A.UI:MarkChoice(button,view.tab==key)
     end
     local bodyTop=y+tabHeight+metrics.tight
-    local insets=A.UI.details:GetHeight()-self.info:GetHeight()
     local bottom=mapBottom-metrics.gap -- The map already includes a gap after its legend.
-    local available=A.UI.dungeonHeightLimit-insets
-    if not stacked and view.atlas.canvas:IsShown() then available=math.min(available,bottom) end
+    local available=self.info:GetHeight()
     local height=math.max(y+205*scale,available)-bodyTop
     view.questScroll:SetShown(not view.mapWide and view.tab~="loot")
     view.pager:Hide()
@@ -1890,7 +1863,6 @@ function B:DungeonDetail(e)
         bottom=math.max(bottom,self:DungeonLoot(view,groups,x,bodyTop,sideWidth,height))
     end
     view:SetHeight(bottom);self.infoChild:SetHeight(bottom)
-    fitDungeonWindow(self,bottom,insets)
 end
 
 function B:DungeonQuestList(view,e,width)

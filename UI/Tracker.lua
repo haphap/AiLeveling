@@ -1191,21 +1191,12 @@ function UI:CreateTracker()
     f:SetScript("OnEvent",function()
         local scale=self:WindowScale()
         f:SetScale(scale)
-        if self.details then
-            if self.details:IsShown() and self.selectedTab==4 and not self.exporting then self:SelectTab(4,true)
-            else self.details:SetScale(scale) end
-        end
+        if self.sidebar then self:LayoutDetails() end
         self:PlaceNavigation()
         self:LayoutTracker()
     end)
     f:SetResizable(true);f:SetClampedToScreen(true)
-    T.resize=CreateFrame("Button",nil,f);T.resize:SetSize(18,18);T.resize:SetPoint("BOTTOMRIGHT",-2,2)
-    T.resize.lines={}
-    for _,length in ipairs({5,10}) do
-        local line=T.resize:CreateLine(nil,"OVERLAY");line:SetThickness(1.2);line:SetColorTexture(1,1,1,0)
-        line:SetStartPoint("BOTTOMRIGHT",T.resize,-length,2);line:SetEndPoint("BOTTOMRIGHT",T.resize,-2,length)
-        T.resize.lines[#T.resize.lines+1]=line
-    end
+    T.resize=self:ResizeHandle(f)
     local function finishSizing()
         if not T.resizing then return end
         f:StopMovingOrSizing();T.resizing=nil;T.resize:SetScript("OnUpdate",nil)
@@ -1222,15 +1213,6 @@ function UI:CreateTracker()
         end)
     end)
     T.resize:SetScript("OnMouseUp",finishSizing);T.resize:SetScript("OnHide",finishSizing)
-    T.resize:SetScript("OnEnter",function()
-        for _,line in ipairs(T.resize.lines) do line:SetColorTexture(palette.gold[1],palette.gold[2],palette.gold[3],0.85) end
-        GameTooltip:SetOwner(T.resize,"ANCHOR_LEFT");GameTooltip:SetText("调整宽高")
-        GameTooltip:AddLine("按住左键拖动，松开保存尺寸",1,1,1,true);GameTooltip:Show()
-    end)
-    T.resize:SetScript("OnLeave",function()
-        for _,line in ipairs(T.resize.lines) do line:SetColorTexture(1,1,1,0) end
-        GameTooltip:Hide()
-    end)
     T.content=CreateFrame("Frame",nil,f)
     T.chapter=text(T.content,"guideNote",palette.muted);T.chapter:SetMaxLines(1)
     T.chapterRule=trackerDivider(T.content)

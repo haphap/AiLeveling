@@ -975,7 +975,8 @@ end
 function UI:Create()
     self:CreateTracker()
     self.details=CreateFrame("Frame","AiLevelingDetails",UIParent)
-    self.details:SetSize(1000,600)
+    self.details:SetResizable(true)
+    self:SizeDetails()
     self.details:SetClampedToScreen(true)
     self.detailBackground=self:PanelBackground(self.details,colors.hud,"detailTransparency")
     self.details:SetPoint("CENTER")
@@ -985,7 +986,7 @@ function UI:Create()
     self.details:SetFrameStrata("DIALOG")
     self.details:Hide()
     self.tabs = {}
-    local side=CreateFrame("Frame",nil,self.details);self.sidebar=side;side:SetSize(168,600)
+    local side=CreateFrame("Frame",nil,self.details);self.sidebar=side;side:SetSize(168,self.details:GetHeight())
     side:SetPoint("TOPLEFT",0,0)
     local sideFill=roundedFill(side,metrics.radius)
     side.fill=sideFill
@@ -1069,6 +1070,7 @@ function UI:Create()
     close:SetFrameLevel(self.Browser.frame:GetFrameLevel()+1)
     self:StyleButton(close,"secondary")
     self.detailClose=close
+    self:CreateDetailResize()
     self.selectedTab = 10
     self.inCombat=InCombatLockdown()
     self:ApplyStyle()
@@ -1094,13 +1096,15 @@ function UI:ApplyStyle()
     self:ApplyBackgrounds()
     self.frame:SetScale(self:WindowScale())
     self.frame:SetAlpha(1)
-    if self.selectedTab==4 and not self.exporting then self:SizeDetails(true)
-    else self.details:SetScale(self:WindowScale()) end
+    if self.sidebar then self:SizeDetails() end
     self.details:SetAlpha(1)
     for _,entry in ipairs(self.fonts) do
         self:StyleFont(entry)
         if entry.role=="accent" then entry.text:SetTextColor(self:Accent())
         elseif entry.color then entry.text:SetTextColor(unpack(entry.color)) end
+    end
+    if self.selectedTab==5 and self.details:IsShown() and not self.exporting then
+        self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
     end
     if self.accent then local r,g,b=self:Accent();self.accent:SetColorTexture(r,g,b,1) end
     if self.detailMark then self.detailMark:SetVertexColor(unpack(colors.gold)) end
@@ -1125,7 +1129,7 @@ function UI:ToggleDetails()
 end
 
 function UI:SizeReport()
-    local width=1000-metrics.detailInset-40
+    local width=self.details:GetWidth()-metrics.detailInset-40
     self.scrollChild:SetWidth(width);self.detailText:SetWidth(width);self.copyBox:SetWidth(width)
     self:BodyLeading(self.detailText)
     local height=math.max(380,self.detailText:GetStringHeight()+20)
@@ -1141,26 +1145,102 @@ function UI:LayoutDetailRule(width,height)
     self.detailRule:SetWidth(width)
 end
 
-function UI:SizeDetails(dungeon)
-    local width,height=1000,600
-    local scale=self:WindowScale()
-    if dungeon then
-        local screenWidth,screenHeight=UIParent:GetWidth(),UIParent:GetHeight()
-        local margin=2*metrics.guidePadding
-        -- Keep room for both catalogs and the full-width map at high UI scales.
-        scale=math.min(scale,screenWidth/(860+margin),screenHeight/(560+margin))
-        width=math.min(1260,math.floor(screenWidth/scale)-margin)
-        self.dungeonHeightLimit=math.min(680,math.floor(screenHeight/scale)-margin)
-        height=math.min(self.details:GetHeight(),self.dungeonHeightLimit)
+function UI:ResizeHandle(f,alpha)
+    local grip=CreateFrame("Button",nil,f);grip:SetSize(18,18);grip:SetPoint("BOTTOMRIGHT",-2,2)
+    grip.lines={}
+    for _,length in ipairs({5,10}) do
+        local line=grip:CreateLine(nil,"OVERLAY");line:SetThickness(1.2);line:SetColorTexture(1,1,1,alpha or 0)
+        line:SetStartPoint("BOTTOMRIGHT",grip,-length,2);line:SetEndPoint("BOTTOMRIGHT",grip,-2,length)
+        grip.lines[#grip.lines+1]=line
     end
-    self.details:SetScale(scale)
-    self.details:SetSize(width,height);self.sidebar:SetHeight(height)
-    return width
+    grip:SetScript("OnEnter",function()
+        for _,line in ipairs(grip.lines) do line:SetColorTexture(colors.gold[1],colors.gold[2],colors.gold[3],0.85) end
+        GameTooltip:SetOwner(grip,"ANCHOR_LEFT");GameTooltip:SetText("调整宽高")
+        local hint=A.settings.lockWindow and "在设置的界面显示中解除锁定后可调整" or
+            InCombatLockdown() and "战斗结束后可调整" or "按住左键拖动，松开保存尺寸"
+        GameTooltip:AddLine(hint,1,1,1,true);GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave",function()
+        for _,line in ipairs(grip.lines) do line:SetColorTexture(1,1,1,alpha or 0) end
+        GameTooltip:Hide()
+    end)
+    return grip
+end
+
+function UI:SizeDetails()
+    local frame=self.details
+    if not self.detailResizing then
+        local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
+        local margin=2*metrics.guidePadding
+        -- Keep the two settings columns and the sidebar usable even on small screens.
+        local scale=math.min(self:WindowScale(),sw/(960+margin),sh/(560+margin))
+        local width=math.max(960,math.floor(sw/scale)-margin)
+        local height=math.max(560,math.floor(sh/scale)-margin)
+        frame:SetScale(scale)
+        frame:SetResizeBounds(960,560,width,height)
+        frame:SetSize(math.min(A.settings.detailWidth or 1260,width),math.min(A.settings.detailHeight or 660,height))
+    end
+    if self.sidebar then self.sidebar:SetHeight(frame:GetHeight()) end
+    return frame:GetWidth()
+end
+
+function UI:LayoutDetails()
+    if not self.details:IsShown() then self:SizeDetails();return end
+    if self.exporting then
+        local width=self:SizeDetails()
+        self:LayoutDetailRule(width-metrics.detailInset-2*metrics.guidePadding)
+        self:SizeReport()
+    else
+        self:SelectTab(self.selectedTab,true)
+    end
+end
+
+function UI:CreateDetailResize()
+    local frame=self.details
+    local grip=self:ResizeHandle(frame,0.35)
+    self.detailResize=grip
+    grip:SetFrameLevel(self.detailClose:GetFrameLevel())
+    local startWidth,startHeight
+    local function finish()
+        if not self.detailResizing then return end
+        frame:StopMovingOrSizing()
+        self.detailResizing=nil
+        grip:SetScript("OnUpdate",nil)
+        -- Keep a temporarily screen-clamped dimension when only the other axis was dragged.
+        local width,height=frame:GetSize()
+        if width~=startWidth then A.settings.detailWidth=math.floor(width+0.5) end
+        if height~=startHeight then A.settings.detailHeight=math.floor(height+0.5) end
+        local point,_,relative,x,y=frame:GetPoint()
+        A.settings.detailPosition={point,relative,x,y}
+        self:LayoutDetails()
+    end
+    grip:SetScript("OnMouseDown",function(_,button)
+        if button~="LeftButton" or A.settings.lockWindow or InCombatLockdown() then return end
+        GameTooltip:Hide()
+        self.detailResizing=true
+        startWidth,startHeight=frame:GetSize()
+        frame:StartSizing("BOTTOMRIGHT")
+        local width,height=startWidth,startHeight
+        local elapsed=0
+        grip:SetScript("OnUpdate",function(_,dt)
+            if A.settings.lockWindow or InCombatLockdown() then finish();return end
+            -- Reflow the visible page at most ten times a second during a drag.
+            elapsed=elapsed+dt
+            if elapsed<0.1 then return end
+            elapsed=0
+            if width~=frame:GetWidth() or height~=frame:GetHeight() then
+                width,height=frame:GetSize()
+                self:LayoutDetails()
+            end
+        end)
+    end)
+    grip:SetScript("OnMouseUp",finish)
+    grip:SetScript("OnHide",finish)
 end
 
 function UI:ShowText(text,heading)
     self.details:Show(); self.Settings.frame:Hide(); self.scroll:Show()
-    self:SizeDetails(false)
+    self:SizeDetails()
     self.Browser.frame:Hide()
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
     self.detailHeading:SetText(heading or "报告");self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
@@ -1211,7 +1291,7 @@ function UI:SelectTab(index,reuse)
     end
     self.detailHeading:SetText(selected and selected.heading or "任务详情")
     local browse=questDetail or index==4 or index>=8
-    local width=self:SizeDetails(index==4)
+    local width=self:SizeDetails()
     if not browse then self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding) end
     self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(width-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
     self.Settings.frame:SetShown(index==5)

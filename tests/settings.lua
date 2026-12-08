@@ -198,7 +198,7 @@ test("区域统计下的地图和列表联动，按当前任务阶段更新位�
     C_Map,C_MapExplorationInfo=oldMap,oldExploration;B.finish()
 end)
 
-test("详细面板各页共用可见的关闭按钮，浏览内容为按钮留出空间",function()
+test("详细面板各页共享拖动调整的尺寸，浏览内容为关闭按钮留出空间",function()
     local B=setup(true)
     local U=B.UI
     local close=U.detailClose
@@ -206,14 +206,30 @@ test("详细面板各页共用可见的关闭按钮，浏览内容为按钮留�
     eq(close.text:GetText(),"×")
     eq(close:GetWidth(),close:GetHeight())
     B.Diagnostics=function() return "运行状态" end
-    B.Services={Choices=function() return {} end,CanPick=function() return false end,CurrentAutomatic=function() end}
+    B.Services={BindingStep=function() end,Choices=function() return {} end,CanPick=function() return false end,CurrentAutomatic=function() end}
     B.State.Status,B.Eligibility=A.State.Status,A.Eligibility
     U.Chains.viewport.SetHorizontalScroll=function() end
     assert(loadfile("Planner/Chains.lua"))("AiLeveling",B)
+    U.details:Show();U:SelectTab(10)
+    local grip=U.detailResize
+    B.settings.lockWindow=true;grip.scripts.OnMouseDown(grip,"LeftButton");eq(U.details.sizing,nil)
+    B.settings.lockWindow=false;grip.scripts.OnMouseDown(grip,"LeftButton")
+    eq(U.details.sizing,"BOTTOMRIGHT")
+    U.details:SetSize(1170,710);grip.scripts.OnUpdate(grip,0.1)
+    eq(U.sidebar:GetHeight(),710);eq(U.Browser.frame:GetWidth(),1170-U.metrics.detailInset-U.metrics.guidePadding)
+    grip.scripts.OnMouseUp()
+    eq(U.details.sizing,nil);eq(grip.scripts.OnUpdate,nil)
+    eq(B.settings.detailWidth,1170);eq(B.settings.detailHeight,710);eq(B.settings.detailPosition[3],25)
+    UIParent:SetSize(800,600);U.frame.scripts.OnEvent(U.frame,"UI_SCALE_CHANGED")
+    assert(U.details:GetWidth()*U.details.scale<=800 and U.details:GetHeight()*U.details.scale<=600)
+    UIParent:SetSize(1920,1080);U.frame.scripts.OnEvent(U.frame,"DISPLAY_SIZE_CHANGED")
     for id in pairs(U.tabs) do
         U.details:Show()
         U:SelectTab(id)
+        eq(U.details:GetWidth(),1170);eq(U.details:GetHeight(),710)
+        eq(U.sidebar:GetHeight(),710)
         assert(close:IsShown() and close:IsEnabled(),id)
+        if id==2 then eq(U.Chains.info:GetWidth(),1170-U.metrics.detailInset-U.metrics.guidePadding-30) end
         if U.Browser.frame:IsShown() then
             local header=U.Browser.questHeader
             local right=U.metrics.detailInset+header.point[2]+header:GetWidth()
@@ -227,6 +243,10 @@ test("详细面板各页共用可见的关闭按钮，浏览内容为按钮留�
         eq(U.details:IsShown(),false)
     end
     U:ShowText("报告内容","报告")
+    eq(U.details:GetWidth(),1170);eq(U.copyBox:GetWidth(),1170-U.metrics.detailInset-40)
+    grip.scripts.OnMouseDown(grip,"LeftButton")
+    U.details:SetSize(1100,620);grip.scripts.OnMouseUp()
+    eq(U.copyBox:GetWidth(),1100-U.metrics.detailInset-40);eq(U.copyBox:GetText(),"报告内容")
     assert(close:IsShown())
     close:Click()
     eq(U.details:IsShown(),false)
@@ -441,7 +461,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     assert(B.UI.Browser.frame:IsShown());assert(B.UI.details:IsShown())
     local book=B.UI.Browser
     local button=book.buttons[1]
-    button.text:SetText(string.rep("长任务名",10));button.text.measuredHeight=60;button:Show()
+    button.text:SetText(string.rep("长任务名",16));button.text.measuredHeight=60;button:Show()
     book:PlaceActions(0)
     eq(button.text.wordWrap,true);eq(button:GetWidth(),book.info:GetWidth());assert(button:GetHeight()>=68)
     local toggle=control(B,"quantity").button;toggle.scripts.OnClick();eq(B.settings.quantity,false);eq(toggle.checked,false)

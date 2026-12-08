@@ -5,7 +5,7 @@ A.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata
 A.defaults = { minutes = 60, dungeons = true, role = "DAMAGER",
     scale = 1, alpha = 0.94, arrow = true, pins = true, items = true, highlight = true, worldHighlight = true, scanRares = true,
     combatFold = true, learn = true, waitMinutes = 10, damageStyle = "auto",
-    fontScale=1,density="normal",lockWindow=false,trackerDocked=true,trackerWidth=0,trackerHeight=0,routes=true,minimapPins=true,mapTaskScope="all",waypointUI=true,maxSoulShards=100,
+    fontScale=1,density="normal",lockWindow=false,trackerDocked=true,trackerWidth=0,trackerHeight=0,detailWidth=1260,detailHeight=660,routes=true,minimapPins=true,mapTaskScope="all",waypointUI=true,maxSoulShards=100,
     backgroundStyle="default",trackerTransparency=6,hudTransparency=6,detailTransparency=20,
     partySync=true,autoShareQuests=false,partyAnnouncements=false,dangerMap=true,emergency=true,markTargets=true,
     distanceUnits="yards",transportHints=true,quantity=true,missingChecks=true,rewardAdvice=true,sound=false,gearPreference="nearby",autoAccept=true,autoTurnIn=true,autoGossip=true,autoTaxi=true,autoTrain=true,autoBind=true,autoSellJunk=false,targets=true,levelingStats=true }
@@ -20,7 +20,8 @@ function A:NormalizeSettings(settings)
         density={compact=true,normal=true,expanded=true},mapTaskScope={all=true,route=true,off=true},
         backgroundStyle={default=true,charcoal=true,navy=true,brown=true},
         distanceUnits={yards=true,meters=true},gearPreference={nearby=true,xp=true}}
-    local bounds={scale={0.75,1.5},alpha={0.2,1},minutes={15,240},waitMinutes={0,60},fontScale={0.85,1.2},maxSoulShards={0,100},trackerWidth={0,800},trackerHeight={0,1200}}
+    local bounds={scale={0.75,1.5},alpha={0.2,1},minutes={15,240},waitMinutes={0,60},fontScale={0.85,1.2},maxSoulShards={0,100},trackerWidth={0,800},trackerHeight={0,1200},
+        detailWidth={960,16384},detailHeight={560,16384}}
     local percent={0,100}
     bounds.trackerTransparency,bounds.hudTransparency,bounds.detailTransparency=percent,percent,percent
     settings.trackerButtonTransparency=nil

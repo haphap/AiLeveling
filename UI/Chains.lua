@@ -96,9 +96,8 @@ function UI:Create(parent)
     self.visit:SetPoint("TOPLEFT",self.viewport,"BOTTOMLEFT",490,-A.UI.metrics.gap)
     self.infoScroll,self.infoChild=A.UI:ScrollPane(self.frame)
     self.infoScroll:SetPoint("TOPLEFT",self.left,"BOTTOMLEFT",0,-A.UI.metrics.gap);self.infoScroll:SetPoint("BOTTOMRIGHT",-30,0)
-    self.viewWidth=1000-A.UI.metrics.detailInset-18-30
-    self.infoChild:SetSize(self.viewWidth,80)
-    self.info=A.UI:Text(self.infoChild,"caption");self.info:SetPoint("TOPLEFT");self.info:SetWidth(self.viewWidth)
+    self.infoChild:SetHeight(80)
+    self.info=A.UI:Text(self.infoChild,"caption");self.info:SetPoint("TOPLEFT")
     self.frame:Hide()
 end
 
@@ -221,6 +220,12 @@ function UI:Details()
 end
 
 function UI:Refresh()
+    local width=A.UI.details:GetWidth()-A.UI.metrics.detailInset-A.UI.metrics.guidePadding-30
+    local resized=width~=self.viewWidth
+    if resized then
+        self.viewWidth=width
+        self.infoChild:SetWidth(width);self.info:SetWidth(width)
+    end
     if not self.focus then
         self.focus=self:CurrentId()
         if self.focus then self.input:SetText(tostring(self.focus)) end
@@ -232,7 +237,7 @@ function UI:Refresh()
     if A.ready and self.focus and key~=self.graphKey then
         self.graph=A.Chains.Graph(self.focus,A.Data,A.state)
         self.graphKey=key;self:Draw(self.graph)
-    elseif self.graph and self.drawnScale~=math.max(1,A.UI:FontScale()) then
+    elseif self.graph and (resized or self.drawnScale~=math.max(1,A.UI:FontScale())) then
         self:Draw(self.graph)
     end
     local node=self.graph and self.graph.byId[self.focus]
