@@ -8,6 +8,8 @@ local function bagItem(state,key,link)
 end
 
 local function comparison(item,state)
+    local pair=A.Gear.PairedText(item,state)
+    if pair then return pair end
     local upgrade,reason=A.Gear.Upgrade(item,state)
     if not upgrade then return reason or "暂时无法比较" end
     local color="e3c785"
@@ -15,10 +17,6 @@ local function comparison(item,state)
         color=A.Gear.IsImprovement(upgrade) and "78d973" or upgrade.delta<0 and "eb6b61" or "a8adbd"
     end
     local text=A.Gear.UpgradeText({upgrade=upgrade},true)
-    if A.Gear.IsImprovement(upgrade) and (item.equipLoc=="INVTYPE_FINGER" or item.equipLoc=="INVTYPE_TRINKET") then
-        local ring=item.equipLoc=="INVTYPE_FINGER"
-        text=text..string.format("（%s栏 %d）",ring and "戒指" or "饰品",upgrade.slot-(ring and 10 or 12))
-    end
     return "|cff"..color..text.."|r"
 end
 
@@ -73,12 +71,14 @@ local function addScore(tip,data)
         text=comparison(item,state)
         if bag then lastBagItem,lastState,lastSnapshot,lastText=bag,state,state.gearSnapshot,text end
     end
-    local _,label,_,group,role=A.Gear.Model(state)
+    local _,label=A.Gear.Model(state)
     local note=future and (" · 需"..item.requiredLevel.."级") or ""
-    if group and role=="tank" then note=note.." · 均含生存，群拉看副目标" end
     tip:AddLine(" ")
     tip:AddLine("|TInterface\\AddOns\\AiLeveling\\Media\\gear:16:16|t AILeveling · "..(label or "当前职责")..note,0.66,0.68,0.74)
-    tip:AddLine("    "..text:gsub(" · 群体","\n    群体",1),0.90,0.90,0.94,true)
+    if not compare or (item.equipLoc~="INVTYPE_FINGER" and item.equipLoc~="INVTYPE_TRINKET") then
+        text=text:gsub(" · 群","\n    群",1)
+    end
+    tip:AddLine("    "..text,0.90,0.90,0.94,true)
 end
 
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType

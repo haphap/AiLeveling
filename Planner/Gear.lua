@@ -362,6 +362,11 @@ function G.Snapshot(state)
     local model=scenarioWeights(state,spec,isKnown,spells,multiplier,false)
     local group=scenarioWeights(state,spec,isKnown,spells,multiplier,true)
     snapshot.groupWeights=group
+    if spec.key=="prot_paladin" and spells.consecration then
+        -- The secondary-target model prices only these stats through Consecration.
+        snapshot.consecrationWeights={SPELL_POWER=group.SPELL_POWER,HOLY_DAMAGE_DONE=group.HOLY_DAMAGE_DONE,
+            HIT_RATING=group.HIT_RATING,CRIT_RATING=group.CRIT_RATING}
+    end
     local signature={}
     for stat,weight in pairs(model) do signature[#signature+1]=stat.."="..string.format("%.6f,%.6f",weight,group[stat]) end
     table.sort(signature)
@@ -550,12 +555,13 @@ function G.Loadout(replacements,state,candidateSlot)
         qualitative=true,notes=notes,label="属性评分变化"}
 end
 
-function G.Upgrade(candidate,state)
+function G.Upgrade(candidate,state,bySlot)
     local ok,reason=G.Usable(candidate,state)
     if not ok then return nil,reason end
     local best,lastReason
     local function compare(replacements,slot)
         local result,why=G.Loadout(replacements,state,slot)
+        if bySlot then bySlot[slot]=result or why end
         if not result then lastReason=why or lastReason;return end
         if best then
             local clear=G.IsImprovement(result) and #result.notes==0
@@ -684,12 +690,12 @@ function G:DismissAdvice(value)
     end
 end
 
-local scenarioLabels={tank="仇恨",healer="治疗"}
+local scenarioLabels={tank="综合",healer="治疗"}
 function G.ScoreText(score,group,role,singleDelta,groupDelta)
     if not group then return string.format("基础评分 %.2f",score) end
     local label=scenarioLabels[role] or "输出"
     local singleText=string.format("单体%s %.2f",label,score)
-    local groupText=string.format("群体%s %.2f",label,group)
+    local groupText=string.format("%s%s %.2f",role=="tank" and "群拉" or "群体",label,group)
     if groupDelta then
         singleText=singleText..string.format("（%+.2f）",singleDelta)
         groupText=groupText..string.format("（%+.2f）",groupDelta)
@@ -697,7 +703,53 @@ function G.ScoreText(score,group,role,singleDelta,groupDelta)
     return singleText.." · "..groupText
 end
 
+local function change(label,delta)
+    local color=delta>0 and "78d973" or delta<0 and "eb6b61" or "a8adbd"
+    return string.format("%s |cff%s%+.2f|r",label,color,delta)
+end
+
+function G.PairedText(item,state)
+    local ring=item.equipLoc=="INVTYPE_FINGER"
+    if not ring and item.equipLoc~="INVTYPE_TRINKET" then return end
+    local bySlot={}
+    local best,reason=G.Upgrade(item,state,bySlot)
+    if not best and not next(bySlot) then return reason end
+    local _,_,_,group,role=G.Model(state)
+    local consecration=group and state.gearSnapshot.consecrationWeights
+    local lines={}
+    if best then lines[1]=G.ScoreText(best.itemScore,best.groupScore,role) end
+    for i,slot in ipairs(G.Slots(item,state)) do
+        local old=state.equipment[slot]
+        local name=old and (old.name or old.link or ("#"..old.id)) or "空位"
+        local row=bySlot[slot]
+        local title=(ring and "戒指 " or "饰品 ")..i.." · "..name
+        if type(row)~="table" then
+            lines[#lines+1]=title.." · "..(row or reason)
+        else
+            if row==best and G.IsImprovement(row) and #row.notes==0 then
+                title=title..(old and " · |cff78d973建议替换|r" or " · |cff78d973建议装备|r")
+            end
+            lines[#lines+1]=title
+            local delta=change(group and "单体" or "评分",row.singleDelta)
+            if group then
+                delta=delta.." · "..change(role=="tank" and "群拉" or "群体",row.groupDelta)
+                if consecration then
+                    local diff=scoreItem(item,consecration,slot)-(scoreItem(old,consecration,slot) or 0)
+                    delta=delta.." · "..change("奉献仇恨",diff)
+                end
+            end
+            lines[#lines+1]=delta
+            for _,note in ipairs(row.notes) do lines[#lines+1]=note end
+        end
+    end
+    return table.concat(lines,"\n    ")
+end
+
 function G.UpgradeText(value,details)
+    if type(details)=="table" and value.item then
+        local pair=G.PairedText(value.item,details)
+        if pair then return pair end
+    end
     local upgrade=value.upgrade
     if upgrade.provisional then return "等待武器属性" end
     local verdict

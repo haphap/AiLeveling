@@ -113,7 +113,7 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     local data={lines={{type=0,leftText="头部"}}}
     link=helm.link;post(GameTooltip,data)
     eq(#lines,3);assert(lines[2]:find("AILeveling · 防骑",1,true))
-    assert(lines[3]:find("群体仇恨 19.75（+8.31） · 建议换装",1,true));eq(s.role,"TANK")
+    assert(lines[3]:find("群拉综合 19.75（+8.31） · 建议换装",1,true));eq(s.role,"TANK")
     B.UI.tracker={gear={advice={}}}
     GameTooltip.GetOwner=function() return B.UI.tracker.gear end
     lines={};post(GameTooltip,data);eq(#lines,0)
@@ -126,10 +126,35 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     local candidate=ring(3,15);candidate.instanceKey="0:2"
     s.equipment={[11]=ring(1,10),[12]=ring(2,20)};s.bagEquipment={candidate};link=candidate.link;lines={}
     post(GameTooltip,data)
-    assert(lines[3]:find("群体仇恨 15.00（+5.00） · 建议换装（戒指栏 1）",1,true));eq(#lines,3)
+    local function plain() return (lines[3]:gsub("|cff%x%x%x%x%x%x",""):gsub("|r","")) end
+    eq(#lines,3);assert(not lines[2]:find("均含",1,true))
+    assert(plain():find("戒指 1 · item:1 · 建议替换\n    单体 +5.00 · 群拉 +5.00",1,true))
+    assert(plain():find("戒指 2 · item:2\n    单体 -5.00 · 群拉 -5.00",1,true))
     s.equipment[11],s.equipment[12]=s.equipment[12],nil
     B.state=setmetatable({},{__index=s});lines={};post(GameTooltip,data)
-    assert(lines[3]:find("群体仇恨 15.00（+15.00） · 建议换装（戒指栏 2）",1,true))
+    assert(plain():find("戒指 2 · 空位 · 建议装备\n    单体 +15.00 · 群拉 +15.00",1,true))
+    -- A defensive ring improves the combined group score without gaining any threat.
+    local black=ring(17713,6)
+    black.name="黑石戒指";black.stats.ITEM_MOD_ATTACK_POWER_SHORT=20;black.stats.ITEM_MOD_HIT_RATING_SHORT=10
+    candidate.stats={ITEM_MOD_STAMINA_SHORT=13,ITEM_MOD_DEFENSE_SKILL_RATING_SHORT=3}
+    s.level=51;learned[20923]=true;s.gearSnapshot=B.Gear.Snapshot(s)
+    s.equipment={[11]=black,[12]=ring(2,20)}
+    B.state=s;lines={};post(GameTooltip,data)
+    assert(plain():find("单体综合 16.00 · 群拉综合 16.00",1,true))
+    assert(plain():find("戒指 1 · 黑石戒指\n    单体 -5.90 · 群拉 +7.15 · 奉献仇恨 -2.85",1,true),plain())
+    assert(not plain():find("建议替换",1,true))
+    eq(B.Gear.UpgradeText({item=candidate,upgrade=B.Gear.Upgrade(candidate,s)},s),lines[3]:sub(5))
+    -- The same pair with no verified Holy threat multiplier (the photographed deltas).
+    learned[25780]=false;B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
+    lines={};post(GameTooltip,data)
+    assert(plain():find("单体 -5.90 · 群拉 +8.50 · 奉献仇恨 -1.50",1,true),plain())
+    learned[25780]=true;learned[20923]=nil
+    candidate.equipLoc="INVTYPE_TRINKET";candidate.uniqueEquip=true
+    local same=ring(3,10);same.uniqueEquip=true;same.equipLoc=candidate.equipLoc
+    s.equipment={[13]=same,[14]=ring(4,8)};s.equipment[14].equipLoc=candidate.equipLoc
+    B.state=setmetatable({},{__index=s});lines={};post(GameTooltip,data)
+    assert(plain():find("饰品 1 · item:3 · 建议替换",1,true))
+    assert(plain():find("饰品 2 · item:4 · 唯一装备冲突",1,true))
     -- The Daylight bag and comparison tooltips for Hand of Righteousness and Sword of Serenity.
     s.level=38;s.gearSnapshot=B.Gear.Snapshot(s)
     local mace={id=7721,link="item:7721",instanceKey="0:2",equipLoc="INVTYPE_WEAPONMAINHAND",classID=2,
@@ -140,16 +165,16 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     s.equipment={[16]=sword,[17]={id=101,equipLoc="INVTYPE_SHIELD",stats={}}};s.bagEquipment={mace}
     B.state=s;link=mace.link;lines={"BIS 评分"};post(GameTooltip,data)
     eq(lines[1],"BIS 评分");assert(lines[3]:find("AILeveling · 防骑 · 需39级",1,true))
-    assert(lines[4]:find("单体仇恨 147.11",1,true));eq(#lines,4);eq(B.Gear.Upgrade(mace,s),nil)
+    assert(lines[4]:find("单体综合 147.11",1,true));eq(#lines,4);eq(B.Gear.Upgrade(mace,s),nil)
     info={getterName="GetInventoryItem",getterArgs={"player",16}}
-    link=sword.link;lines={};post(ShoppingTooltip1,data);assert(lines[3]:find("单体仇恨 169.50",1,true))
+    link=sword.link;lines={};post(ShoppingTooltip1,data);assert(lines[3]:find("单体综合 169.50",1,true))
     lines={};post(GameTooltip,data);eq(#lines,3)
     info={getterName="GetHyperlink"};link=nil;lines={};post(ShoppingTooltip2,{hyperlink=sword.link,lines=data.lines})
-    assert(lines[3]:find("单体仇恨 169.50",1,true))
+    assert(lines[3]:find("单体综合 169.50",1,true))
     learned[20922]=true
     s.level=40;s.gearSnapshot=B.Gear.Snapshot(s);mace.usable=true;B.state=setmetatable({},{__index=s})
     info={getterName="GetBagItem",getterArgs={0,2}};link=mace.link;lines={};post(GameTooltip,data)
-    assert(lines[3]:find("群体仇恨 20.23（+11.23） · 群体提升，单体下降",1,true));eq(#lines,3)
+    assert(lines[3]:find("群拉综合 20.23（+11.23） · 群体提升，单体下降",1,true));eq(#lines,3)
     local swap=B.Gear.Upgrade(mace,s);eq(swap.singleDelta,-22.39);eq(swap.groupDelta,11.23);eq(#swap.notes,0)
     assert(loadfile("QuestAssist.lua"))("AiLeveling",B)
     sword.usable=true
@@ -172,7 +197,7 @@ test("防骑单体与群体评分在背包、已装备和奖励中一致",functi
     eq(select(3,B.Gear.Score(mace,s)),20.23)
     learned[20116],learned[20922]=false,false;B.Gear.snapshot=nil;s.gearSnapshot=B.Gear.Snapshot(s)
     eq(B.Gear.Score(mace,s),144.69)
-    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"单体仇恨 144.69（-24.81） · 群体仇恨 7.00（-2.00） · 保留当前装备")
+    eq(B.Gear.UpgradeText({upgrade=B.Gear.Upgrade(mace,s)}),"单体综合 144.69（-24.81） · 群拉综合 7.00（-2.00） · 保留当前装备")
     s.equipment={[1]={id=51,equipLoc="INVTYPE_HEAD",stats={ITEM_MOD_STAMINA_SHORT=10}}}
     local armor={id=52,usable=true,equipLoc="INVTYPE_HEAD",stats={RESISTANCE0_NAME=1000}}
     local defensiveSwap=B.Gear.Upgrade(armor,s)
