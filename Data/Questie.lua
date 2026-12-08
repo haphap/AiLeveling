@@ -1282,6 +1282,22 @@ local function dungeonStepPoints(data,step,state)
     return {best}
 end
 
+-- Only a resolved object drop identifies a loot source. Extra POIs may just
+-- mark a nearby landmark, and instance routes have their own interactions.
+local function objectLootHint(self,point)
+    -- Ordinary materials can be random chest loot. The sea lion pendant's
+    -- object is a combination site, not a container holding the pendant.
+    if self.db.Item.Get(point.targetId,"class")~=12 or point.targetId==15885 then return end
+    local source=point.entityName
+    local item=contactName(self,self.db.Item,point.targetId)
+    if not chineseTitle(source) or not chineseTitle(item) then return end
+    if point.entityId==149036 and point.targetId==10556 then
+        return ("棘齿城车间 · %.1f，%.1f\n打开「%s」取出%s。"):format(point.x*100,point.y*100,source,item)
+    end
+    if source==item then return "拾取「"..item.."」。" end
+    return "从「"..source.."」拾取"..item.."。"
+end
+
 function D:ObjectiveTargets(q,state)
     local active=state.quests[q.id]
     if not active then return {} end
@@ -1452,6 +1468,10 @@ function D:ObjectiveTargets(q,state)
                     point.entityName=entity.Get(point.entityId,"name")
                 end
                 if identity then point.targetKind,point.targetId=identity.kind,identity.id end
+                if outdoor and point.entityKind=="object" and point.targetKind=="item" and not point.sourceKind
+                    and not point.approximate and not point.travelHint then
+                    point.travelHint=objectLootHint(self,point)
+                end
                 point.objectiveIndex=index;point.purchase=purchases[index];result[#result+1]=point
             end
         end

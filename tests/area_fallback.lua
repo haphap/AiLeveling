@@ -415,6 +415,29 @@ test("多来源目标及接交始终优先精确坐标且忽略其他无效标�
     p=d:Target(q,s);eq(p.entityId,8);eq(p.targetId,100);eq(p.approximate,nil)
     npcs[9].spawns={[12]={{-1,10}}};eq(#d:EntityPoints(d.db.Npc,9,true),0)
 end)
+test("物件掉落显示拾取来源和物品，石环附车间位置",function()
+    local B,q,s,rows=fixture();local d=B.Data
+    local name="玛尔冯的箱子"
+    rows.objectives={nil,nil,{{10556}}}
+    d.db.Item.Get=function(_,key)
+        if key=="class" then return 12 elseif key=="objectDrops" then return {149036} elseif key=="name" then return "石环" end
+    end
+    d.db.Object.Get=function(_,key)
+        if key=="spawns" then return {[12]={{62.5,38.54}}} elseif key=="name" then return name end
+    end
+    s.quests[1].objectives={{text="0/1 石环",type="item",numFulfilled=0,numRequired=1}}
+    local p=d:Target(q,s)
+    eq(p.travelHint,"棘齿城车间 · 62.5，38.5\n打开「玛尔冯的箱子」取出石环。")
+    eq(p.entityId,149036);eq(p.targetId,10556)
+    local class=12
+    d.db.Item.Get=function(_,key)
+        if key=="class" then return class elseif key=="objectDrops" then return {200} elseif key=="name" then return "钥匙" end
+    end
+    rows.objectives[3][1][1]=101;name="旧木箱";s.quests[1].objectives[1].text="钥匙"
+    eq(d:Target(q,s).travelHint,"从「旧木箱」拾取钥匙。")
+    name="钥匙";eq(d:Target(q,s).travelHint,"拾取「钥匙」。")
+    class=7;eq(d:Target(q,s).travelHint,nil)
+end)
 test("购买型任务使用友好商人坐标并保留物品身份和参考阶段阵营",function()
     local B,q,s,rows,npcs=fixture();local d=B.Data
     q.zoneOrSort=-284;s.faction="Alliance";rows.objectives={nil,nil,{{100}}}

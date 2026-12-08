@@ -1110,6 +1110,22 @@ test("导航独立定位旋转关闭隐藏并保留窗口设置",function()
     C_Map=savedMap
     B.finish()
 end)
+test("同名拾取目标在任务栏和导航保留操作提示，交付后清除",function()
+    local B=ready(true)
+    local U,T=B.UI,B.UI.tracker
+    local point={map=1413,x=.625,y=.3854,entityName="玛尔冯的箱子",travelHint="打开「玛尔冯的箱子」取出石环。"}
+    local step={questId=3444,kind="objective",objectiveIndex=1,title="石环",position=point}
+    B.state.quests[3444]={title="石环",objectives={{text="0/1 石环",type="item",numFulfilled=0,numRequired=1}}}
+    B.action=step;B.Navigation.actions={step};B.Navigation.index=1
+    U:RenderTracker();U:SetNavigation(nil,nil,nil,step)
+    eq(U.body.value,point.travelHint);eq(T.navDetail.value,point.travelHint)
+    eq(T.objectives[1].count.value,"0/1")
+    B.state.quests[3444].ready=true
+    step.kind="turnin";step.position={map=1446,x=.5271,y=.4592,entityName="玛尔冯·瑞文斯克"}
+    U:RenderTracker();U:SetNavigation(nil,nil,nil,step)
+    assert(not U.body.value:find("箱子"));assert(T.navDetail.value:find("玛尔冯·瑞文斯克"))
+    B.finish()
+end)
 test("商店事件触发刷新且维修卡片可以忽略",function()
     local B=ready();assert(loadfile("Merchant.lua"))("AiLeveling",B)
     assert(loadfile("Planner/Supplies.lua"))("AiLeveling",B)

@@ -2166,8 +2166,9 @@ function UI:RenderTracker(along)
             if instance then instruction=(state.taskBatch and "副本任务 · " or "先接备用 · ")..instance.title;break end
         end
     end
-    if model.kind=="objective" and #model.objectives>0 and not A.char.paused and not A.error and
-        not (action.position and action.position.sourceKind=="vendor") then instruction=action.position and action.position.travelHint end
+    local hasProgress=model.kind=="objective" and #model.objectives>0 and not A.char.paused and not A.error and
+        not (action.position and action.position.sourceKind=="vendor")
+    if hasProgress then instruction=action.position and action.position.travelHint end
     local lines={contactHint or model.deliverySummary or instruction}
     if model.deliverySummary and instruction and model.kind~="turnin" and instruction~=lines[1] then lines[#lines+1]=instruction end
     if model.destination and model.kind~="objective" and not model.deliverySummary and
@@ -2193,9 +2194,12 @@ function UI:RenderTracker(along)
         if A.Merchant then for _,line in ipairs(A.Merchant.Lines(action,state)) do lines[#lines+1]=line end end
     end
     local guidance=table.concat(lines,"\n")
-    if model.kind=="objective" and #model.objectives>0 and not A.char.paused and not A.error and
-        not (action.position and action.position.sourceKind=="vendor") then
-        guidance=model.deliverySummary or model.hint or ""
+    if hasProgress then
+        -- Counts are rendered separately. Keep the action needed to advance them.
+        guidance=instruction or model.deliverySummary or model.hint or ""
+        if instruction and model.deliverySummary and instruction~=model.deliverySummary then
+            guidance=instruction.."\n"..model.deliverySummary
+        end
     end
     if model.unlock then guidance=A.TaskGuide.UnlockText(model.unlock)..(guidance~="" and (" · "..guidance) or "") end
     if model.dungeonName then
@@ -2220,7 +2224,7 @@ function UI:RenderTracker(along)
     if reminder then guidance=reminder..(guidance~="" and ("\n"..guidance) or "") end
     local grind=A.CombatXP and A.CombatXP.grindHint
     if grind and not A.char.paused and not model.dungeonName then guidance=guidance..(guidance~="" and "\n" or "")..grind end
-    self.body:SetMaxLines((reminder or grind or model.dungeonStep or model.runRoute) and 0 or 2)
+    self.body:SetMaxLines((reminder or grind or model.dungeonStep or model.runRoute or hasProgress and instruction) and 0 or 2)
     T.guidance,T.exitPrompt=guidance,exitPrompt~=nil
     self.body:SetText(guidance)
     self.body:SetTextColor(unpack((model.feedback or model.kind=="turnin") and palette.green or guide and model.deliverySummary and guidance==model.deliverySummary and hud.note or not exitPrompt and guide and palette.muted or palette.white))
