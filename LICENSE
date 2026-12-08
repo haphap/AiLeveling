@@ -32,6 +32,4 @@ artwork and are covered by the MIT license above.
 
 The Chinese wording adapted from Polestar for the nearby objective notice
 is separately licensed under GPL-3.0. See docs/LICENSE.Polestar.txt.
-The numeric glyphs in Media/stat-digits.ttf are a subset of DM Sans,
-licensed under SIL OFL 1.1. See docs/LICENSE.DMSans.txt.
 Additional sources and applicable notices are listed in docs/SOURCES.json.

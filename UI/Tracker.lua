@@ -1539,11 +1539,11 @@ local function renderObjectives(owner,parent,pool,objectives,sharedIndex,detail,
                 if f.purchase then GameTooltip:AddLine(f.purchase,1,0.82,0.35,true);GameTooltip:Show() end
             end)
             row:SetScript("OnLeave",function() GameTooltip:Hide() end)
-            row.text=text(row,detail and "body" or "guideBody",palette.white);row.text:SetPoint("TOPLEFT");row.text:SetNonSpaceWrap(false)
+            local role=detail and "body" or "guideBody"
+            row.text=text(row,role,palette.white);row.text:SetPoint("TOPLEFT");row.text:SetNonSpaceWrap(false)
             row.purchaseText=text(row,detail and "caption" or "guideNote",palette.gold);row.purchaseText:SetMaxLines(1)
             row.icon=row:CreateTexture(nil,"ARTWORK")
-            row.count=text(row,detail and "body" or "guideLabel",palette.white);row.count:SetJustifyH("RIGHT")
-            row.count.useNumberFont=true;UI:StyleFont(row.count.fontEntry)
+            row.count=text(row,role,palette.white);row.count:SetJustifyH("RIGHT");row.count:SetMaxLines(1)
             row.check=text(row,detail and "task" or "guideLabel",palette.muted);row.check:SetJustifyH("RIGHT")
             row.active=row:CreateTexture(nil,"ARTWORK")
             row.barBack=row:CreateTexture(nil,"BACKGROUND");row.barBack:SetColorTexture(1,1,1,0.09);row.barBack:Hide()
@@ -1595,6 +1595,7 @@ local function layoutObjectives(pool,width,scale,mergedTitle,alignLabel)
     local y,contentBottom=0,0
     for _,row in ipairs(pool) do
         if row:IsShown() then
+            row.count:SetWidth(0) -- Measure without the previous count's width after reuse or a font change.
             local countWidth=(row.count:GetText() or "")~="" and math.ceil(row.count:GetStringWidth())+6*scale or 0
             row:SetWidth(width);row.text:SetWidth(width-countWidth-(row.check:IsShown() and 42 or 20)*scale);row.count:SetWidth(countWidth)
             row.text:SetShown(not mergedTitle)
@@ -2346,6 +2347,12 @@ function UI:RenderTracker(along)
         local first=row.objectives[1]
         row.mergedGoal=group=="focus" and #objectives==1 and first.known and first.text:GetText()==item.title
         if row.mergedGoal then row.badge:Hide() end
+        -- A pooled row can alternate between a title with a count and a separate objective.
+        if first then
+            local size=(row.mergedGoal and row.title or first.text).fontEntry.size
+            local entry=first.count.fontEntry
+            if entry.size~=size then entry.size=size;self:StyleFont(entry) end
+        end
         if #objectives>0 and not item.objectives and not item.delivery and not (item.candidate and item.candidate.itemShortage) then row.progress:SetText("") end
         row.detail=table.concat({row.status,item.groupTitle or "",item.delivery or item.progress},"\n")
         if isCurrent then T.questTitle.candidate=item.candidate;T.questTitle.revision=plan.revision end

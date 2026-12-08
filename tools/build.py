@@ -47,8 +47,6 @@ def main():
     assert names == [f'CLICK AiLevelingItem{i}:LeftButton' for i in range(1, 5)] + [
         'CLICK AiLevelingTarget:LeftButton', 'CLICK AiLevelingTarget:RightButton',
         'CLICK AiLevelingFollowLeader:LeftButton', 'AILEVELING_TARGET_NEXT']
-    entries.append(ROOT / 'Media' / 'stat-digits.ttf')
-    entries.append(ROOT / 'docs' / 'LICENSE.DMSans.txt')
     entries.append(bindings)
     entries.extend((ROOT / 'Media').glob('*.tga'))
     output = ROOT / 'dist' / f'AiLeveling-{version}.zip'

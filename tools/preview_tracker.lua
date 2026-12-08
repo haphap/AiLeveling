@@ -32,7 +32,7 @@ local function widget(kind,parent)
     function w:ClearAllPoints() self.points={} end
     function w:SetAllPoints(other) self.all=other or self.parent end
     function w:SetText(value) self.value=tostring(value or "") end;function w:GetText() return self.value or "" end
-    function w:SetFont(_,size,flags) self.size,self.fontFlags=size,flags end
+    function w:SetFont(face,size,flags) self.fontFace,self.size,self.fontFlags=face,size,flags end
     function w:SetSpacing(value) self.spacing=value end
     function w:GetEffectiveScale() return 1 end
     function w:GetFrameLevel() return self.frameLevel or (self.parent and self.parent:GetFrameLevel()+1) or 0 end
@@ -55,7 +55,7 @@ local function widget(kind,parent)
         count=self.maxLines and self.maxLines>0 and math.min(count,self.maxLines) or count
         return count*(self.size+4)+math.max(0,count-1)*(self.spacing or 0)
     end
-    function w:GetFont() return self.face or "preview",self.size,self.flags or "" end
+    function w:GetFont() return self.fontFace or "preview",self.size,self.fontFlags or "" end
     function w:GetShadowOffset() return 1,-1 end
     function w:GetShadowColor() return 0,0,0,0.6 end
     function w:HookScript(event,fn)
@@ -530,7 +530,10 @@ if dungeonHUD then
         T.rows[2].track:Click();assert(A.previewTracked==T.rows[2].questId)
         for i=1,6 do
             assert(T.rows[i].icon:IsShown() and not T.rows[i].objectives[1].icon:IsShown())
-            assert(T.rows[i].objectives[1].count.useNumberFont)
+            local row=T.rows[i]
+            local goal=row.objectives[1]
+            local label=row.mergedGoal and row.title or goal.text
+            assert(goal.count.fontFace==label.fontFace and goal.count.size==label.size and goal.count.fontFlags==label.fontFlags)
         end
         local focus=T.rows[1]
         local goal=focus.objectives[1]
@@ -772,7 +775,7 @@ local function visit(w,visible,clip,parentAlpha)
     visible=visible and w.shown and w.layer~="HIGHLIGHT"
     if not visible then return end
     local rect=box(w)
-    local record={gradient=w.gradient,sliceMargins=w.sliceMargins,kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,digits=w.useNumberFont,heading=w.fontEntry and w.fontEntry.heading or nil,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
+    local record={gradient=w.gradient,sliceMargins=w.sliceMargins,kind=w.kind,rect=rect,text=w.value,size=w.size,fontFlags=w.fontFlags,heading=w.fontEntry and w.fontEntry.heading or nil,spacing=w.spacing,color=w.color,background=w.background,border=w.border,justify=w.justify,maxLines=w.maxLines,nonSpaceWrap=w.nonSpaceWrap,clip=clip,layer=type(w.layer)=="string" and w.layer or nil,texture=w.texture,uv=w.uv,tileX=w.tileX,tileY=w.tileY}
     local opacity=(parentAlpha or 1)*(w.alpha or 1)
     if opacity<1 then record.opacity=opacity end
     if w.mask then record.mask={rect=box(w.mask),radius=w.mask.sliceMargins and w.mask.sliceMargins[1] or 6} end

@@ -59,13 +59,13 @@ return function(test,eq)
             if state.secretCursor then texture.texture=state.secret;return state.secret end
             if state.cursor then texture:SetTexture("Interface\\Cursor\\"..state.cursor);return true end
         end
-        local B={char={},settings={worldHighlight=true}}
+        local B={char={},settings={worldHighlight=true},UI={RegisterFont=function(_,label,role) label.role=role end}}
         assert(loadfile("WorldInteract.lua"))("AiLeveling",B)
         return B,state
     end
     test("场景物件依原生光标分类，任务优先且仅就绪时显示按键",function()
         local B,s=fixture();local w=B.WorldInteract;w:Initialize()
-        eq(w:Category(),"ore");eq(w.glow.shown,true);eq(w.glow.label.text,"铜矿  [F]")
+        eq(w.glow.label.role,"guideLabel");eq(w:Category(),"ore");eq(w.glow.shown,true);eq(w.glow.label.text,"铜矿  [F]")
         s.cursor="GatherHerbs";eq(w:Category(),"herb")
         s.cursor="Pickup";eq(w:Category(),"loot")
         s.quest=true;eq(w:Category(),"quest");s.quest=false

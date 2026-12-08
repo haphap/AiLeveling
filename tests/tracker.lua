@@ -273,7 +273,7 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.objectives[1].check.shown,false);eq(T.progressRatio,0.42);eq(T.progress.shown,true)
     B.UI:UpdateTrackerXP({level=51,xp=36443,maxXP=160400})
     eq(T.progressText:GetText(),"23%")
-    assert(not T.progressText.useNumberFont)
+    eq(T.progressText.fontFace,T.pace.fontFace)
     eq(T.progressText.fontEntry.size,T.pace.fontEntry.size)
     B.UI:UpdateTrackerXP({level=8,xp=600,maxXP=1000})
     eq(T.progressText:GetText(),"60%");eq(T.objectives[1].count:GetText(),"3/10")
@@ -289,6 +289,10 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.placeIconBox.point[4],-B.UI.metrics.gap);eq(T.placeIconBox.point[5],0)
     eq(T.career.width,T.currentChild.width)
     local goal=T.objectives[1]
+    for _,row in ipairs({goal,T.rows[2].objectives[1]}) do
+        eq(row.count.fontFace,row.text.fontFace);eq(row.count.fontSize,row.text.fontSize)
+        eq(row.count.fontFlags,row.text.fontFlags);eq(row.count.point[1],"TOPRIGHT")
+    end
     eq(goal.count.width,math.ceil(goal.count:GetStringWidth())+6)
     eq(goal.text.width,goal.width-goal.count.width-20)
     assert(T.footer.value:find("经验 1250",1,true));assert(T.footer.value:find("路程 2分15秒",1,true))
@@ -846,7 +850,7 @@ test("副本分层与野外任务分图，点位打开任务或对应首领装�
     eq(view.chart.values[1].fontSize,18*ui:FontScale())
     eq(view.chart.cards[1]:GetHeight(),46*ui:FontScale())
     assert(browser.title==browser.dungeonTitle and not browser.pageTitle:IsShown())
-    assert(view.chart.values[1].useNumberFont and view.chart.cards[2].unit:GetText()=="项")
+    eq(view.chart.values[1].fontFace,view.chart.labels[1].fontFace);eq(view.chart.cards[2].unit:GetText(),"项")
     eq(direction,0);eq(scored,0);eq(view.tab,"quests");eq(view.loot,nil)
     assert(view.questScroll:IsShown() and view.rows[1]:GetParent()==view.questContent)
     eq(view.questScroll.template,nil)

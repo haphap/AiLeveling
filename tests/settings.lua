@@ -396,7 +396,12 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         Bar=function(parent) return CreateFrame("StatusBar",nil,parent) end,
         Switch=function(parent) local b=CreateFrame("Button",nil,parent);b.SetOn=function(on) b.checked=on end;return b end,
         Input=function(parent) return nativeControl("EditBox",parent) end}
-    B=setup(true,api);B.UI:Render();local choice=B.action
+    B=setup(true,api)
+    B.state.quests[1].objectives={{text="头颅 0/1",numRequired=1,numFulfilled=0},{text="迷雾 0/5",numRequired=5,numFulfilled=0}}
+    B.UI:Render();local choice=B.action
+    local pin=widget()
+    B.UI:SetMapPinNumber(pin,2)
+    eq(pin.number.fontFace,face);eq(pin.number.fontFlags,"OUTLINE")
     eq(B.UI.frame.daylightOpts,nil);eq(B.UI.tracker.background.TOPLEFT.color[4],0.94)
     eq(B.UI.navFrame.daylightOpts,nil)
     eq(B.UI.title.fontFace,face);assert(B.UI.tracker.chapter:IsShown())
@@ -430,6 +435,14 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
     for fs,role in pairs(texts) do fs:SetFont(face,sizes[role]*scale,"");fs:SetShadowColor(0,0,0,0) end
     listeners.StyleChanged();eq(B.UI.title.fontFace,face);eq(B.action,choice)
     eq(B.UI.frame.daylightOpts,nil)
+    B.UI:SetMapPinNumber(pin,2)
+    eq(pin.number.fontFace,face)
+    eq(B.QuestAssist.buttons[1].count.fontFace,face)
+    for i,value in ipairs({"0/1","0/5"}) do
+        local line=B.UI.tracker.objectives[i]
+        eq(line.count:GetText(),value);eq(line.count.fontFace,face)
+        eq(line.count.fontSize,line.text.fontSize);eq(line.count.fontFlags,line.text.fontFlags)
+    end
     eq(B.UI.title.fontSize,14*1.2);eq(B.UI.title.shadowColor[4],0.6);eq(B.UI.tracker.navDetail.fontSize,12*1.2);eq(B.UI.tracker.navDetail.fontFlags,"")
     B.settings.fontScale=1.1;listeners.Login();eq(B.UI.title.fontSize,14*1.2*1.1)
     eq(B.UI.details.daylightOpts,nil);eq(B.UI.detailBackground.TOPLEFT.color[4],0.8)

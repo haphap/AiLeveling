@@ -215,19 +215,34 @@ function UI:WindowScale()
     return (A.settings.scale or 1)*factor
 end
 
+local function nativeFace(text)
+    if GetLocale and GetLocale()=="zhCN" and inDetails(text) then
+        local registry=LibStub and LibStub("LibSharedMedia-3.0",true)
+        return registry and (registry:Fetch("font","PingFang SC",true) or registry:Fetch("font","Microsoft YaHei",true)) or "Fonts\\ARHei.ttf"
+    end
+    return STANDARD_TEXT_FONT
+end
+
+-- Sample Daylight's active face again after a skin change, even at the same size.
+local function skinSample(ui,role)
+    local sample=ui.daylightFonts[role]
+    if not sample then
+        sample=ui.daylight.Text(ui.details or ui.frame or UIParent,role);sample:Hide()
+        ui.daylightFonts[role]=sample
+    end
+    return sample
+end
+
 function UI:StyleFont(entry)
     local api=self.daylight
-    local face,size,flags=STANDARD_TEXT_FONT,entry.size,entry.flags or ""
+    local face,size,flags
     if api then
-        -- Untouched role samples follow Daylight's font, scale, outline and shadow updates.
-        local sample=self.daylightFonts[entry.daylightRole]
-        if not sample then
-            sample=api.Text(self.details or self.frame or UIParent,entry.daylightRole);sample:Hide()
-            self.daylightFonts[entry.daylightRole]=sample
-        end
+        local sample=skinSample(self,entry.daylightRole)
         face,size,flags=sample:GetFont()
         entry.text:SetShadowOffset(sample:GetShadowOffset())
         entry.text:SetShadowColor(sample:GetShadowColor())
+    else
+        face,size,flags=nativeFace(entry.text),entry.size,entry.flags or ""
     end
     if entry.guide then
         size=entry.size*(api and api.GetSetting("general","fontScale") or 1)
@@ -241,11 +256,6 @@ function UI:StyleFont(entry)
         entry.text:SetShadowOffset(1,-1)
         entry.text:SetShadowColor(0,0,0,1)
     end
-    if not api and inDetails(entry.text) and GetLocale and GetLocale()=="zhCN" then
-        local registry=LibStub and LibStub("LibSharedMedia-3.0",true)
-        face=registry and (registry:Fetch("font","PingFang SC",true) or registry:Fetch("font","Microsoft YaHei",true)) or "Fonts\\ARHei.ttf"
-    end
-    if entry.text.useNumberFont then face=media.."stat-digits.ttf" end
     if entry.heading then
         -- Add a subpixel stroke in the glyph colour while retaining the localized skin face.
         entry.text:SetShadowOffset(0.65,0)
@@ -258,12 +268,16 @@ function UI:StyleFont(entry)
     if not applied and entry.text:GetFont()~=face then entry.text:SetFont(STANDARD_TEXT_FONT,size*(A.settings.fontScale or 1),flags or "") end
 end
 
+local function daylightRole(size)
+    return daylightRoles[size] or (type(size)=="number" and size<=12 and "small" or "body")
+end
+
 function UI:RegisterFont(text,size,role,flags)
-    local daylightRole=daylightRoles[size] or (type(size)=="number" and size<=12 and "small" or "body")
+    local skinRole=daylightRole(size)
     local guide=guideSizes[size] or (inDetails(text) and guideSizes[detailRoles[size]])
     local heading=size=="dungeonHeading" or size=="dungeonQuest" or size=="hudHeading"
     size=guide or self.fontSizes[size] or size
-    self.fonts[#self.fonts+1]={text=text,size=size,role=role,flags=flags,daylightRole=daylightRole,guide=guide,heading=heading}
+    self.fonts[#self.fonts+1]={text=text,size=size,role=role,flags=flags,daylightRole=skinRole,guide=guide,heading=heading}
     text.fontEntry=self.fonts[#self.fonts]
     self:StyleFont(text.fontEntry)
 end
@@ -656,7 +670,7 @@ function UI:Panel(name, parent, width, height,background,key)
 end
 
 function UI:Text(parent, size, color, flags)
-    local text = self.daylight and self.daylight.Text(parent,daylightRoles[size] or "small") or parent:CreateFontString(nil, "OVERLAY")
+    local text = self.daylight and self.daylight.Text(parent,daylightRole(size)) or parent:CreateFontString(nil, "OVERLAY")
     self:RegisterFont(text,size,color=="accent" and "accent" or nil,flags)
     if color=="accent" then text:SetTextColor(self:Accent()) else text:SetTextColor(unpack(color or colors.white)) end
     self.fonts[#self.fonts].color=color~="accent" and (color or colors.white) or nil
@@ -686,7 +700,11 @@ function UI:SetMapPinNumber(pin,value,mapWidth,current,quantity)
     end
     local scale=self:FontScale()
     local size=quantity and math.max(11,math.floor(12*scale+.5)) or math.max(13,math.floor(15*scale+.5))
-    if badge.fontSize~=size then badge.number:SetFont(STANDARD_TEXT_FONT,size,"OUTLINE");badge.fontSize=size end
+    local face=self.daylight and skinSample(self,"body"):GetFont() or nativeFace(badge.number)
+    if badge.fontSize~=size or badge.fontFace~=face then
+        badge.number:SetFont(face,size,"OUTLINE")
+        badge.fontSize,badge.fontFace=size,face
+    end
     badge.number:SetText(quantity and "×"..value or tostring(value))
     local h=size+(quantity and 3 or 5)
     local w=math.max(h,math.ceil(badge.number:GetStringWidth())+(quantity and 5 or 8))

@@ -135,8 +135,7 @@ def main():
             d.line(tuple(v * SCALE for pt in [row['start'], row['finish']] for v in pt),
                    fill=color(row.get('color')), width=round(row['thickness'] * SCALE))
         if row.get('text'):
-            face = ROOT / 'Media/stat-digits.ttf' if row.get('digits') else FONT
-            font = ImageFont.truetype(face, max(1, round(row['size'] * SCALE)))
+            font = ImageFont.truetype(FONT, max(1, round(row['size'] * SCALE)))
             outlined = "OUTLINE" in (row.get("fontFlags") or "")
             lines, line_width = [[]], 0
             ink = color(row.get('color'))

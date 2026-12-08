@@ -898,10 +898,6 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
         local unit
         if chart.compact then
             local digits,suffix=value:match("^([%d.,%%]+)%s*(.*)$")
-            if number.useNumberFont~=(digits~=nil) then
-                number.useNumberFont=digits~=nil
-                A.UI:StyleFont(number.fontEntry)
-            end
             if digits and suffix~="" then
                 box.unit=box.unit or A.UI:Text(box,"guideLabel",colors.muted)
                 unit=box.unit;unit:SetText(suffix)
