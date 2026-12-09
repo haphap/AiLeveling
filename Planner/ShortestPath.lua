@@ -5,7 +5,7 @@ local owner="AiLeveling"
 local verbs={accept="接取",objective="完成",turnin="交付"}
 
 local function destination(action)
-    if not action then return end
+    if not action or action.nearbyUse then return end
     local goal=action.travelGoal or action.kind=="transit" and action.questAction or action
     local p=goal and goal.position
     if p and p.map and p.x and p.y and (verbs[goal.kind] or goal.kind=="manual" or goal.kind=="service" or goal.kind=="dungeonEnter") and

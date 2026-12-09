@@ -236,7 +236,7 @@ function N:TrackerPlan(plan,state)
     return plan or {}
 end
 
-function N:LocalAction()
+local function plannedAction(self)
     if A.state.dead then return end
     if A.Transport and A.Transport.tram then return A.Transport.tram end
     local flight=A.Transport and A.Transport:FlightGate()
@@ -308,6 +308,20 @@ function N:LocalAction()
         end
     end
     return action or arrivedQuest
+end
+
+function N:LocalAction()
+    local action=plannedAction(self)
+    local s=A.state
+    if not (A.WorldInteract and A.WorldInteract.NearbyItemAction and A.indexReady and s.position) or
+        self.manual or A.char.paused or A.error or s.dead or s.onTaxi or s.inInstance or s.locked or
+        s.taskBatch or s.preparingQuest or s.gearTarget or s.serviceStop or
+        s.regionTarget and s.regionTarget.map~=s.position.map then return action end
+    -- A local item interaction can precede an automatic pickup without changing
+    -- the route's index, the selected region, or a manually chosen destination.
+    local goal=action and (action.travelGoal or action.questAction or action)
+    if goal and goal.kind~="accept" and not (goal.kind=="objective" and goal.position and goal.position.useItem) then return action end
+    return A.WorldInteract:NearbyItemAction(s,goal) or action
 end
 
 function N:Current()
@@ -1238,8 +1252,15 @@ function N:Update()
         self.manual.externalRoute=nil
         if self:Navigate(self.manual.action,true) then return end
     end
+    local use=action and action.nearbyUse and action or nil
+    local changed=use~=self.nearbyUse
+    if changed then
+        self.nearbyUse=use
+        A.QuestAssist:Update(true)
+        A.dirty=true
+    end
     local display=self:SyncWaypointUI()
-    if display~=self.waypointDisplay then
+    if changed or display~=self.waypointDisplay then
         self.waypointDisplay=display
         self:DrawPins()
     end

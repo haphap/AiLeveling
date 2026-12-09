@@ -1324,7 +1324,7 @@ function D:ItemUseSite(questId,objective)
     if site then
         local name=site.label.."残骸"
         return {map=2482,x=site.x,y=site.y,sourceAreaId=616,approximate=true,sourceKind="itemUse",
-            useItem=269944,siteName=name,label="播种地点附近",travelHint="在"..name.."旁使用「一袋附魔种子」。"}
+            useItem=269944,siteName=name,groupRadius=300,label="播种地点附近",travelHint="在"..name.."旁使用「一袋附魔种子」。"}
     end
 end
 

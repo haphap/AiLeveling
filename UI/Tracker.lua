@@ -1799,6 +1799,11 @@ function UI:UpdateNearby(along)
                 and not (state.skipped or {})[id] and not (state.chainDeferred or {})[id] and allowed(id..":"..i) then obj=previousObject end
         end
         if obj then
+            local current=self.tracker.action
+            if current and current.nearbyUse and current.questId==obj.questId and current.objectiveIndex==obj.objectiveIndex then
+                notice:Hide()
+                return
+            end
             local q=(state.quests or {})[obj.questId]
             local name=obj.objectName and ("「"..obj.objectName.."」") or "附近的任务物件"
             local o=obj.objective
@@ -3543,7 +3548,7 @@ local function navigationInstruction(action,journey)
         nextStep=sequence.actions[index+1]
     end
     local target=nav.Target(action)
-    local hint=target and target.spawnArea and " · 出没区域" or target and target.approximate and (target.sourceKind=="patrol" and " · 巡逻路线" or " · 区域参考点") or ""
+    local hint=target and target.spawnArea and " · 出没区域" or target and not target.useItem and target.approximate and (target.sourceKind=="patrol" and " · 巡逻路线" or " · 区域参考点") or ""
     local title=action.title or heading
     if action.title and (action.kind=="accept" or action.kind=="turnin") then title=questVerbs[action.kind].."「"..UI.QuestName(title).."」" end
     local detail=questStepHint(action)

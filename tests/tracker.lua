@@ -64,7 +64,7 @@ test("路线外已接物件按实物、任务道具或日志提示，完成及�
     Enum,C_TooltipInfo,GetQuestLogQuestText,UnitIsGameObject=oldEnum,oldTip,oldLog,oldSoft
     B.finish()
 end)
-test("化兵为绿按残骸位置提示播种，目标乱序、只有通用鼠标名称或未悬停也能识别",function()
+test("化兵为绿按残骸位置提示播种，主指引优先于自动接取，做完三处恢复行程",function()
     local B=ready()
     local U,s=B.UI,B.state
     local holder={}
@@ -81,24 +81,72 @@ test("化兵为绿按残骸位置提示播种，目标乱序、只有通用鼠�
     UnitIsGameObject=function() return hovering end
     UnitName=function() return "损坏的战争机械" end
     C_QuestLog={UnitIsRelatedToActiveQuest=function() return true end}
-    B.Navigation.Distance=function(_,a,b)
+    assert(loadfile("Navigation.lua"))("AiLeveling",B)
+    local nav=B.Navigation
+    B.Transport.FlightGate=function() end
+    nav.Distance=function(_,a,b)
         if a and b and a.map==b.map then return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2)*5000 end
     end
-    local q={title="化兵为绿",objectives={
+    local pickup={kind="accept",questId=91923,title="苦涩的塞拉斯图斯",
+        position={map=2482,x=.548,y=.846,entityKind="npc",entityId=265586,entityName="塞兰"}}
+    nav.plan,nav.actions=B.plan,{pickup}
+    local q={id=93747,title="化兵为绿",sourceItemId=269944,objectives={
         {text="收回毁坏的飞行器：0/1",type="monster",numRequired=1},
         {text="收回损毁的弩车：0/1",type="monster",numRequired=1},
         {text="收回毁坏的投石车：0/1",type="monster",numRequired=1}}}
-    s.quests[93747]=q
-    local notice=U.tracker.nearby
+    s.quests[q.id]=q
+    B.Data.GetQuest=function(_,id) if id==q.id then return q end end
+    B.items[269944]={name="一袋附魔种子"}
+    s.bags[269944]=1
+    s.regionTarget={map=2482,title="海加尔山"}
+    s.position={map=2482,x=.57,y=.85}
+    B.QuestAssist:Update()
+    nav:Update()
+    local T=U.tracker
+    local notice=T.nearby
+    eq(U.navFrame.questId,pickup.questId)
+    eq(B.QuestAssist.targetWanted.name,"塞兰")
     for _,site in ipairs({{2,.664,.792,"弩车"},{3,.628,.825,"投石车"},{1,.661,.829,"飞行器"}}) do
         s.position={map=2482,x=site[2],y=site[3]}
+        s.skipped[q.id]=true
+        eq(nav:Current(),pickup)
+        s.skipped[q.id]=nil
+        s.locked=pickup.questId
+        eq(nav:Current(),pickup)
+        s.locked=nil
         U:UpdateNearby({})
         eq(notice.action.objectiveIndex,site[1])
         eq(notice.title,"在「"..site[4].."残骸」旁使用「一袋附魔种子」")
         hovering=true
         U:UpdateNearby({})
         eq(notice.action.useItem,269944)
+        hovering=false
+        nav.manual={map=2482,x=.57,y=.85}
+        eq(nav:Current().kind,"manual")
+        nav.manual=nil
+        nav:Update()
+        U:RenderTracker()
+        eq(T.model.questId,q.id)
+        eq(U.navFrame.questId,q.id)
+        eq(nav:MapPoints()[1].action.objectiveIndex,site[1])
+        assert(T.navDetail.value:find("一袋附魔种子",1,true))
+        eq(B.QuestAssist.targetWanted,nil)
+        eq(B.QuestAssist.buttons[1].itemId,269944)
+        eq(B.QuestAssist.container:IsShown(),true)
+        eq(notice:IsShown(),false)
+        hovering=true
         q.objectives[site[1]].numFulfilled=1
+        nav:Update()
+        if site[1]==1 then
+            eq(nav:Current(),pickup)
+            eq(B.QuestAssist.buttons[1].itemId,nil)
+            eq(B.QuestAssist.targetWanted.name,"塞兰")
+        else
+            eq(nav:Current().questId,q.id)
+            assert(nav:Current().objectiveIndex~=site[1])
+            eq(B.QuestAssist.buttons[1].itemId,269944)
+        end
+        eq(nav.index,1)
         U:UpdateNearby({})
         eq(notice:IsShown(),false)
         hovering=false

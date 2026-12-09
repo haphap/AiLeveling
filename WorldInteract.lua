@@ -122,16 +122,70 @@ local function sources(s,map)
     return out,briefs
 end
 
+local interactionRadius=35
+
+local function itemStep(row,point,quest)
+    if not point.useItem then
+        local name=A.Items and A.Items.DisplayName(row.item)
+        local item=name and ("「"..name.."」") or "任务道具"
+        point={map=point.map,x=point.x,y=point.y,siteName=row.name,sourceKind="itemUse",useItem=row.item,
+            travelHint="在「"..(row.name or "任务物件").."」旁使用"..item.."。"}
+    end
+    return {kind="objective",questId=row.id,objectiveIndex=row.index,title=quest.title,
+        position=point,text=point.travelHint,nearbyUse=true}
+end
+
+local function objectSources(self,s)
+    local pos=s.position
+    local cache=self.objectSources
+    if not cache or cache.revision~=s.revision or cache.map~=pos.map or cache.db~=(A.Data and A.Data.db) or cache.ready~=A.indexReady then
+        cache={revision=s.revision,map=pos.map,db=A.Data and A.Data.db,ready=A.indexReady,uses={}}
+        cache.rows,cache.briefs=sources(s,pos.map)
+        for _,row in ipairs(cache.rows) do
+            if row.item then
+                for _,point in ipairs(row.points) do
+                    cache.uses[#cache.uses+1]=itemStep(row,point,s.quests[row.id])
+                end
+            end
+        end
+        self.objectSources=cache
+    end
+    return cache
+end
+
+-- After the first use, finish the local group if it is closer than the planned pickup.
+local function inRange(s,quest,point,distance,goal)
+    if distance<=interactionRadius then return true end
+    if not point.groupRadius or distance>point.groupRadius then return false end
+    for _,objective in ipairs(quest.objectives) do
+        if not unfinished(objective) then
+            local pickup=goal and goal.position and A.Navigation:Distance(s.position,goal.position,true)
+            return not pickup or distance<pickup
+        end
+    end
+end
+
+function W:NearbyItemAction(s,goal)
+    local best,distance
+    for _,step in ipairs(objectSources(self,s).uses) do
+        local quest=actionable(s,step.questId)
+        local point=step.position
+        if quest and unfinished(quest.objectives[step.objectiveIndex]) and
+            (quest.itemId==point.useItem or ((s.bags or {})[point.useItem] or 0)>0) then
+            local d=A.Navigation:Distance(s.position,point,true)
+            if d and (not best or d<distance or d==distance and step.questId<best.questId) and inRange(s,quest,point,d,goal) then
+                best,distance=step,d
+            end
+        end
+    end
+    return best
+end
+
 function W:NearbyObjective(s,allowed)
     local pos=s.position
     if not pos then return end
     local object,lines,related,objectID=worldObject()
-    local cache=self.objectSources
-    if not cache or cache.revision~=s.revision or cache.map~=pos.map or cache.db~=(A.Data and A.Data.db) or cache.ready~=A.indexReady then
-        cache={revision=s.revision,map=pos.map,db=A.Data and A.Data.db,ready=A.indexReady}
-        cache.rows,cache.briefs=sources(s,pos.map)
-        self.objectSources=cache
-    end
+    local cache=objectSources(self,s)
     local best,priority,distance,matchedObject
     local function offer(id,index,rank,d,name,item,point,instruction)
         if rank<3 then matchedObject=true end
@@ -191,7 +245,7 @@ function W:NearbyObjective(s,allowed)
         elseif sharedName or not best or priority>=3 then
             for _,p in ipairs(row.points) do
                 local d=A.Navigation:Distance(pos,p)
-                if d and d<=35 and A.Navigation:Distance(pos,p,true) then
+                if d and d<=interactionRadius and A.Navigation:Distance(pos,p,true) then
                     -- A shared tooltip only identifies the objective together with the site.
                     offer(row.id,row.index,sharedName and 0 or 3,d,row.name,row.item,p)
                 end
@@ -214,7 +268,7 @@ function W:NearbyObjective(s,allowed)
             if pin and not pin.ready and pin.map==pos.map and #(q.objectives or {})==1 and unfinished(o) and
                 (q.itemId or o.type=="object" or o.type=="item") then
                 local d=A.Navigation:Distance(pos,pin,true)
-                if d and d<=35 then offer(id,1,4,d,nil,nil,pin,cache.briefs[id] or o.text) end
+                if d and d<=interactionRadius then offer(id,1,4,d,nil,nil,pin,cache.briefs[id] or o.text) end
             end
         end
     end

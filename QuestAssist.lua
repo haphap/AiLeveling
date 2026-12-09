@@ -87,6 +87,7 @@ function Q.TargetNPCs(action,state,data)
         seen[id]=true;targets[#targets+1]={id=id,name=name,reaction=reaction}
     end
     local point=action.position
+    if point and point.useItem then return targets end
     local id=action.npcId or (point and point.entityKind=="npc" and point.entityId)
     local q=action.questId and data:GetQuest(action.questId)
     local active=action.questId and (state.quests or {})[action.questId]
