@@ -33,3 +33,11 @@
 - [苦涩的复仇](https://www.wowhead.com/forever/quest=96322/a-revenge-now-bitter)接取后继续和邪击交谈。脚本计数 264707 与新版 NPC 263757 共用南侧牢笼，任务就绪再返回好奇的乌鸦。
 
 核对方法扩展到两版库一致的单点。按角色交谈位置相互接近、与库中最近点的距离、对应任务及阶段来筛选，排除巡逻、召唤和可移动目标。
+
+## 长者之野报到与战争精英
+
+2026-12-09，0.1.366-dev。QuestieDB 1.1.5 与 1.1.11 都把「观察者之眼」90865 和「远离此地」92100 当作无前置任务。根据本次游戏内反馈和[伊露尼斯的接取记录](https://www.wowhead.com/forever/quest=90865/eyes-of-the-watchers#comments)，路线先走好奇的乌鸦的「西部哨站」91881（联盟）或「西部哨所」94782（部落）。这是路线安排，实际接取以角色日志和现场任务为准。已经接过营地的「终结枯萎」或「最终之死」也可以继续。
+
+- [战争精英](https://www.wowhead.com/forever/quest=92100/anywhere-but-here#comments)在击败被遗忘的士兵后可能出现。[71091 的任务进度](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71091/objectives.json)与[对话记录](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71091/npcs.json)在 25.77，51.13 重合。此点用于搜索，现场接取位置优先。伊露尼斯仍在 18.8，62.0。观察者之眼有五个拾取位置，覆盖 25.6–26.7，53.5–57.1。靠近石像鬼雕像唤醒永恒哨兵。
+- 交付「远离此地」后，在瞭望台接[战斗回忆](https://www.wowhead.com/forever/quest=96550/battle-recall)，使用刺绣剑鞘。联盟经赤脊山、部落经千针石林，各自交付「赞颂」93551 或 92102 后都能衔接「末路交汇」93567。两版库只列出部落分支。
+- 「士兵的慰藉」交付后，背包中的[钓鱼之旅](https://zephras.com/forever/enUS/item/274800/)触发[最后的遗愿](https://zephras.com/forever/enUS/quest/96561/)。两个版本都缺少接取来源。沿用背包检查，未拿到物品时不标出虚构的发布人。

@@ -348,7 +348,7 @@ local letters={
 }
 
 -- Some contacts are missing or include a different step's NPC in the provider.
-local correctedStarters={[94375]={{5891}},[94912]={{270459}}}
+local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}}}
 local correctedRecipients={[79358]={{259023}},[8152]={{16284}}}
 local function contactSources(self,id,group)
     local corrected=group=="startedBy" and correctedStarters or correctedRecipients
@@ -380,6 +380,16 @@ function D:GetQuest(id,state)
         catalog and catalog.version==A.clientVersion and catalog.prerequisites and catalog.prerequisites[id]
     if parent and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup=type(parent)=="table" and parent or {parent}
+    end
+    -- The western camp introduces both encounters. Keep the two faction
+    -- breadcrumbs as alternatives so the chain view can follow either route.
+    if (id==90865 or id==92100) and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
+        q.preQuestSingle={91881,94782}
+        q.westernPost=true
+    end
+    -- Both versions of Praise converge at the broken cannon.
+    if id==93567 and q.preQuestSingle and #q.preQuestSingle==1 and q.preQuestSingle[1]==92102 then
+        q.preQuestSingle={92102,93551}
     end
     if aeonasPrevious[id] and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup={aeonasPrevious[id]}
@@ -484,6 +494,20 @@ end
 function D:EntityPoints(entity, id, allowArea, spawns, huntCount)
     spawns=spawns or entity.Get(id,"spawns")
     local points=self:SpawnPoints(spawns,allowArea,huntCount)
+    -- 71091 recorded the soldier kill and the veteran offer at the same spot.
+    -- Mark the search area, not a permanent quest giver at the old spawn.
+    if entity==self.db.Npc and #points==1 and points[1].sourceAreaId==616 then
+        local p=points[1]
+        if id==255009 then
+            p.x,p.y,p.spawnArea=.2577,.5113,true
+            p.siteName,p.label="被遗忘的士兵","战争精英触发区域"
+            p.travelHint="在废墟击败被遗忘的士兵，战争精英出现后与他交谈接取。"
+        elseif id==249237 then
+            p.x,p.y,p.spawnArea=.2657,.5384,true
+            p.siteName,p.label="石像鬼雕像","永恒哨兵活动区域"
+            p.travelHint="靠近废墟里的石像鬼雕像，等永恒哨兵苏醒后击败它。"
+        end
+    end
     -- Sergeant Riftan's fixed camp. The Riverglades terrain here is 165.76 yd
     -- (1.60.1 build 70862); the walking mesh has a single surface at 166 yd.
     if entity==self.db.Npc and id==258023 then
@@ -601,6 +625,8 @@ local creditSites={
     [93567]={255777,2482,616,.2756,.5087,"损坏的火炮","在损坏的火炮旁与老兵交谈，听他讲完往事。"},
     [95006]={278309,1450,493,.4145,.4363,"奥洛凯","与奥洛凯交谈，等幻象结束后再离开。"},
     [95611]={262049,2482,616,.666,.841,"双石神龛","在两块立石之间使用包裹，埋葬遗骸。",269998},
+    [96550]={255038,2482,616,.088,.4648,"长者之野瞭望台","在瞭望台内使用刺绣剑鞘，与出现的战争精英交谈并听完故事。",274795,
+        entityKind="npc",entityId=255038},
     [96322]={264707,2482,616,felflick[1]/100,felflick[2]/100,"南侧牢笼","留在南侧牢笼旁，再与邪击交谈并作出选择。",
         entityKind="npc",entityId=263757},
     [96435]={266513,2482,616,.407,.802,"骸骨堆","在软泥池旁的骸骨堆前使用背包里的术士骸骨袋，再点击骨堆交付。",
@@ -612,6 +638,9 @@ local creditSites={
     [98059]={270424,1424,267,.299,.416,"市政厅账桌","进入市政厅，在大厅中央摆有书卷的桌子旁使用密封的申请书。",279386},
 }
 creditSites[93835]=creditSites[92646]
+creditSites[93551]={265375,2482,616,.2756,.5087,"损坏的火炮","回海加尔山，在损坏的火炮旁使用刺绣剑鞘召出战争精英。",274795,
+    entityKind="npc",entityId=265375}
+creditSites[92102]=creditSites[93551]
 
 local function creditSite(id)
     local row=creditSites[id]
@@ -833,11 +862,17 @@ local function contactArea(sources,id,faction,turnin)
     end
 end
 
-local function contactHint(point,spawn,turnin)
+local function contactHint(point,spawn,turnin,questId)
     -- Forever quests 657 and 660 share Kinelory, who leaves Quae during the escort.
     if point.entityKind=="npc" and point.entityId==2713 and not point.travelHint then
         point.travelHint="若只看到奎艾，可在奎艾处等基恩洛护送结束后返回。"
         if spawn then point.sourceKind,point.label="escortStart","护送起点" end
+    elseif point.entityKind=="object" and point.entityId==654121 then
+        point.travelHint=turnin and "去长者之野西侧的瞭望台，点击刺绣剑鞘交付。" or "点击刺绣剑鞘接取，再在瞭望台内使用它。"
+    elseif turnin and (questId==93551 or questId==92102) then
+        point.travelHint="到损坏的火炮旁，若看不到战争精英，使用刺绣剑鞘召出他。"
+    elseif turnin and questId==96558 then
+        point.travelHint="在废墟上方的战斗储物箱交付，随后在背包中使用「钓鱼之旅」接取后续。"
     elseif point.entityKind=="npc" and point.entityId==263757 then
         point.siteName="南侧牢笼"
         point.travelHint="去南侧牢笼找邪击。若在空笼旁，继续往南走。"
@@ -898,6 +933,10 @@ function D:Target(q, state, pickupMap)
     local speaker=observations and observations[state.questNPC]
     local offer=speaker and speaker[q.id]
     if type(offer)=="table" and offer.nativeOffer then return offer.nativeOffer end
+    if q.id==92100 and observations then
+        local veteran=observations[255009] and observations[255009][q.id]
+        if type(veteran)=="table" and veteran.nativeOffer then return veteran.nativeOffer end
+    end
     local sources=contactSources(self,q.id,active and "finishedBy" or "startedBy") or {}
     local area=contactArea(sources,q.id,state.faction,active)
     local contactMap=area and self.maps[area]
@@ -1005,12 +1044,12 @@ function D:Target(q, state, pickupMap)
         local point={map=pin.map,x=pin.x,y=pin.y,label="任务交付点"}
         -- A nearby quest POI confirms the recipient. Keep the surveyed 3D spawn
         -- instead of transplanting its height to the POI's slightly different XY.
-        if bestPriority==4 and best.z then return contactHint(best,true,true) end
+        if bestPriority==4 and best.z then return contactHint(best,true,true,q.id) end
         local recipient=matchesRecipient and best or self:Recipient(q)
         if recipient then point.entityKind,point.entityId,point.entityName=recipient.entityKind,recipient.entityId,recipient.entityName end
-        return contactHint(point,false,true)
+        return contactHint(point,false,true,q.id)
     end
-    if best and not best.approximate then return contactHint(best,best.sourceAreaId~=nil,active) end
+    if best and not best.approximate then return contactHint(best,best.sourceAreaId~=nil,active,q.id) end
     -- Forecast turn-ins use a virtual ready state; only a genuinely ready quest has a native recipient waypoint.
     if active and active.ready and C_QuestLog and C_QuestLog.ReadyForTurnIn and C_QuestLog.ReadyForTurnIn(q.id) then
         local point=nativeWaypoint(q.id)
@@ -1731,6 +1770,9 @@ function D:ObjectiveTargets(q,state)
                     point.entityName=entity.Get(point.entityId,"name")
                 end
                 if identity then point.targetKind,point.targetId=identity.kind,identity.id end
+                if q.id==90865 and point.entityId==249237 then
+                    point.travelHint="靠近石像鬼雕像，击败苏醒的永恒哨兵，拾取 8 只观察者之眼。"
+                end
                 if q.id==96255 and point.entityKind=="npc" and point.entityId==264306 then
                     point.siteName="骸骨堆"
                     point.travelHint="击败接任务时在骸骨堆旁召出的精英软泥怪。若已消失，可放弃此任务后在骨堆重新接取。"
@@ -1798,7 +1840,7 @@ function D:UnmappedTargetArea(q,state,objectiveIndex)
     end
     local active=state.quests[q.id]
     if not active or active.ready or self:DeliveryOnly(q,state) then
-        local sources=self.db.Quest.Get(q.id,active and "finishedBy" or "startedBy") or {}
+        local sources=contactSources(self,q.id,active and "finishedBy" or "startedBy") or {}
         local filterFaction=not active or hasFriendlyRecipient(self.db.Npc,sources,state.faction)
         local lists={}
         for kind=1,2 do

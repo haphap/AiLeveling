@@ -85,6 +85,62 @@ test("顶级零件交给永望镇的努米，工坊标记不覆盖交付和后�
     s.quests[q.id]={ready=true}
     eq(B.Data:Target(q,s).entityId,249235);eq(B.Data:Target(q,s).map,2482)
 end)
+test("长者之野先报到，现场接取和已接任务优先，战争精英两阵营汇合",function()
+    local B,_,s,rows,npcs=fixture()
+    local D=B.Data
+    D.maps[616]=2482
+    C_Map.GetMapInfo=function(map) return {mapID=map,mapType=3} end
+    rows.startedBy,rows.objectives={{255009}},{}
+    D.db.Quest.GetAll=function(id,keys)
+        local values={}
+        for i,key in ipairs(keys) do
+            if key=="preQuestSingle" and id==93567 then values[i]={92102}
+            else values[i]=rows[key] end
+        end
+        return values
+    end
+    s.level,s.quests,s.position=58,{},{map=2482,x=.20,y=.59}
+    local eyes,veteran=D:GetQuest(90865),D:GetQuest(92100)
+    local function eligible(q) return A.Eligibility.Check(q,s,D) end
+    for _,branch in ipairs({{"Alliance",91881,92449,93551},{"Horde",94782,95026,92102}}) do
+        local side,post,work,praise=unpack(branch)
+        s.faction,s.completed,s.quests=side,{},{[post]={ready=true}}
+        for _,q in ipairs({eyes,veteran}) do
+            local ok,reason,pre=eligible(q)
+            eq(ok,false);eq(pre,post);assert(reason:find("营地"))
+        end
+        s.quests,s.completed={},{[post]=true}
+        assert(eligible(eyes) and eligible(veteran))
+        s.quests,s.completed={[work]={}},{}
+        assert(eligible(eyes) and eligible(veteran))
+        s.quests,s.completed={},{[praise]=true}
+        assert(eligible(D:GetQuest(93567)))
+    end
+    s.completed={}
+    local observed={map=2482,x=.24,y=.50,approximate=true}
+    s.questOffers={[255009]={[92100]={nativeOffer=observed}}}
+    assert(eligible(veteran) and not eligible(eyes))
+    eq(D:Target(veteran,s),observed)
+    s.skipped={[92100]="ignored"}
+    assert(not eligible(veteran))
+    s.questOffers,s.skipped=nil,{}
+    npcs[255009]={name="战争精英",spawns={[616]={{20.36,59.31}}}}
+    local p=D:Target(veteran,s)
+    assert(p.spawnArea and p.travelHint:find("被遗忘的士兵"))
+    eq(p.x,.2577)
+    s.quests[90865]={objectives={{type="item",targetKind="item",targetId=273322,numRequired=8}}}
+    rows.objectives={[3]={{273322}}}
+    npcs[249237]={name="永恒哨兵",spawns={[616]={{22.89,46}}}}
+    D.db.Item.Get=function(id,key) if id==273322 and key=="npcDrops" then return {249237} end end
+    assert(eligible(eyes))
+    p=D:Target(eyes,s)
+    eq(p.entityId,249237);assert(p.spawnArea and p.travelHint:find("雕像"))
+    eq(D:ItemUseSite(96550,{type="event"}).useItem,274795)
+    s.bags={[274800]=1}
+    eq(D:Target(D:GetQuest(96561),s).startItemId,274800)
+    C_Map,C_QuestLog,C_Reputation,C_Spell=savedMap,savedQuest,savedReputation,savedSpell
+end)
+
 test("邪击的南侧牢笼、骸骨堆召唤及后续交谈分开导航",function()
     local B,q,s,rows,npcs=fixture()
     local D=B.Data

@@ -92,6 +92,17 @@ function E.Check(q, s, data, ignorePrerequisites)
     if (q.requiredMaxLevel or 0) > 0 and s.level > q.requiredMaxLevel then return false, "超过可接等级" end
     if E.InMask(q.requiredRaces, s.raceMask) ~= true then return false, "种族条件不满足或未知" end
     if E.InMask(q.requiredClasses, s.classMask) ~= true then return false, "职业条件不满足或未知" end
+    -- Camp quests also prove the player reached Elderwild without the breadcrumb.
+    -- Never hide an actual offer behind this inferred route prerequisite.
+    if q.westernPost and not ignorePrerequisites then
+        local horde=s.faction=="Horde"
+        local post=horde and 94782 or 91881
+        if not s.completed[post] and not started(s,horde and 95026 or 92449)
+            and not started(s,horde and 92592 or 92591) and not offered(q.id,s) then
+            return false,"先到长者之野营地报到",post
+        end
+        ignorePrerequisites=true
+    end
     -- A real offer or the actual starter letter supersedes a missing historical turn-in.
     if q.aeonasLink and not ignorePrerequisites then
         local item=q.startedBy and q.startedBy[3] and q.startedBy[3][1]
