@@ -71,7 +71,7 @@ local function worldObject()
     end
 end
 
-local function sources(s,map)
+local function sources(s,map,hunts)
     local D=A.Data
     local out,briefs={},{}
     local dbReady=A.indexReady and D and D.db and D.db.Object and D.ObjectiveIdentities
@@ -105,6 +105,15 @@ local function sources(s,map)
                     elseif target.kind=="item" then
                         for _,obj in ipairs(D.db.Item.Get(target.id,"objectDrops") or {}) do add(index,obj) end
                     end
+                    local npcs=target.kind=="npc" and {target.id} or target.kind=="killcredit" and target.npcIds
+                        or target.kind=="item" and D.db.Item.Get(target.id,"npcDrops")
+                    if npcs and #npcs>0 and unfinished(q.objectives[index]) then
+                        local row={id=id,index=index}
+                        for _,npc in ipairs(npcs) do
+                            hunts[npc]=hunts[npc] or {}
+                            table.insert(hunts[npc],row)
+                        end
+                    end
                 end
                 local facts=D:CacheQuest(record,s)
                 for item,use in pairs(facts and facts.itemUses or {}) do
@@ -132,7 +141,7 @@ local function itemStep(row,point,quest)
             travelHint="在「"..(row.name or "任务物件").."」旁使用"..item.."。"}
     end
     return {kind="objective",questId=row.id,objectiveIndex=row.index,title=quest.title,
-        position=point,text=point.travelHint,nearbyUse=true}
+        position=point,text=point.travelHint,nearbyObjective=true}
 end
 
 local function objectSources(self,s)
@@ -140,7 +149,8 @@ local function objectSources(self,s)
     local cache=self.objectSources
     if not cache or cache.revision~=s.revision or cache.map~=pos.map or cache.db~=(A.Data and A.Data.db) or cache.ready~=A.indexReady then
         cache={revision=s.revision,map=pos.map,db=A.Data and A.Data.db,ready=A.indexReady,uses={}}
-        cache.rows,cache.briefs=sources(s,pos.map)
+        cache.hunts={}
+        cache.rows,cache.briefs=sources(s,pos.map,cache.hunts)
         for _,row in ipairs(cache.rows) do
             if row.item then
                 for _,point in ipairs(row.points) do
@@ -151,6 +161,77 @@ local function objectSources(self,s)
         self.objectSources=cache
     end
     return cache
+end
+
+local function huntQuest(s,id,index)
+    local q=actionable(s,id)
+    if not q or not unfinished(q.objectives[index]) or A.State and A.State.confirmed and A.State.confirmed[id] then return end
+    local ids=s.regionTarget and s.regionTarget.ids
+    if not ids then return q end
+    for _,allowed in ipairs(ids) do if allowed==id then return q end end
+end
+
+-- Resolve only a live match, reusing the same spawn corrections and hints as the planner.
+local function huntStep(s,id,index)
+    local q=huntQuest(s,id,index)
+    if not q then return end
+    local record=A.Data:GetQuest(id,s)
+    if not record then return end
+    for _,p in ipairs(A.Data:ObjectiveTargets(record,s)) do
+        if p.objectiveIndex==index and p.entityKind=="npc"
+            and p.map==s.position.map and not (p.useItem or p.areaOnly or p.sourceKind=="vendor")
+            and (p.targetKind=="npc" or p.targetKind=="killcredit" or p.targetKind=="item") then
+            return {kind="objective",questId=id,objectiveIndex=index,title=q.title,position=p,
+                targetKind=p.targetKind,targetId=p.targetId,text=p.travelHint,nearbyObjective=true}
+        end
+    end
+end
+
+-- Keep the HUD on the fight through looting and short gaps between pulls.
+-- Neither a stale target nor a partially filled counter renews the grace period.
+local huntGrace,huntRadius,siteRadius=25,100,200
+function W:NearbyHunt(s)
+    if not (A.Data and A.Data.ObjectiveTargets) then return end
+    local now=GetTime()
+    local npc=public(read(UnitAffectingCombat,"player")) and A.Merchant and A.Merchant.NpcId(public(read(UnitGUID,"target")))
+    if npc and not public(read(UnitIsDeadOrGhost,"target"))
+        and public(read(UnitCanAttack,"player","target")) then
+        local best
+        for _,row in ipairs(objectSources(self,s).hunts[npc] or {}) do
+            if huntQuest(s,row.id,row.index) then
+                -- Several NPCs can share a drop. Resolve the site once per area, then
+                -- compare its NPC each time the player changes targets.
+                if not A.Navigation:Near(s.position,row.origin,huntRadius) then
+                    row.origin=s.position
+                    row.step=huntStep(s,row.id,row.index)
+                end
+                if row.step and row.step.position.entityId==npc and A.Navigation:Near(s.position,row.step.position,siteRadius) and
+                    (not best or row.id<best.questId or row.id==best.questId and row.index<best.objectiveIndex) then
+                    best=row.step
+                end
+            end
+        end
+        if best then
+            self.hunt=best
+            self.huntAt=now
+            self.huntOrigin=s.position
+            return best
+        end
+    end
+    local gain=s.lastObjectiveGain
+    if gain and gain~=self.lastGain and now-gain.at<=huntGrace and A.Navigation:Near(s.position,gain,huntRadius) then
+        self.lastGain=gain
+        if not self.huntAt or gain.at>=self.huntAt then
+            local step=huntStep(s,gain.id,gain.index)
+            if step and A.Navigation:Near(s.position,step.position,siteRadius) then
+                self.hunt,self.huntAt,self.huntOrigin=step,gain.at,gain
+            end
+        end
+    end
+    local step=self.hunt
+    if step and now-self.huntAt<=huntGrace and A.Navigation:Near(s.position,self.huntOrigin,huntRadius)
+        and huntQuest(s,step.questId,step.objectiveIndex) then return step end
+    self.hunt=nil
 end
 
 -- After the first use, finish the local group if it is closer than the planned pickup.

@@ -317,9 +317,12 @@ function N:LocalAction()
         self.manual or A.char.paused or A.error or s.dead or s.onTaxi or s.inInstance or s.locked or
         s.taskBatch or s.preparingQuest or s.gearTarget or s.serviceStop or
         s.regionTarget and s.regionTarget.map~=s.position.map then return action end
-    -- A local item interaction can precede an automatic pickup without changing
-    -- the route's index, the selected region, or a manually chosen destination.
+    -- Temporarily change the displayed step, never advance or replace the planned route.
     local goal=action and (action.travelGoal or action.questAction or action)
+    if not goal or goal.kind=="accept" or goal.kind=="turnin" or goal.kind=="objective" then
+        local hunt=A.WorldInteract:NearbyHunt(s)
+        if hunt then return hunt end
+    end
     if goal and goal.kind~="accept" and not (goal.kind=="objective" and goal.position and goal.position.useItem) then return action end
     return A.WorldInteract:NearbyItemAction(s,goal) or action
 end
@@ -1252,10 +1255,10 @@ function N:Update()
         self.manual.externalRoute=nil
         if self:Navigate(self.manual.action,true) then return end
     end
-    local use=action and action.nearbyUse and action or nil
-    local changed=use~=self.nearbyUse
+    local nearby=action and action.nearbyObjective and action or nil
+    local changed=nearby~=self.nearbyObjective
     if changed then
-        self.nearbyUse=use
+        self.nearbyObjective=nearby
         A.QuestAssist:Update(true)
         A.dirty=true
     end

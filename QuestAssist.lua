@@ -323,8 +323,16 @@ end
 
 function Q:ApplyTarget()
     if not self.targetButton then return end
-    if InCombatLockdown() then
-        self.targetQueued=self.targetActiveKey~=self.targetKey
+    local combat=InCombatLockdown()
+    local queued=combat and self.targetActiveKey~=self.targetKey or false
+    -- Protected clicks still select the previous NPC until combat ends.
+    if self.targetList and (not not self.targetQueued)~=queued then
+        for _,row in ipairs(self.targetList.rows) do
+            if row.npcName then row.label:SetText(queued and "原目标 · "..row.npcName or row.npcName) end
+        end
+    end
+    if combat then
+        self.targetQueued=queued
         self:TargetStatus();return
     end
     self.targetQueued=nil

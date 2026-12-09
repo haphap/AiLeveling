@@ -1133,8 +1133,10 @@ test("任务目标按钮按真实NPC身份更新，战斗结束同步且拒绝�
     B.combat(true);local writes=Q.targetButton.attributeWrites
     Q:Update();eq(Q.targetActive.id,10);eq(Q.targetWanted.id,20);eq(Q.targetButton.attributeWrites,writes)
     assert(Q.targetStatus:find("战斗结束",1,true))
+    eq(row.label:GetText(),"原目标 · 矿工约翰")
     B.combat(false);B.frame.scripts.OnEvent(nil,"PLAYER_REGEN_ENABLED")
     eq(Q.targetActive.id,20);eq(Q.targetButton.macrotext1,markMacro("森林蜘蛛"))
+    eq(row.label:GetText(),"森林蜘蛛")
     B.state.quests[1].objectives[1].finished=true;Q:Update();eq(Q.targetButton.shown,false)
     B.state.quests[1].objectives[1].finished=false
     B.action.targetKind="item";B.action.targetId=100

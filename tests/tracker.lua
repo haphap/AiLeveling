@@ -160,6 +160,56 @@ test("化兵为绿按残骸位置提示播种，主指引优先于自动接取�
     UnitIsGameObject,UnitName,C_QuestLog=oldObject,oldName,oldLog
     B.finish()
 end)
+test("正在打永恒哨兵时，观察者之眼优先于自动交付，换怪不闪回，完成后恢复",function()
+    local B=ready()
+    for _,file in ipairs({"Merchant.lua","WorldInteract.lua","Navigation.lua"}) do
+        assert(loadfile(file))("AiLeveling",B)
+    end
+    local nav,s,U=B.Navigation,B.state,B.UI
+    B.Transport.FlightGate=function() end
+    nav.Distance=function(_,a,b) if a and b and a.map==b.map then return 5000*math.abs(a.x-b.x) end end
+    local o={type="item",text="观察者之眼 4/8",numFulfilled=4,numRequired=8}
+    local q={id=90865,title="观察者之眼",objectives={o}}
+    local pay={kind="turnin",questId=90702,title="被惊扰的坟墓",position={map=2482,x=.157,y=.547}}
+    local site={map=2482,x=.2657,y=.5384,entityKind="npc",entityId=249237,entityName="永恒哨兵",
+        targetKind="item",targetId=273322,objectiveIndex=1,travelHint="靠近石像鬼雕像，击败苏醒的永恒哨兵。"}
+    s.quests={[q.id]=q,[pay.questId]={title=pay.title,ready=true,objectives={}}}
+    s.position={map=2482,x=.26,y=.54}
+    s.regionTarget={map=2482,title="海加尔山",ids={q.id,pay.questId}}
+    nav.plan,nav.actions=B.plan,{pay}
+    B.Data.db={Object={},Npc={Get=function(_,key) if key=="name" then return site.entityName end end},
+        Item={Get=function(_,key) if key=="npcDrops" then return {249237} end end}}
+    B.Data.GetQuest=function(_,id) if id==q.id then return q end end
+    B.Data.CacheQuest=function() end
+    B.Data.ObjectiveIdentities=function() return {{kind="item",id=273322}} end
+    B.Data.ObjectiveTargets=function() return {site} end
+    local enemy,combat=249237,false
+    UnitGUID=function(unit) if unit=="target" and enemy then return "Creature-0-1-2-3-"..enemy.."-123" end end
+    UnitAffectingCombat=function() return combat end
+    UnitCanAttack=function() return true end
+    UnitIsDeadOrGhost=function() return false end
+    eq(nav:Current(),pay)
+    combat=true;enemy=123;eq(nav:Current(),pay)
+    enemy=249237;s.locked=pay.questId;eq(nav:Current(),pay);s.locked=nil
+    s.regionTarget.ids={pay.questId};eq(nav:Current(),pay)
+    s.regionTarget.ids={q.id,pay.questId}
+    nav:Update();U:RenderTracker()
+    local step=nav:Current()
+    eq(step.questId,q.id);eq(nav:Current(),step);eq(nav:MapPoints()[1].action,step)
+    eq(U.tracker.model.questId,q.id);eq(U.navFrame.questId,q.id)
+    assert(U.tracker.navDetail.value:find("石像鬼雕像",1,true))
+    enemy=nil;combat=false;B.time(20);eq(nav:Current(),step)
+    B.time(40);eq(nav:Current(),pay)
+    s.regionTarget=nil
+    o.numFulfilled=5;s.lastObjectiveGain={id=q.id,index=1,at=40,map=2482,x=.26,y=.54}
+    eq(nav:Current().questId,q.id)
+    s.position={map=2482,x=.157,y=.547};eq(nav:Current(),pay)
+    s.position={map=2482,x=.26,y=.54};eq(nav:Current(),pay)
+    combat=true;enemy=249237;eq(nav:Current().questId,q.id)
+    o.numFulfilled=8;nav:Update();U:RenderTracker()
+    eq(nav:Current(),pay);eq(nav.index,1);eq(U.navFrame.questId,pay.questId);eq(U.tracker.model.questId,pay.questId)
+    B.finish()
+end)
 test("奥卡兹岛和监狱门口提示前置，关闭保留选区，点击才开启整组指引",function()
     local B=ready()
     local notice,s=B.UI.tracker.nearby,B.state

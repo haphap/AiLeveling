@@ -1800,7 +1800,7 @@ function UI:UpdateNearby(along)
         end
         if obj then
             local current=self.tracker.action
-            if current and current.nearbyUse and current.questId==obj.questId and current.objectiveIndex==obj.objectiveIndex then
+            if current and current.nearbyObjective and current.questId==obj.questId and current.objectiveIndex==obj.objectiveIndex then
                 notice:Hide()
                 return
             end

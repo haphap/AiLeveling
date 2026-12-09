@@ -397,6 +397,7 @@ function State:Refresh(force, manual)
     if s.gearSnapshot then fingerprint[#fingerprint+1]=s.gearSnapshot.key end
     self.Movement(s)
     s.now, s.freeSlots = GetTime(), 0
+    s.lastObjectiveGain=previous.lastObjectiveGain
     s.groupSize = math.max(1, s.groupSize)
     fingerprint[#fingerprint+1]=State.Group(s)
     s.inInstance,s.instanceType = IsInInstance()
@@ -471,6 +472,7 @@ function State:Refresh(force, manual)
         end
     end
     self:SnapshotBags(s,fingerprint)
+    self:Position(s)
     for id,q in pairs(s.quests) do
         local old=previous.quests[id]
         if old and old.title~=q.title then A.dirty=true end
@@ -492,6 +494,12 @@ function State:Refresh(force, manual)
             if not before or before.numFulfilled~=o.numFulfilled or before.text~=o.text then
                 A.dirty=true
                 s.questProgressRevision=(previous.questProgressRevision or 0)+1
+                -- Only an observed gain counts. Loading a partially completed log is not activity.
+                if before and not done and not before.finished and before.type==o.type and before.targetId==o.targetId
+                    and before.numRequired==o.numRequired and before.numFulfilled and o.numFulfilled
+                    and o.numFulfilled>before.numFulfilled and s.position and not s.inInstance then
+                    s.lastObjectiveGain={id=id,index=index,at=s.now,map=s.position.map,x=s.position.x,y=s.position.y}
+                end
             end
             local label=o.text and o.text:gsub("%d+%s*/%s*%d+", "#/#"):gsub("%d+[.,]?%d*%s*%%","#%%")
             parts[#parts+1]=table.concat({tostring(done),tostring(o.numRequired),tostring(o.type),
@@ -525,7 +533,6 @@ function State:Refresh(force, manual)
         fingerprint[#fingerprint+1]="e"..slot..":"..A.Items.Key(item)
     end
     for id,item in pairs(s.items) do fingerprint[#fingerprint+1]="i"..id..":"..A.Items.Key(item) end
-    self:Position(s)
     -- The world map exposes quest pins separately from intermediate travel waypoints.
     local map=s.position and s.position.map
     if map and C_QuestLog.GetQuestsOnMap then

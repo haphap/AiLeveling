@@ -4,7 +4,7 @@ local names={"GetPhysicalScreenSize","DaylightUI","CreateFrame","UIParent","STAN
     "AcceptQuest","CompleteQuest","GetQuestMoneyToGet","IsQuestCompletable","IsShiftKeyDown","C_GossipInfo","UnitGUID","UnitLevel","UnitXP","UnitXPMax","UnitIsAFK",
     "PlaySound","SOUNDKIT","NUM_CONTAINER_FRAMES","ContainerFrameCombinedBags","AiLeveling",
     "debugprofilestop","C_PlayerInteractionManager","UnitClassification","UnitName","UnitCanAttack","UnitIsDeadOrGhost","UnitOnTaxi","C_NamePlate","UIErrorsFrame","issecretvalue","canaccessvalue","Enum",
-    "IsInGroup","IsInRaid","UnitIsGroupLeader","UnitIsConnected","FollowUnit",
+    "IsInGroup","IsInRaid","UnitIsGroupLeader","UnitIsConnected","FollowUnit","UnitAffectingCombat",
     "GetQuestLink","ChatFrameUtil","IsModifiedClick","QuestMapFrame_OpenToQuestDetails","GetRealmName","MenuUtil","GameTooltip","MinimapCluster","Minimap","ObjectiveTrackerFrame",
     "C_SpellBook","IsCharacterNewlyBoosted","SetItemRef",
     "WorldMapFrame","UnitHealth","UnitHealthMax","GetMirrorTimerInfo","GetMirrorTimerProgress","FlashClientIcon","GetActionInfo","ActionButton1",
