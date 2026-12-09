@@ -22,7 +22,7 @@ local function itemLink(item)
     return color(blue,"|Hitem:"..item.id.."|h"..caption.."|h"),caption
 end
 local function skillName(id)
-    return A.Trainers and A.Trainers.skills[id] or ({[164]="锻造",[171]="炼金",[182]="草药学",[186]="采矿",[356]="钓鱼",[762]="骑术"})[id] or "专业 #"..id
+    return A.Trainers and A.Trainers.skills[id] or ({[164]="锻造",[171]="炼金",[182]="草药学",[185]="烹饪",[186]="采矿",[202]="工程学",[356]="钓鱼",[762]="骑术"})[id] or "专业 #"..id
 end
 local questStatuses={
     ready={"可交付",colors.green},active={"进行中",colors.blue},
@@ -274,7 +274,10 @@ local function questEntry(choice,q,state,focused)
     if q and q.requiredLevel then meta[#meta+1]="接取 "..q.requiredLevel.."级" end
     if choice.remainingXP then meta[#meta+1]=color(gold,choice.remainingXP.." 经验") end
     if q and q.requiredSkill then
-        meta[#meta+1]=skillName(q.requiredSkill[1]).." "..(state.skills[q.requiredSkill[1]] or 0).."/"..q.requiredSkill[2]
+        local skill,rank=unpack(q.requiredSkill)
+        local progress=" "..(state.skills[skill] or 0).."/"..rank
+        if q.campSkill then progress=rank==1 and " · 接取条件待确认" or progress.."（估计）" end
+        meta[#meta+1]=skillName(skill)..progress
     end
     local statusKind=complete and "done" or status=="可交付" and "ready" or state.quests[id] and "active" or "accept"
     return {key="q:"..id,title=choice.title or q and q.title or "任务 #"..id,sub=table.concat(meta," · "),
@@ -1206,7 +1209,14 @@ function B:Detail()
         lines[#lines+1]=color(gold,"任务原文").."    "..sourceLink.."\n"..(description or color(muted,
             active and "请在任务日志中查看原文。" or "打开接任务对话后，可在这里回看原文。"))
         if objective and objective~="" then lines[#lines+1]=color(gold,"任务目标").."\n"..objective end
-        if q and q.requiredSkill then lines[#lines+1]="需要 "..skillName(q.requiredSkill[1]).." "..q.requiredSkill[2] end
+        if q and q.requiredSkill then
+            local skill,rank=unpack(q.requiredSkill)
+            if q.campSkill then
+                lines[#lines+1]=skillName(skill)..(rank==1 and "相关任务" or "约 "..rank.." 点").."，接取条件以现场为准。"
+            else
+                lines[#lines+1]="需要 "..skillName(skill).." "..rank
+            end
+        end
         if e.prerequisite then
             local pre=A.Data:GetQuest(e.prerequisite)
             lines[#lines+1]="前置  "..questLink(e.prerequisite,pre and pre.title or "任务 #"..e.prerequisite)

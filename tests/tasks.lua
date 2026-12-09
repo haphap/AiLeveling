@@ -92,6 +92,17 @@ test("NPC 实际接取列表避开不可接任务并保留其他发布者与已�
     d.cache={[1]=q};d.ids={1}
     local s=F.State();s.position={map=1,x=0,y=0.5}
     eq(plan(s,d).fallback.questId,1)
+    local oldCount,oldInfo,oldAvailableTitle=GetNumAvailableQuests,GetAvailableQuestInfo,GetAvailableTitle
+    GetNumAvailableQuests=function() return #list end
+    GetAvailableQuestInfo=function(i) return false,1,false,false,list[i] end
+    GetAvailableTitle=function(i) return "任务 "..i end
+    list={1,2};B.State:QuestOffersEvent("QUEST_GREETING")
+    local greeting=B.State.questOffers
+    eq(greeting[11][2].title,"任务 2")
+    list={2,0};B.State:QuestOffersEvent("QUEST_GREETING");eq(B.State.questOffers,greeting)
+    list={};B.State:QuestOffersEvent("QUEST_GREETING");s.questOffers=B.State.questOffers
+    eq(d:Target(q,s),nil);assert(greeting[11][1])
+    GetNumAvailableQuests,GetAvailableQuestInfo,GetAvailableTitle=oldCount,oldInfo,oldAvailableTitle
     B.State:QuestOffersEvent("GOSSIP_SHOW");s.questOffers=B.State.questOffers
     eq(d:Target(q,s),nil);eq(#plan(s,d).taskChoices,1);eq(plan(s,d).taskChoices[1].requireCheck,true);eq(plan(s,d).fallback,nil)
     local snapshot,revision=s.questOffers,B.State.questOffersRevision

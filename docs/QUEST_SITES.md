@@ -41,3 +41,12 @@
 - [战争精英](https://www.wowhead.com/forever/quest=92100/anywhere-but-here#comments)在击败被遗忘的士兵后可能出现。[71091 的任务进度](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71091/objectives.json)与[对话记录](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71091/npcs.json)在 25.77，51.13 重合。此点用于搜索，现场接取位置优先。伊露尼斯仍在 18.8，62.0。观察者之眼有五个拾取位置，覆盖 25.6–26.7，53.5–57.1。靠近石像鬼雕像唤醒永恒哨兵。
 - 交付「远离此地」后，在瞭望台接[战斗回忆](https://www.wowhead.com/forever/quest=96550/battle-recall)，使用刺绣剑鞘。联盟经赤脊山、部落经千针石林，各自交付「赞颂」93551 或 92102 后都能衔接「末路交汇」93567。两版库只列出部落分支。
 - 「士兵的慰藉」交付后，背包中的[钓鱼之旅](https://zephras.com/forever/enUS/item/274800/)触发[最后的遗愿](https://zephras.com/forever/enUS/quest/96561/)。两个版本都缺少接取来源。沿用背包检查，未拿到物品时不标出虚构的发布人。
+
+## 长者之野营地的可接标记
+
+2026-12-09，0.1.369-dev。按 QuestieDB 1.1.11 的接取点核对海加尔山地图 2482 西部（10.9–18.1，47.0–58.0），共 9 个发布者、25 项不同任务。以下条件仅用于补库中缺少的字段。已接任务沿用日志进度，NPC 现场提供任务时以对话为准。
+
+- 联盟的[修理成瘾](https://db.icy-veins.com/wow-forever/quests/91564)与[重返磨坊](https://db.icy-veins.com/wow-forever/quests/92189)排在「终结枯萎」92449 后。根据[工程学](https://www.wowhead.com/forever/quest=91564/itching-for-a-fixing#comments)和[锻造](https://www.wowhead.com/forever/quest=92189/back-to-the-grind#comments)的接取反馈，先检查是否学过对应专业，具体点数待确认。部落的[穿针引线的解决之道](https://db.icy-veins.com/wow-forever/quests/95769)沿用库内裁缝要求，补上部落的「终结枯萎」95026。
+- 「大厨上阵」的[联盟](https://www.wowhead.com/forever/quest=92433/now-were-cooking#comments)和[部落](https://www.wowhead.com/forever/quest=97119/now-were-cooking#comments)反馈未确定精确点数，暂用烹饪 225 估计。根据[任务链](https://db.icy-veins.com/wow-forever/quests/96674)和[玩家报到顺序](https://www.wowhead.com/forever/quest=96674/ewe-wandered-off#comments)，「迷途的羔羊」暂排在「最终之死」和「终结枯萎」均交付后。
+- [野鸡](https://www.wowhead.com/forever/quest=96601/cluck-cluck#comments)需要先用 /chicken 触发，看到真实任务后才标可接。「远离此地」在战争精英出现前标注击败士兵的触发区。
+- NPC 的普通对话与纯任务列表都可更新接取点。完整空列表只撤销该发布者的接取点，任务详情单独补入，读取中途失败保留上次完整列表。

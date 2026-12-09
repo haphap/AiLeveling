@@ -126,7 +126,7 @@ test("长者之野先报到，现场接取和已接任务优先，战争精英�
     s.questOffers,s.skipped=nil,{}
     npcs[255009]={name="战争精英",spawns={[616]={{20.36,59.31}}}}
     local p=D:Target(veteran,s)
-    assert(p.spawnArea and p.travelHint:find("被遗忘的士兵"))
+    assert(p.spawnArea and p.offerTrigger and p.travelHint:find("被遗忘的士兵"))
     eq(p.x,.2577)
     s.quests[90865]={objectives={{type="item",targetKind="item",targetId=273322,numRequired=8}}}
     rows.objectives={[3]={{273322}}}
@@ -138,6 +138,39 @@ test("长者之野先报到，现场接取和已接任务优先，战争精英�
     eq(D:InteractionSite(96550,{type="event"}).useItem,274795)
     s.bags={[274800]=1}
     eq(D:Target(D:GetQuest(96561),s).startItemId,274800)
+    C_Map,C_QuestLog,C_Reputation,C_Spell=savedMap,savedQuest,savedReputation,savedSpell
+end)
+
+test("长者之野按营地进度和专业过滤，真实接取优先",function()
+    local B,_,s,rows=fixture()
+    local D=B.Data
+    D.db.Quest.GetAll=function(id,keys)
+        local values={}
+        for i,key in ipairs(keys) do values[i]=rows[key] end
+        return values
+    end
+    s.level,s.quests,s.skills=58,{},{}
+    local function check(id) return A.Eligibility.Check(D:GetQuest(id),s,D) end
+    for _,id in ipairs({92433,97119}) do
+        s.skills[185]=224;assert(not check(id))
+        s.skills[185]=225;assert(check(id))
+    end
+    s.skills={}
+    assert(check(95027) and not check(96601) and not check(96674))
+    assert(not check(95769));s.completed[95026]=true;assert(check(95769))
+    s.completed={}
+    for id,skill in pairs({[91564]=202,[92189]=164}) do
+        s.skills[skill]=300;assert(not check(id))
+        s.completed[92449]=true;assert(check(id))
+        s.skills[skill]=nil;assert(not check(id))
+        s.completed[92449]=nil
+    end
+    s.completed[92449]=true;assert(not check(96674))
+    s.completed[92591]=true;assert(check(96674))
+    s.completed={};s.questOffers={[249968]={[91564]=true,[92433]=true}}
+    assert(check(91564) and check(92433) and not check(92189))
+    s.skipped[91564]="ignored";assert(not check(91564))
+    s.questOffers=nil;s.quests[92433]={ready=true};assert(check(92433))
     C_Map,C_QuestLog,C_Reputation,C_Spell=savedMap,savedQuest,savedReputation,savedSpell
 end)
 

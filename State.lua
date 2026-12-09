@@ -82,7 +82,7 @@ function State:QuestOffersEvent(event)
         end
         return
     end
-    if event~="GOSSIP_SHOW" and event~="QUEST_DETAIL" then return end
+    if event~="GOSSIP_SHOW" and event~="QUEST_GREETING" and event~="QUEST_DETAIL" then return end
     local function valid(id)
         return (not canaccessvalue or canaccessvalue(id)) and type(id)=="number" and id>0 and id<math.huge and id%1==0
     end
@@ -119,6 +119,17 @@ function State:QuestOffersEvent(event)
         for _,quest in pairs(list) do
             if type(quest)~="table" or not valid(quest.questID) then return end
             offers[quest.questID]=offer(quest.questID,quest.title,quest.questLevel,quest.repeatable)
+        end
+    elseif event=="QUEST_GREETING" then
+        -- The quest-only greeting has a separate list. Never commit a partial read.
+        local ok,count=pcall(GetNumAvailableQuests)
+        if not ok or (canaccessvalue and not canaccessvalue(count)) or (count~=0 and not valid(count)) then return end
+        for i=1,count do
+            local read,_,_,repeatable,_,id=pcall(GetAvailableQuestInfo,i)
+            if not read or not valid(id) then return end
+            local named,title=pcall(GetAvailableTitle,i)
+            if not named then title=nil end
+            offers[id]=offer(id,title,nil,repeatable)
         end
     else
         -- A direct quest window is also an offer when the NPC skipped gossip.

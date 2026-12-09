@@ -355,6 +355,12 @@ local letters={
 -- Some contacts are missing or include a different step's NPC in the provider.
 local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}}}
 local correctedRecipients={[79358]={{259023}},[8152]={{16284}}}
+-- Missing Elderwild conditions in QuestieDB 1.1.11. Rank 1 only tests whether
+-- the profession is learned; the NPC's real offer takes precedence.
+local campSkills={[91564]={202,1},[92189]={164,1},[92433]={185,225},[97119]={185,225}}
+local campPrerequisites={
+    [91564]={92449},[92189]={92449},[95769]={95026},[96674]={92449,92591},
+}
 local function contactSources(self,id,group)
     local corrected=group=="startedBy" and correctedStarters or correctedRecipients
     return corrected[id] or self.db.Quest.Get(id,group)
@@ -385,6 +391,14 @@ function D:GetQuest(id,state)
         catalog and catalog.version==A.clientVersion and catalog.prerequisites and catalog.prerequisites[id]
     if parent and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup=type(parent)=="table" and parent or {parent}
+    end
+    if campPrerequisites[id] and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
+        q.preQuestGroup=campPrerequisites[id]
+        q.campPrerequisite=true
+    end
+    if campSkills[id] and not q.requiredSkill and not next(q.requiredRanks or {}) then
+        q.requiredSkill=campSkills[id]
+        q.campSkill=true
     end
     -- The western camp introduces both encounters. Keep the two faction
     -- breadcrumbs as alternatives so the chain view can follow either route.
@@ -505,6 +519,7 @@ function D:EntityPoints(entity, id, allowArea, spawns, huntCount)
         local p=points[1]
         if id==255009 then
             p.x,p.y,p.spawnArea=.2577,.5113,true
+            p.offerTrigger="击败士兵后接取"
             p.siteName,p.label="被遗忘的士兵","战争精英触发区域"
             p.travelHint="在废墟击败被遗忘的士兵，战争精英出现后与他交谈接取。"
         elseif id==249237 then

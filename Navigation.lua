@@ -25,7 +25,10 @@ function N.StaleAction(action,state,plan)
         active and active.ready and action.kind=="objective" then return true end
     if action.kind=="turnin" and A.State and A.State.confirmed and A.State.confirmed[action.questId] then return true end
     if action.kind=="accept" then
-        local loot=action.position and action.position.pickupLoot
+        local pos=action.position
+        local offers=pos and pos.entityKind=="npc" and state.questOffers and state.questOffers[pos.entityId]
+        if offers and not offers[action.questId] then return true end
+        local loot=pos and pos.pickupLoot
         if loot and ((state.bags or {})[loot.id] or 0)>=loot.count then return true end
     end
     if not active and action.expected and action.kind=="objective" and action.targetKind=="item" and action.need and action.need>0 and
@@ -654,6 +657,7 @@ local function showPinTip(pin)
             local label=action.kind=="accept" and (action.position and action.position.pickupLoot and "拾取任务物品" or "接取任务") or action.kind=="turnin" and
                 (active and active.ready and "交付任务" or "完成后交付") or action.kind=="objective" and
                 (not active and "接取后目标" or action.targetKind=="item" and "收集目标" or "任务目标") or "前往"
+            if action.kind=="accept" and action.position and action.position.offerTrigger then label=action.position.offerTrigger end
             if action.kind=="accept" and point.lowOffers and point.lowOffers[action.questId] then label=label.."（低等级）" end
             local objective=active and active.objectives and active.objectives[action.objectiveIndex]
             local detail=action.kind=="objective" and (objective and objective.text or action.text)

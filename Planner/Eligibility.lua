@@ -92,6 +92,11 @@ function E.Check(q, s, data, ignorePrerequisites)
     if (q.requiredMaxLevel or 0) > 0 and s.level > q.requiredMaxLevel then return false, "超过可接等级" end
     if E.InMask(q.requiredRaces, s.raceMask) ~= true then return false, "种族条件不满足或未知" end
     if E.InMask(q.requiredClasses, s.classMask) ~= true then return false, "职业条件不满足或未知" end
+    local campOffer=(q.campPrerequisite or q.campSkill) and offered(q.id,s)
+    if campOffer and q.campPrerequisite then ignorePrerequisites=true end
+    if q.id==96601 and not offered(q.id,s) then
+        return false,"先对野鸡多次使用 /chicken，等它变为友善"
+    end
     -- Camp quests also prove the player reached Elderwild without the breadcrumb.
     -- Never hide an actual offer behind this inferred route prerequisite.
     if q.westernPost and not ignorePrerequisites then
@@ -121,7 +126,7 @@ function E.Check(q, s, data, ignorePrerequisites)
     if not ignorePrerequisites and (q.parentQuest or 0) > 0 and not s.quests[q.parentQuest] then return false, "父任务未进行" end
     if not ignorePrerequisites and (q.availableStartingWith or 0) > 0 and not started(s, q.availableStartingWith) then return false, "尚未开放" end
     if (q.disabledByQuest or 0) > 0 and s.quests[q.disabledByQuest] then return false, "暂时不可接" end
-    if rank(s, q.requiredSkill) ~= true then return false, "专业资格不足或未知" end
+    if not (campOffer and q.campSkill) and rank(s, q.requiredSkill) ~= true then return false, "专业资格不足或未知" end
     if q.requiredRanks then
         local met = false
         for _, r in ipairs(q.requiredRanks) do if rank(s, r) == true then met = true end end

@@ -52,7 +52,7 @@ local function regionLocations(entry,home,stats,filter,hints)
             local name=p.siteName or p.entityName or goalName or phase.label.."地点"
             local location=string.format("%s  %.1f, %.1f",name,p.x*100,p.y*100)
             if p.approximate then location=location.." · "..(p.sourceKind=="patrol" and "巡逻" or "参考位置") end
-            local label=phase.label.." · "..title
+            local label=(key=="open" and p.offerTrigger or phase.label).." · "..title
             local dungeon=A.UI.DungeonPrerequisite(q.id,state) or dungeonNames[q.id]
             if dungeon then label=dungeon.." · "..label end
             if goalName then label=label.." · "..goalName end
@@ -247,7 +247,8 @@ local function placePins(canvas,rows,width,height)
                 local pin=canvas.pins[used] or newPin(canvas);canvas.pins[used]=pin
                 pin.x,pin.y,pin.rows=x,y,group.rows
                 pin:SetPoint("CENTER",canvas,"TOPLEFT",x,-y);pin:SetSize(size,size)
-                pin.icon:SetTexture(UI.IconTexture(canvas.icons and canvas.icons[key] or phases[key].icon or phases[key].kind))
+                local trigger=key=="open" and group.count==1 and group.rows[1].point.offerTrigger
+                pin.icon:SetTexture(UI.IconTexture(canvas.icons and canvas.icons[key] or trigger and "target" or phases[key].icon or phases[key].kind))
                 pin.icon:SetDesaturated(group.blocked)
                 UI:SetMapPinNumber(pin,(not canvas.clusterOnly or group.count>1) and group.count,width)
                 pin:Show();x=x+gap

@@ -302,6 +302,7 @@ function UI.ObjectiveIcon(goal)
 end
 
 function UI.QuestIcon(kind,step,goals)
+    if kind=="accept" and step and step.position and step.position.offerTrigger then return "target" end
     if kind=="turnin" and step and step.kind=="turnin" then
         local quest=(A.state.quests or {})[step.questId]
         return quest and quest.ready and "turnin" or "pending"
