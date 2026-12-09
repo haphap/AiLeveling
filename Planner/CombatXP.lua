@@ -55,7 +55,7 @@ function C.Describe(stage,s,data)
     if stage.kind~="objective" or not stage.need or stage.need<=0 or s.level>=60 or
         not data.db or not data.db.Npc or not data.db.Npc.Get or s.group and s.group.raid then return end
     local point=stage.position
-    if not point or point.areaOnly or point.sourceKind=="vendor" or point.sourceKind=="trigger" then return end
+    if not point or point.useItem or point.areaOnly or point.sourceKind=="vendor" or point.sourceKind=="trigger" then return end
     local id,drop
     if stage.targetKind=="killcredit" and stage.objectiveType=="monster" and point.entityKind=="npc" and stage.npcIds and #stage.npcIds==1 then id=point.entityId
     elseif stage.targetKind=="npc" and (not stage.objectiveType or stage.objectiveType=="monster") then id=stage.targetId

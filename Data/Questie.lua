@@ -759,7 +759,7 @@ function D:Target(q, state, pickupMap)
             if step and step.index then return target end
         end
         if not target and #(active.objectives or {})==0 then target=self:TriggerTarget(q,state) end
-        if target and (not target.approximate or target.sourceKind=="patrol") then return target end
+        if target and (target.useItem or not target.approximate or target.sourceKind=="patrol") then return target end
         local waypoint=nativeWaypoint(q.id)
         if waypoint and waypointFitsTarget(self,q,state,waypoint,target) then return waypoint end
         if not target or target.areaOnly then target=scriptedLandmark(self,q.id) or target end
@@ -1300,6 +1300,34 @@ local function objectLootHint(self,point)
     return "从「"..source.."」拾取"..item.."。"
 end
 
+-- Hyjal's "Ruined War Machinery" objects share a tooltip. The credit NPCs have
+-- no spawns in QuestieDB. Planting locations reported by hbivnm and Traxi:
+-- https://www.wowhead.com/forever/quest=93747/violence-into-verdure#comments
+D.itemUseObjects={[2482]={["损坏的战争机械"]=93747,["Ruined War Machinery"]=93747}}
+local plantingSites={
+    [262036]={label="弩车",english="Ballista",x=.663,y=.790},
+    [266887]={label="投石车",english="Catapult",x=.628,y=.828},
+    [266886]={label="飞行器",english="Flying Machine",x=.662,y=.833},
+}
+
+function D:ItemUseSite(questId,objective)
+    if questId~=93747 then return end
+    local site=plantingSites[objective.targetId]
+    if not site and not objective.targetId and type(objective.text)=="string" then
+        for _,candidate in pairs(plantingSites) do
+            if objective.text:find(candidate.label,1,true) or objective.text:find(candidate.english,1,true) then
+                if site then return end
+                site=candidate
+            end
+        end
+    end
+    if site then
+        local name=site.label.."残骸"
+        return {map=2482,x=site.x,y=site.y,sourceAreaId=616,approximate=true,sourceKind="itemUse",
+            useItem=269944,siteName=name,label="播种地点附近",travelHint="在"..name.."旁使用「一袋附魔种子」。"}
+    end
+end
+
 function D:ObjectiveTargets(q,state)
     local active=state.quests[q.id]
     if not active then return {} end
@@ -1452,10 +1480,12 @@ function D:ObjectiveTargets(q,state)
     for index,o in ipairs(active.objectives or {}) do
         if not o.finished then
             local identity=identities[index]
-            local point=chosen[index]
+            local point=self:ItemUseSite(q.id,o) or chosen[index]
             -- Sally moves from the inn to the cemetery after the pickup.
             if q.id==95196 and point and point.entityId==260146 then point=nil end
-            if not point or point.approximate and point.sourceKind~="patrol" then point=self:ObservedObjectiveTarget(q,state,identity,o) or point end
+            if not point or point.approximate and not point.useItem and point.sourceKind~="patrol" then
+                point=self:ObservedObjectiveTarget(q,state,identity,o) or point
+            end
             -- Some instance mobs are also plotted on the outdoor entrance map by the provider.
             if point and inside and A.Dungeon.TaskInstance(point,state,self)~=inside then point=nil end
             local unmapped=not point and self:UnmappedTargetArea(q,state,index)
@@ -1620,6 +1650,8 @@ function D:ReferenceObjectiveTargets(q,state)
             local name=contactName(self,entity,row[1])
             local description={text=name or ("目标 #"..row[1]),finished=false,
                 targetKind=({"npc","object","item"})[kind],targetId=row[1]}
+            local site=self:ItemUseSite(q.id,description)
+            if site then description.text=site.travelHint end
             local need=row.count
             if not need then
                 local count

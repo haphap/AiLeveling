@@ -1805,7 +1805,8 @@ function UI:UpdateNearby(along)
             local title
             if obj.useItem then
                 local item=C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(obj.useItem)
-                title="在"..name.."处使用"..(item and ("「"..item.."」") or "任务道具")
+                if A.QuestItemZhCN then item=A.QuestItemZhCN(obj.useItem,item) end
+                title="在"..name.."旁使用"..(item and ("「"..item.."」") or "任务道具")
             elseif obj.instruction then
                 title=obj.instruction
             elseif o and o.type=="item" then
@@ -1817,7 +1818,7 @@ function UI:UpdateNearby(along)
             notice.action,notice.title,notice.worldObject=obj,title,true
             notice.heading:SetText((q and q.title or "附近任务物件")..(distance and (" · "..nearbyDistance(distance)) or ""))
             notice.body:SetMaxLines(2);notice.body:SetText(title)
-            UI.PanelIcon(notice.icon,UI.ObjectiveIcon(o or obj) or "target",palette.gold)
+            UI.PanelIcon(notice.icon,obj.useItem and "interact" or UI.ObjectiveIcon(o or obj) or "target",palette.gold)
             showNearby(notice)
             return
         end
@@ -1857,18 +1858,19 @@ function UI:UpdateNearby(along)
     local item=point.targetName or kind=="item" and db and db.Item and id and db.Item.Get(id,"name")
     if kind=="item" and A.QuestItemZhCN then item=A.QuestItemZhCN(id,item) end
     if not item and goal.type=="item" then item=title:gsub("^收集%s*","") end
-    if item then
+    if point.useItem then title=point.travelHint
+    elseif item then
         if point.sourceKind=="vendor" then title="购买 "..item
         elseif source and source~=item then
             title="从"..source.."收集"..item
         else title="收集 "..item end
     elseif source and (kind=="npc" or goal.type=="monster") then title="击杀 "..source end
     local need,have=goal.numRequired,goal.numFulfilled or 0
-    if type(need)=="number" and need>0 then title=string.format("%s，还差 %d",title,math.max(0,need-have)) end
+    if not point.useItem and type(need)=="number" and need>0 then title=string.format("%s，还差 %d",title,math.max(0,need-have)) end
     notice.key,notice.action,notice.title=bestKey,best.action,title
     notice.heading:SetText("顺便完成");notice.body:SetMaxLines(2)
     notice.body:SetText(title)
-    UI.PanelIcon(notice.icon,UI.ObjectiveIcon(goal) or UI.ObjectiveIcon(step) or "target",palette.gold)
+    UI.PanelIcon(notice.icon,point.useItem and "interact" or UI.ObjectiveIcon(goal) or UI.ObjectiveIcon(step) or "target",palette.gold)
     showNearby(notice,best.distance)
 end
 

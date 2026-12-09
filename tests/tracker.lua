@@ -64,6 +64,54 @@ test("路线外已接物件按实物、任务道具或日志提示，完成及�
     Enum,C_TooltipInfo,GetQuestLogQuestText,UnitIsGameObject=oldEnum,oldTip,oldLog,oldSoft
     B.finish()
 end)
+test("化兵为绿按残骸位置提示播种，目标乱序、只有通用鼠标名称或未悬停也能识别",function()
+    local B=ready()
+    local U,s=B.UI,B.state
+    local holder={}
+    assert(loadfile("Data/Questie.lua"))("AiLeveling",holder)
+    B.Data.ItemUseSite=holder.Data.ItemUseSite
+    B.Data.itemUseObjects=holder.Data.itemUseObjects
+    local oldLocale=GetLocale
+    GetLocale=function() return "zhCN" end
+    assert(loadfile("Data/QuestTitles_zhCN.lua"))("AiLeveling",B)
+    GetLocale=oldLocale
+    assert(loadfile("WorldInteract.lua"))("AiLeveling",B)
+    local oldObject,oldName,oldLog=UnitIsGameObject,UnitName,C_QuestLog
+    local hovering=false
+    UnitIsGameObject=function() return hovering end
+    UnitName=function() return "损坏的战争机械" end
+    C_QuestLog={UnitIsRelatedToActiveQuest=function() return true end}
+    B.Navigation.Distance=function(_,a,b)
+        if a and b and a.map==b.map then return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2)*5000 end
+    end
+    local q={title="化兵为绿",objectives={
+        {text="收回毁坏的飞行器：0/1",type="monster",numRequired=1},
+        {text="收回损毁的弩车：0/1",type="monster",numRequired=1},
+        {text="收回毁坏的投石车：0/1",type="monster",numRequired=1}}}
+    s.quests[93747]=q
+    local notice=U.tracker.nearby
+    for _,site in ipairs({{2,.664,.792,"弩车"},{3,.628,.825,"投石车"},{1,.661,.829,"飞行器"}}) do
+        s.position={map=2482,x=site[2],y=site[3]}
+        U:UpdateNearby({})
+        eq(notice.action.objectiveIndex,site[1])
+        eq(notice.title,"在「"..site[4].."残骸」旁使用「一袋附魔种子」")
+        hovering=true
+        U:UpdateNearby({})
+        eq(notice.action.useItem,269944)
+        q.objectives[site[1]].numFulfilled=1
+        U:UpdateNearby({})
+        eq(notice:IsShown(),false)
+        hovering=false
+    end
+    hovering=true
+    q.ready=true
+    s.revision=s.revision+1
+    U:UpdateNearby({})
+    eq(notice:IsShown(),false)
+    eq(B.action.questId,1)
+    UnitIsGameObject,UnitName,C_QuestLog=oldObject,oldName,oldLog
+    B.finish()
+end)
 test("奥卡兹岛和监狱门口提示前置，关闭保留选区，点击才开启整组指引",function()
     local B=ready()
     local notice,s=B.UI.tracker.nearby,B.state

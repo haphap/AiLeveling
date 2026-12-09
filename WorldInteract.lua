@@ -81,6 +81,14 @@ local function sources(s,map)
                 local ok,_,brief=pcall(GetQuestLogQuestText,q.logIndex)
                 if ok and type(public(brief))=="string" then briefs[id]=brief end
             end
+            if D and D.ItemUseSite then
+                for index,objective in ipairs(q.objectives or {}) do
+                    local site=D:ItemUseSite(id,objective)
+                    if site and site.map==map then
+                        out[#out+1]={id=id,index=index,name=site.siteName,points={site},item=site.useItem}
+                    end
+                end
+            end
             local record=dbReady and D:GetQuest(id,s)
             if record then
                 local ids=D:ObjectiveIdentities(record,s)
@@ -174,16 +182,23 @@ function W:NearbyObjective(s,allowed)
             end
         end
     end
+    local siteObjects=A.Data and A.Data.itemUseObjects and A.Data.itemUseObjects[pos.map]
+    local siteQuest=siteObjects and siteObjects[object]
     for _,row in ipairs(cache.rows) do
-        if object and (objectID and objectID==row.objectID or not objectID and row.name==object) then offer(row.id,row.index,row.item and 0 or 1,0,object,row.item)
-        elseif not best or priority>=3 then
+        local sharedName=row.id==siteQuest
+        if object and (objectID and objectID==row.objectID or not objectID and row.name==object) then
+            offer(row.id,row.index,row.item and 0 or 1,0,object,row.item)
+        elseif sharedName or not best or priority>=3 then
             for _,p in ipairs(row.points) do
                 local d=A.Navigation:Distance(pos,p)
-                if d and d<=35 and A.Navigation:Distance(pos,p,true) then offer(row.id,row.index,3,d,row.name,row.item,p) end
+                if d and d<=35 and A.Navigation:Distance(pos,p,true) then
+                    -- A shared tooltip only identifies the objective together with the site.
+                    offer(row.id,row.index,sharedName and 0 or 3,d,row.name,row.item,p)
+                end
             end
         end
     end
-    if related and not matchedObject and not hasSection and allowed("object:"..object) then
+    if related and not siteQuest and not matchedObject and not hasSection and allowed("object:"..object) then
         for id,q in pairs(s.quests or {}) do
             if actionable(s,id) then
                 for _,o in ipairs(q.objectives or {}) do

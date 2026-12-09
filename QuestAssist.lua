@@ -547,6 +547,9 @@ function Q.Requirements(action,state,data)
             if not stage or stage==action.kind then add(id,rule) end
         end
         if action.kind=="objective" then
+            if action.position and action.position.useItem then
+                add(action.position.useItem,{kind="use",target=action.position.travelHint})
+            end
             for id,rule in pairs(data.ItemUseRules and data:ItemUseRules(quest,state) or {}) do
                 if not byId[id] then add(id,rule) end
             end

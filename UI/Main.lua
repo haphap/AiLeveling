@@ -309,6 +309,7 @@ function UI.QuestIcon(kind,step,goals)
     if kind=="accept" or kind=="turnin" then return kind end
     if kind~="objective" then return travelIcons[kind] or step and travelIcons[step.mode] or "compass" end
     if step and step.kind=="objective" then
+        if step.position and step.position.useItem then return "interact" end
         local quest=(A.state.quests or {})[step.questId]
         local selected=quest and (quest.objectives or {})[step.objectiveIndex]
         if not (selected and (selected.finished or selected.done)) then
