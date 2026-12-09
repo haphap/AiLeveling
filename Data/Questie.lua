@@ -16,6 +16,16 @@ local function areaOnlySpawn(p)
     return p[1]==-1 and p[2]==-1 and (not p[3] or p[3]==0)
 end
 
+function D:NpcDrops(item)
+    local ids=self.db.Item.Get(item,"npcDrops") or {}
+    -- Forever's Mature Paletusk drops the same boar meat as the starter-zone boars.
+    if item~=769 or not self.db.Npc.Get(255851,"spawns") then return ids end
+    for _,id in ipairs(ids) do if id==255851 then return ids end end
+    local copy={unpack(ids)}
+    copy[#copy+1]=255851
+    return copy
+end
+
 -- A drop available in the current dungeon takes precedence over outdoor alternatives.
 local function eachItemDrop(self,item,state,visit)
     local sources={{self.db.Npc,"npcDrops","npc"},{self.db.Object,"objectDrops","object"}}
@@ -24,7 +34,8 @@ local function eachItemDrop(self,item,state,visit)
     local function scan(insideOnly)
         local found=false
         for _,source in ipairs(sources) do
-            for _,id in ipairs(self.db.Item.Get(item,source[2]) or {}) do
+            local ids=source[3]=="npc" and self:NpcDrops(item) or self.db.Item.Get(item,source[2])
+            for _,id in ipairs(ids or {}) do
                 local spawns=source[1].Get(id,"spawns")
                 if insideOnly then
                     local localSpawns={}
@@ -45,12 +56,6 @@ local function eachItemDrop(self,item,state,visit)
     end
     if current and current.areas and A.Dungeon and A.Dungeon.TaskInstance and scan(true) then return end
     scan(false)
-    -- Forever's Mature Paletusk drops the same boar meat as the starter-zone boars.
-    if item==769 then
-        for _,id in ipairs(self.db.Item.Get(item,"npcDrops") or {}) do if id==255851 then return end end
-        local spawns=self.db.Npc.Get(255851,"spawns")
-        if spawns then visit(self.db.Npc,255851,"npc",spawns) end
-    end
 end
 
 -- Parse only numeric map entries from the provider's documented Lua data string.
@@ -1487,7 +1492,7 @@ end
 
 -- Only a resolved object drop identifies a loot source. Extra POIs may just
 -- mark a nearby landmark, and instance routes have their own interactions.
-local function objectLootHint(self,point)
+function D:ObjectLootHint(point)
     -- Ordinary materials can be random chest loot. The sea lion pendant's
     -- object is a combination site, not a container holding the pendant.
     if self.db.Item.Get(point.targetId,"class")~=12 or point.targetId==15885 then return end
@@ -1575,17 +1580,18 @@ local function objectiveSite(questId,o)
         travelHint=string.format(group.action,site[1])}
 end
 
-function D:ItemUseSite(questId,o)
-    if sites[questId] and sites[questId].item or creditSites[questId] and creditSites[questId][8] then
-        return objectiveSite(questId,o)
+function D:InteractionSite(questId,o,state)
+    if questId==84213 and state and (o.type=="event" or not o.type) then
+        return self:TriggerTarget({id=questId},state)
     end
+    return objectiveSite(questId,o)
 end
 
-function D:ObjectiveTargets(q,state)
+function D:ObjectiveTargets(q,state,liveNpc)
     local active=state.quests[q.id]
     if not active then return {} end
     -- Shared only by the immutable snapshot of one planning pass.
-    local cache=state.objectiveTargets
+    local cache=not liveNpc and state.objectiveTargets
     local cached=cache and cache[active]
     if cached and cached.position==state.position then return cached.points,cached.purchases end
     local step=self:DungeonObjectiveStep(q.id,state)
@@ -1609,6 +1615,8 @@ function D:ObjectiveTargets(q,state)
     local areas=dungeonAreas(q,state)
     local outdoor=not state.inInstance and not (areas and areas.objective)
     local function consider(entity,id,label,index,kind,identity,sourceKind,points,spawns)
+        -- A live target can be a different valid drop source than the closest one.
+        if liveNpc and (kind~="npc" or id~=liveNpc or sourceKind=="vendor") then return end
         local site=outdoor and kind=="npc" and not sourceKind and self.maps[16591] and rivergladesHunts[id]
         if outdoor and kind=="npc" and id==263380 and not sourceKind and self.maps[16591] then
             local path=npcPatrols(self,id)[16591][1]
@@ -1779,7 +1787,7 @@ function D:ObjectiveTargets(q,state)
                 end
                 if outdoor and point.entityKind=="object" and point.targetKind=="item" and not point.sourceKind
                     and not point.approximate and not point.travelHint then
-                    point.travelHint=objectLootHint(self,point)
+                    point.travelHint=self:ObjectLootHint(point)
                 end
                 point.objectiveIndex=index;point.purchase=purchases[index];result[#result+1]=point
             end

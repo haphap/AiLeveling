@@ -313,18 +313,19 @@ end
 function N:LocalAction()
     local action=plannedAction(self)
     local s=A.state
-    if not (A.WorldInteract and A.WorldInteract.NearbyItemAction and A.indexReady and s.position) or
+    local world=A.WorldInteract
+    if not (world and world.LocalObjective) then return action end
+    local goal=action and (action.travelGoal or action.questAction or action)
+    if not (A.indexReady and s.position) or
         self.manual or A.char.paused or A.error or s.dead or s.onTaxi or s.inInstance or s.locked or
         s.taskBatch or s.preparingQuest or s.gearTarget or s.serviceStop or
-        s.regionTarget and s.regionTarget.map~=s.position.map then return action end
-    -- Temporarily change the displayed step, never advance or replace the planned route.
-    local goal=action and (action.travelGoal or action.questAction or action)
-    if not goal or goal.kind=="accept" or goal.kind=="turnin" or goal.kind=="objective" then
-        local hunt=A.WorldInteract:NearbyHunt(s)
-        if hunt then return hunt end
+        s.regionTarget and s.regionTarget.map~=s.position.map or
+        goal and goal.kind~="accept" and goal.kind~="turnin" and goal.kind~="objective" and goal.kind~="taskReview" then
+        world.current,world.lastGains=nil,s.objectiveGains
+        return action
     end
-    if goal and goal.kind~="accept" and not (goal.kind=="objective" and goal.position and goal.position.useItem) then return action end
-    return A.WorldInteract:NearbyItemAction(s,goal) or action
+    -- Temporarily change the displayed step, never advance or replace the planned route.
+    return world:LocalObjective(s,goal) or action
 end
 
 function N:Current()

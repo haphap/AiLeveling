@@ -1763,6 +1763,14 @@ local function entranceNotice(notice,state)
     return true
 end
 
+function UI:NearbyAllowed(key,position)
+    local notice=self.tracker and self.tracker.nearby
+    local ignored=notice and notice.map==position.map and notice.ignored and notice.ignored[key]
+    if not ignored then return true end
+    local away=ignored.count<2 and A.Navigation:Distance(position,ignored.position)
+    return away and away>180
+end
+
 function UI:UpdateNearby(along)
     local notice=self.tracker and self.tracker.nearby
     if not notice then return end
@@ -1783,10 +1791,7 @@ function UI:UpdateNearby(along)
     if notice.map~=map then notice.map=map;notice.ignored={} end
     notice.key,notice.action=nil,nil
     local function allowed(key)
-        local ignored=notice.ignored[key]
-        if not ignored then return true end
-        local away=ignored.count<2 and navigation:Distance(position,ignored.position)
-        return away and away>180
+        return self:NearbyAllowed(key,position)
     end
     if position and not (A.char.paused or state.dead or state.onTaxi or A.error) and A.WorldInteract then
         local obj,distance=A.WorldInteract:NearbyObjective(state,allowed)
@@ -1844,9 +1849,7 @@ function UI:UpdateNearby(along)
             if side.action.kind=="objective" and objective and not objective.finished and side.distance<=180 and
                 (not objective.numRequired or objective.numRequired<=0 or (objective.numFulfilled or 0)<objective.numRequired) then
                 local key=id..":"..side.action.objectiveIndex
-                local ignored=notice.ignored[key]
-                local away=ignored and navigation:Distance(position,ignored.position)
-                if (not ignored or ignored.count<2 and away and away>180) and
+                if allowed(key) and
                     (not best or side.distance<best.distance or side.distance==best.distance and key<bestKey) then
                     best,goal,bestKey=side,objective,key
                 end

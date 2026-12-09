@@ -135,7 +135,7 @@ test("长者之野先报到，现场接取和已接任务优先，战争精英�
     assert(eligible(eyes))
     p=D:Target(eyes,s)
     eq(p.entityId,249237);assert(p.spawnArea and p.travelHint:find("雕像"))
-    eq(D:ItemUseSite(96550,{type="event"}).useItem,274795)
+    eq(D:InteractionSite(96550,{type="event"}).useItem,274795)
     s.bags={[274800]=1}
     eq(D:Target(D:GetQuest(96561),s).startItemId,274800)
     C_Map,C_QuestLog,C_Reputation,C_Spell=savedMap,savedQuest,savedReputation,savedSpell
@@ -161,7 +161,7 @@ test("邪击的南侧牢笼、骸骨堆召唤及后续交谈分开导航",functi
     eq(D:Target(q,s).y,77.27/100)
     s.quests[q.id]={objectives={{type="monster",text="掷出骸骨"}}}
     eq(D:Target(q,s).useItem,273296)
-    eq(D:ItemUseSite(q.id,{type="object",targetId=652449}).entityId,652449)
+    eq(D:InteractionSite(q.id,{type="object",targetId=652449}).entityId,652449)
     s.quests[q.id].ready=true;eq(D:Target(q,s).entityId,652449)
     q.id,s.quests=96255,{}
     rows.startedBy,rows.finishedBy,rows.objectives=pile,cage,{{{264306}}}
@@ -320,14 +320,14 @@ test("脚本交互按子目标识别地点，完成后轮换，重排和同名�
     eq(D:Target(q,s).x,.68)
     q.id,s.quests=96959,{[96959]={objectives={{type="object",text="点燃东南部篝火"}}}}
     eq(D:Target(q,s).x,.548)
-    eq(D:ItemUseSite(93547,{text="在旅店旁种植"}).useItem,259268)
-    eq(D:ItemUseSite(93547,{targetId=999,text="在旅店旁种植"}),nil)
+    eq(D:InteractionSite(93547,{text="在旅店旁种植"}).useItem,259268)
+    eq(D:InteractionSite(93547,{targetId=999,text="在旅店旁种植"}),nil)
     rows.objectives,rows.triggerEnd={{{267213}}},{"装水",{[616]={{41.46,44.99}}}}
     q.id,s.quests=96979,{}
     local descriptions,points=D:ReferenceObjectiveTargets(q,s)
     eq(#descriptions,1);eq(points[1].useItem,275991)
-    eq(D:ItemUseSite(q.id,{type="monster"}).x,points[1].x)
-    eq(D:ItemUseSite(q.id,{type="item",text="饮水葫芦"}),nil)
+    eq(D:InteractionSite(q.id,{type="monster"}).x,points[1].x)
+    eq(D:InteractionSite(q.id,{type="item",text="饮水葫芦"}),nil)
 end)
 test("野外群怪目标和掉落选有多处记录的活动区，接交和单个目标保留原坐标",function()
     local B,q,s,rows,npcs=fixture()
@@ -821,6 +821,11 @@ test("计数目标选最近可用实体并保留独立目标身份和日志进�
     npcs[6].spawns={[12]={{70,80}}};npcs[7].spawns={[12]={{20,30}}}
     s.quests[1].objectives={{text="不同语言计数",type="monster",numRequired=8,numFulfilled=2}}
     local p=d:Target(q,s);eq(p.entityId,7);eq(p.targetId,100);eq(p.targetKind,"killcredit")
+    s.objectiveTargets={}
+    eq(d:ObjectiveTargets(q,s)[1].entityId,7)
+    eq(d:ObjectiveTargets(q,s,6)[1].entityId,6)
+    eq(d:ObjectiveTargets(q,s)[1].entityId,7)
+    s.objectiveTargets=nil
     local stages=B.TaskGuide.Stages(q,s,d,{kind="objective",position=p,objectiveIndex=1})
     eq(stages[1].targetKind,"killcredit");eq(stages[1].need,8);eq(stages[1].have,2)
     eq(s.quests[1].ready,nil);eq(s.completed[1],nil)

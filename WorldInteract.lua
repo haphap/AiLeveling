@@ -77,28 +77,35 @@ local function sources(s,map,hunts)
     local dbReady=A.indexReady and D and D.db and D.db.Object and D.ObjectiveIdentities
     for id,q in pairs(s.quests or {}) do
         if actionable(s,id) then
+            local scripted={}
             if q.logIndex and GetQuestLogQuestText and #(q.objectives or {})==1 then
                 local ok,_,brief=pcall(GetQuestLogQuestText,q.logIndex)
                 if ok and type(public(brief))=="string" then briefs[id]=brief end
             end
-            if D and D.ItemUseSite then
+            if D and D.InteractionSite then
                 for index,objective in ipairs(q.objectives or {}) do
-                    local site=D:ItemUseSite(id,objective)
+                    local site=D:InteractionSite(id,objective,s)
+                    if site then scripted[index]=true end
                     if site and site.map==map then
-                        out[#out+1]={id=id,index=index,name=site.siteName,points={site},item=site.useItem}
+                        out[#out+1]={id=id,index=index,name=site.siteName,points={site},item=site.useItem,site=true}
                     end
                 end
+            end
+            local pin=q.mapPin
+            if not scripted[1] and pin and not pin.ready and pin.map==map and q.itemId and q.logIndex and #(q.objectives or {})==1 then
+                out[#out+1]={id=id,index=1,points={pin},native=true,item=q.itemId}
             end
             local record=dbReady and D:GetQuest(id,s)
             if record then
                 local ids=D:ObjectiveIdentities(record,s)
                 local function add(index,obj,item)
+                    if scripted[index] then return end
                     local name=D.db.Object.Get(obj,"name")
                     local points={}
                     for _,p in ipairs(D:EntityPoints(D.db.Object,obj,false)) do
                         if p.map==map and not p.approximate then points[#points+1]=p end
                     end
-                    out[#out+1]={id=id,index=index,name=name,objectID=obj,points=points,item=item}
+                    out[#out+1]={id=id,index=index,name=name,objectID=obj,points=points,item=item,target=ids[index]}
                 end
                 for index,target in pairs(ids) do
                     if target.kind=="object" then add(index,target.id)
@@ -106,7 +113,7 @@ local function sources(s,map,hunts)
                         for _,obj in ipairs(D.db.Item.Get(target.id,"objectDrops") or {}) do add(index,obj) end
                     end
                     local npcs=target.kind=="npc" and {target.id} or target.kind=="killcredit" and target.npcIds
-                        or target.kind=="item" and D.db.Item.Get(target.id,"npcDrops")
+                        or target.kind=="item" and (D.NpcDrops and D:NpcDrops(target.id) or D.db.Item.Get(target.id,"npcDrops"))
                     if npcs and #npcs>0 and unfinished(q.objectives[index]) then
                         local row={id=id,index=index}
                         for _,npc in ipairs(npcs) do
@@ -133,105 +140,66 @@ end
 
 local interactionRadius=35
 
-local function itemStep(row,point,quest)
-    if not point.useItem then
+local function localStep(id,index,quest,point)
+    return {kind="objective",questId=id,objectiveIndex=index,title=quest.title,position=point,
+        targetKind=point.targetKind,targetId=point.targetId,text=point.travelHint,nearbyObjective=true}
+end
+
+local function interactionStep(row,point,quest)
+    if row.item and not point.useItem then
         local name=A.Items and A.Items.DisplayName(row.item)
         local item=name and ("「"..name.."」") or "任务道具"
+        local where=row.name and "在「"..row.name.."」旁" or "在此处"
         point={map=point.map,x=point.x,y=point.y,siteName=row.name,sourceKind="itemUse",useItem=row.item,
-            travelHint="在「"..(row.name or "任务物件").."」旁使用"..item.."。"}
+            travelHint=where.."使用"..item.."。"}
+    elseif not row.site and not row.item then
+        point={map=point.map,x=point.x,y=point.y,entityKind="object",entityId=row.objectID,entityName=row.name,
+            targetKind=row.target.kind,targetId=row.target.id,objectiveIndex=row.index}
+        if row.target.kind=="item" and A.Data.ObjectLootHint then point.travelHint=A.Data:ObjectLootHint(point) end
+        if not point.travelHint and row.name and row.name~="" then point.travelHint="与「"..row.name.."」互动。" end
     end
-    return {kind="objective",questId=row.id,objectiveIndex=row.index,title=quest.title,
-        position=point,text=point.travelHint,nearbyObjective=true}
+    return localStep(row.id,row.index,quest,point)
 end
 
 local function objectSources(self,s)
     local pos=s.position
     local cache=self.objectSources
     if not cache or cache.revision~=s.revision or cache.map~=pos.map or cache.db~=(A.Data and A.Data.db) or cache.ready~=A.indexReady then
-        cache={revision=s.revision,map=pos.map,db=A.Data and A.Data.db,ready=A.indexReady,uses={}}
+        cache={revision=s.revision,map=pos.map,db=A.Data and A.Data.db,ready=A.indexReady}
         cache.hunts={}
         cache.rows,cache.briefs=sources(s,pos.map,cache.hunts)
-        for _,row in ipairs(cache.rows) do
-            if row.item then
-                for _,point in ipairs(row.points) do
-                    cache.uses[#cache.uses+1]=itemStep(row,point,s.quests[row.id])
-                end
-            end
-        end
         self.objectSources=cache
     end
     return cache
 end
 
-local function huntQuest(s,id,index)
+local function localQuest(s,id,index)
     local q=actionable(s,id)
     if not q or not unfinished(q.objectives[index]) or A.State and A.State.confirmed and A.State.confirmed[id] then return end
+    if A.UI and A.UI.NearbyAllowed and not A.UI:NearbyAllowed(id..":"..index,s.position) then return end
     local ids=s.regionTarget and s.regionTarget.ids
     if not ids then return q end
     for _,allowed in ipairs(ids) do if allowed==id then return q end end
 end
 
+local function hasItem(s,q,item)
+    return not item or q.itemId==item or ((s.bags or {})[item] or 0)>0
+end
+
 -- Resolve only a live match, reusing the same spawn corrections and hints as the planner.
-local function huntStep(s,id,index)
-    local q=huntQuest(s,id,index)
+local function resolvedStep(s,id,index,npc)
+    local q=localQuest(s,id,index)
     if not q then return end
     local record=A.Data:GetQuest(id,s)
     if not record then return end
-    for _,p in ipairs(A.Data:ObjectiveTargets(record,s)) do
-        if p.objectiveIndex==index and p.entityKind=="npc"
-            and p.map==s.position.map and not (p.useItem or p.areaOnly or p.sourceKind=="vendor")
-            and (p.targetKind=="npc" or p.targetKind=="killcredit" or p.targetKind=="item") then
-            return {kind="objective",questId=id,objectiveIndex=index,title=q.title,position=p,
-                targetKind=p.targetKind,targetId=p.targetId,text=p.travelHint,nearbyObjective=true}
+    for _,p in ipairs(A.Data:ObjectiveTargets(record,s,npc)) do
+        if p.objectiveIndex==index and p.map==s.position.map and not (p.areaOnly or p.sourceKind=="vendor")
+            and (not npc or p.entityKind=="npc" and p.entityId==npc)
+            and hasItem(s,q,p.useItem)
+            and (p.entityKind=="npc" or p.entityKind=="object" or p.sourceKind=="interaction" or p.useItem) then
+            return localStep(id,index,q,p)
         end
     end
-end
-
--- Keep the HUD on the fight through looting and short gaps between pulls.
--- Neither a stale target nor a partially filled counter renews the grace period.
-local huntGrace,huntRadius,siteRadius=25,100,200
-function W:NearbyHunt(s)
-    if not (A.Data and A.Data.ObjectiveTargets) then return end
-    local now=GetTime()
-    local npc=public(read(UnitAffectingCombat,"player")) and A.Merchant and A.Merchant.NpcId(public(read(UnitGUID,"target")))
-    if npc and not public(read(UnitIsDeadOrGhost,"target"))
-        and public(read(UnitCanAttack,"player","target")) then
-        local best
-        for _,row in ipairs(objectSources(self,s).hunts[npc] or {}) do
-            if huntQuest(s,row.id,row.index) then
-                -- Several NPCs can share a drop. Resolve the site once per area, then
-                -- compare its NPC each time the player changes targets.
-                if not A.Navigation:Near(s.position,row.origin,huntRadius) then
-                    row.origin=s.position
-                    row.step=huntStep(s,row.id,row.index)
-                end
-                if row.step and row.step.position.entityId==npc and A.Navigation:Near(s.position,row.step.position,siteRadius) and
-                    (not best or row.id<best.questId or row.id==best.questId and row.index<best.objectiveIndex) then
-                    best=row.step
-                end
-            end
-        end
-        if best then
-            self.hunt=best
-            self.huntAt=now
-            self.huntOrigin=s.position
-            return best
-        end
-    end
-    local gain=s.lastObjectiveGain
-    if gain and gain~=self.lastGain and now-gain.at<=huntGrace and A.Navigation:Near(s.position,gain,huntRadius) then
-        self.lastGain=gain
-        if not self.huntAt or gain.at>=self.huntAt then
-            local step=huntStep(s,gain.id,gain.index)
-            if step and A.Navigation:Near(s.position,step.position,siteRadius) then
-                self.hunt,self.huntAt,self.huntOrigin=step,gain.at,gain
-            end
-        end
-    end
-    local step=self.hunt
-    if step and now-self.huntAt<=huntGrace and A.Navigation:Near(s.position,self.huntOrigin,huntRadius)
-        and huntQuest(s,step.questId,step.objectiveIndex) then return step end
-    self.hunt=nil
 end
 
 -- After the first use, finish the local group if it is closer than the planned pickup.
@@ -246,20 +214,116 @@ local function inRange(s,quest,point,distance,goal)
     end
 end
 
-function W:NearbyItemAction(s,goal)
-    local best,distance
-    for _,step in ipairs(objectSources(self,s).uses) do
-        local quest=actionable(s,step.questId)
-        local point=step.position
-        if quest and unfinished(quest.objectives[step.objectiveIndex]) and
-            (quest.itemId==point.useItem or ((s.bags or {})[point.useItem] or 0)>0) then
-            local d=A.Navigation:Distance(s.position,point,true)
-            if d and (not best or d<distance or d==distance and step.questId<best.questId) and inRange(s,quest,point,d,goal) then
-                best,distance=step,d
+-- Break ties by the player's existing focus, then use a stable order even if
+-- several objectives advance together in a single quest-log update.
+local grace,localRadius,siteRadius=25,100,200
+local function prefer(a,b,focus)
+    if not b then return true end
+    if focus then
+        local function match(step)
+            return step.questId==focus.questId and (not focus.objectiveIndex or step.objectiveIndex==focus.objectiveIndex)
+        end
+        if match(a)~=match(b) then return match(a) end
+    end
+    return a.questId<b.questId or a.questId==b.questId and a.objectiveIndex<b.objectiveIndex
+end
+
+local function combatStep(cache,s,focus)
+    local npc=public(read(UnitAffectingCombat,"player")) and A.Merchant and A.Merchant.NpcId(public(read(UnitGUID,"target")))
+    if not npc or public(read(UnitIsDeadOrGhost,"target")) or not public(read(UnitCanAttack,"player","target")) then return end
+    local best
+    for _,row in ipairs(cache.hunts[npc] or {}) do
+        if localQuest(s,row.id,row.index) then
+            if row.npc~=npc or not A.Navigation:Near(s.position,row.origin,localRadius) then
+                row.npc,row.origin=npc,s.position
+                row.step=resolvedStep(s,row.id,row.index,npc)
+            end
+            if row.step and A.Navigation:Near(s.position,row.step.position,siteRadius) and prefer(row.step,best,focus) then
+                best=row.step
             end
         end
     end
     return best
+end
+
+local function itemInRange(q)
+    local ok=read(IsQuestLogSpecialItemInRange,q.logIndex)
+    return ok==true or ok==1
+end
+
+-- A scripted site is actionable on arrival. A possible object spawn alone
+-- needs corroboration from the world cursor or a single client objective pin.
+local function interactionRank(cache,row,q,s,now)
+    if row.site then return 2 end
+    if row.native then return q.itemId==row.item and q.logIndex and itemInRange(q) and 0 end
+    if cache.cursorAt~=now then
+        local object,_,_,id=worldObject()
+        cache.cursorAt,cache.object,cache.objectID=now,object,id
+    end
+    if cache.objectID==row.objectID or not cache.objectID and cache.object and cache.object==row.name then
+        return row.item and 0 or 1
+    end
+    if row.item then return 3 end
+    if q.mapPin and not q.mapPin.ready and #q.objectives==1 and A.Navigation:Near(s.position,q.mapPin,interactionRadius) then
+        return 4
+    end
+end
+
+local function interaction(cache,s,goal,now)
+    local best,distance,rank
+    for _,row in ipairs(cache.rows) do
+        local q=s.quests[row.id]
+        local priority=q and #row.points>0 and hasItem(s,q,row.item) and interactionRank(cache,row,q,s,now)
+        if priority and (not rank or priority<=rank) and localQuest(s,row.id,row.index) then
+            for _,point in ipairs(row.points) do
+                local d=A.Navigation:Distance(s.position,point,true)
+                if d and inRange(s,q,point,d,goal) then
+                    row.steps=row.steps or {}
+                    local step=row.steps[point] or interactionStep(row,point,q)
+                    row.steps[point]=step
+                    if not best or priority<rank or d<distance or d==distance and prefer(step,best,goal) then
+                        best,distance,rank=step,d,priority
+                    end
+                end
+            end
+        end
+    end
+    return best,rank
+end
+
+function W:LocalObjective(s,goal)
+    local cache=objectSources(self,s)
+    local now=GetTime()
+    local current=self.current
+    local quest=current and localQuest(s,current.questId,current.objectiveIndex)
+    if current and (not quest or not hasItem(s,quest,current.position.useItem) or
+        now-self.activeAt>grace or not A.Navigation:Near(s.position,self.origin,localRadius)) then
+        self.current,current=nil,nil
+    end
+    local step=combatStep(cache,s,current or goal)
+    local gains=s.objectiveGains
+    local fresh=gains and gains~=self.lastGains and now-gains.at<=grace
+    self.lastGains=gains
+    if step then
+        self.current,self.activeAt,self.origin=step,now,s.position
+        return step
+    end
+    if fresh and A.Data and A.Data.ObjectiveTargets and A.Navigation:Near(s.position,gains.origin,localRadius) then
+        for _,gain in ipairs(gains) do
+            local candidate=current and current.questId==gain.id and current.objectiveIndex==gain.index
+                and current or resolvedStep(s,gain.id,gain.index)
+            if candidate and A.Navigation:Near(s.position,candidate.position,siteRadius) and prefer(candidate,step,current or goal) then
+                step=candidate
+            end
+        end
+        if step then
+            self.current,self.activeAt,self.origin=step,gains.at,gains.origin
+            current=step
+        end
+    end
+    local nearby,rank=interaction(cache,s,goal,now)
+    if current and (not nearby or rank>1) then return current end
+    return nearby
 end
 
 function W:NearbyObjective(s,allowed)
@@ -323,7 +387,7 @@ function W:NearbyObjective(s,allowed)
         local sharedName=row.id==siteQuest
         if object and (objectID and objectID==row.objectID or not objectID and row.name==object) then
             offer(row.id,row.index,row.item and 0 or 1,0,object,row.item)
-        elseif sharedName or not best or priority>=3 then
+        elseif not row.native and (sharedName or not best or priority>=3) then
             for _,p in ipairs(row.points) do
                 local d=A.Navigation:Distance(pos,p)
                 if d and d<=interactionRadius and A.Navigation:Distance(pos,p,true) then
@@ -356,8 +420,7 @@ function W:NearbyObjective(s,allowed)
     if best then
         local q=s.quests[best.questId]
         if not best.useItem and q.itemId and q.logIndex and ((object and priority<3) or priority==4) then
-            local inRange=read(IsQuestLogSpecialItemInRange,q.logIndex)
-            if inRange==true or inRange==1 then best.useItem=q.itemId end
+            if itemInRange(q) then best.useItem=q.itemId end
         end
         return best,best.position and distance
     end

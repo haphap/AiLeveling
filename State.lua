@@ -397,7 +397,6 @@ function State:Refresh(force, manual)
     if s.gearSnapshot then fingerprint[#fingerprint+1]=s.gearSnapshot.key end
     self.Movement(s)
     s.now, s.freeSlots = GetTime(), 0
-    s.lastObjectiveGain=previous.lastObjectiveGain
     s.groupSize = math.max(1, s.groupSize)
     fingerprint[#fingerprint+1]=State.Group(s)
     s.inInstance,s.instanceType = IsInInstance()
@@ -473,6 +472,7 @@ function State:Refresh(force, manual)
     end
     self:SnapshotBags(s,fingerprint)
     self:Position(s)
+    local gains
     for id,q in pairs(s.quests) do
         local old=previous.quests[id]
         if old and old.title~=q.title then A.dirty=true end
@@ -498,7 +498,8 @@ function State:Refresh(force, manual)
                 if before and not done and not before.finished and before.type==o.type and before.targetId==o.targetId
                     and before.numRequired==o.numRequired and before.numFulfilled and o.numFulfilled
                     and o.numFulfilled>before.numFulfilled and s.position and not s.inInstance then
-                    s.lastObjectiveGain={id=id,index=index,at=s.now,map=s.position.map,x=s.position.x,y=s.position.y}
+                    gains=gains or {at=s.now,origin=s.position}
+                    gains[#gains+1]={id=id,index=index}
                 end
             end
             local label=o.text and o.text:gsub("%d+%s*/%s*%d+", "#/#"):gsub("%d+[.,]?%d*%s*%%","#%%")
@@ -563,6 +564,7 @@ function State:Refresh(force, manual)
     end
     if A.Services then fingerprint[#fingerprint+1]=A.Services:Snapshot(s) end
     s.routeFocus=State.RouteFocus(s,s.serviceStop)
+    s.objectiveGains=gains or s.routeFocus==previous.routeFocus and previous.objectiveGains or nil
     for kind, sample in pairs(A.char.samples) do
         s.samples[kind] = {}
         for key, value in pairs(sample) do s.samples[kind][key] = value end

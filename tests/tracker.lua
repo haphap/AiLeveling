@@ -64,12 +64,59 @@ test("路线外已接物件按实物、任务道具或日志提示，完成及�
     Enum,C_TooltipInfo,GetQuestLogQuestText,UnitIsGameObject=oldEnum,oldTip,oldLog,oldSoft
     B.finish()
 end)
+test("采集现场核对物件，保留同批进度和忽略选择，物件刷新点本身不抢导航",function()
+    local B=ready()
+    local s,U=B.state,B.UI
+    local oldEnum,oldTip=Enum,C_TooltipInfo
+    local cursor
+    Enum={TooltipDataType={Object=4}}
+    C_TooltipInfo={GetWorldCursor=function() return cursor end}
+    for _,file in ipairs({"Navigation.lua","WorldInteract.lua"}) do assert(loadfile(file))("AiLeveling",B) end
+    local nav=B.Navigation
+    B.Transport.FlightGate=function() end
+    nav.Distance=function(_,a,b) if a and b and a.map==b.map then return 5000*math.abs(a.x-b.x) end end
+    local pay={kind="turnin",questId=2,title=s.quests[2].title,position={map=1,x=.2,y=.5}}
+    nav.plan,nav.actions=B.plan,{pay}
+    local point={map=1,x=.502,y=.5,entityKind="object",entityId=77,targetKind="item",targetId=81,objectiveIndex=1}
+    B.Data.db={Object={Get=function() return "工具箱" end},Item={Get=function(_,key) if key=="objectDrops" then return {77} end end}}
+    B.Data.GetQuest=function(_,id) return {id=id} end
+    B.Data.CacheQuest=function() end
+    B.Data.EntityPoints=function() return {point} end
+    B.Data.ObjectiveIdentities=function(_,q) return q.id==3 and {{kind="item",id=81}} or {} end
+    B.Data.ObjectiveTargets=function() return {point} end
+    eq(nav:Current(),pay)
+    cursor={type=4,id=78,lines={{leftText="工具箱"}}};B.time(11);eq(nav:Current(),pay)
+    cursor.id=77;B.time(12);local step=nav:Current()
+    eq(step.questId,3);eq(step.position.entityId,77);eq(nav:Current(),step)
+    local notice=U.tracker.nearby
+    notice.map=1;notice.ignored={["3:1"]={count=1,position=s.position}}
+    eq(nav:Current(),pay);notice.ignored={}
+    cursor=nil;B.time(13);eq(nav:Current(),pay)
+    s.objectiveGains={origin=s.position,at=13,{id=3,index=1},{id=1,index=1}}
+    s.skipped[1]=true;eq(nav:Current().questId,3)
+    s.skipped[1]=nil
+    s.objectiveGains={origin=s.position,at=14,{id=1,index=1},{id=3,index=1}}
+    B.time(14);eq(nav:Current().questId,3)
+    s.quests[3].objectives[1].finished=true;eq(nav:Current(),pay)
+    local oldRange=IsQuestLogSpecialItemInRange
+    s.quests[1].logIndex,s.quests[1].itemId=6,599
+    s.quests[1].mapPin={map=1,x=.503,y=.5}
+    s.revision=s.revision+1
+    IsQuestLogSpecialItemInRange=function() return 0 end
+    eq(nav:Current(),pay)
+    IsQuestLogSpecialItemInRange=function(index) return index==6 end
+    eq(nav:Current().position.useItem,599)
+    s.quests[1].ready=true;eq(nav:Current(),pay)
+    IsQuestLogSpecialItemInRange=oldRange
+    Enum,C_TooltipInfo=oldEnum,oldTip
+    B.finish()
+end)
 test("化兵为绿按残骸位置提示播种，主指引优先于自动接取，做完三处恢复行程",function()
     local B=ready()
     local U,s=B.UI,B.state
     local holder={}
     assert(loadfile("Data/Questie.lua"))("AiLeveling",holder)
-    B.Data.ItemUseSite=holder.Data.ItemUseSite
+    B.Data.InteractionSite=holder.Data.InteractionSite
     B.Data.itemUseObjects=holder.Data.itemUseObjects
     local oldLocale=GetLocale
     GetLocale=function() return "zhCN" end
@@ -106,6 +153,15 @@ test("化兵为绿按残骸位置提示播种，主指引优先于自动接取�
     local notice=T.nearby
     eq(U.navFrame.questId,pickup.questId)
     eq(B.QuestAssist.targetWanted.name,"塞兰")
+    local pay={kind="turnin",questId=2,title=s.quests[2].title,position=pickup.position}
+    nav.actions={pay}
+    s.position={map=2482,x=.664,y=.792}
+    eq(nav:Current().questId,q.id)
+    s.bags[269944]=0;eq(nav:Current(),pay);s.bags[269944]=1
+    s.regionTarget.ids={2};eq(nav:Current(),pay);s.regionTarget.ids=nil
+    s.taskBatch={id="dungeon"};eq(nav:Current(),pay);s.taskBatch=nil
+    s.inInstance=true;eq(nav:Current(),pay);s.inInstance=false
+    nav.actions={pickup}
     for _,site in ipairs({{2,.664,.792,"弩车"},{3,.628,.825,"投石车"},{1,.661,.829,"飞行器"}}) do
         s.position={map=2482,x=site[2],y=site[3]}
         s.skipped[q.id]=true
@@ -201,7 +257,7 @@ test("正在打永恒哨兵时，观察者之眼优先于自动交付，换怪�
     enemy=nil;combat=false;B.time(20);eq(nav:Current(),step)
     B.time(40);eq(nav:Current(),pay)
     s.regionTarget=nil
-    o.numFulfilled=5;s.lastObjectiveGain={id=q.id,index=1,at=40,map=2482,x=.26,y=.54}
+    o.numFulfilled=5;s.objectiveGains={at=40,origin=s.position,{id=q.id,index=1},{id=pay.questId,index=1}}
     eq(nav:Current().questId,q.id)
     s.position={map=2482,x=.157,y=.547};eq(nav:Current(),pay)
     s.position={map=2482,x=.26,y=.54};eq(nav:Current(),pay)
