@@ -1,7 +1,8 @@
 -- Print each phase for the full provider catalog plus cache-only quests, for one correction context.
 -- Run from the emulator directory with the quest_runtime.lua arguments and a comma-separated list of native UI map IDs.
 local A=dofile(arg[1].."/tools/quest_runtime.lua")
-for _,file in ipairs({"Data/PublicTransit.lua","Planner/DungeonTasks.lua"}) do
+for _,file in ipairs({"Data/PublicTransit.lua","Data/DungeonPaths.lua","Planner/DungeonRoute.lua",
+    "Planner/DungeonWalk.lua","Planner/DungeonTasks.lua"}) do
     assert(loadfile(arg[1].."/"..file))("AiLeveling",A)
 end
 local native={}
@@ -29,8 +30,9 @@ for _,id in ipairs(ids) do
     local facts=A.TaskFacts.cacheXP.quests[id]
     local q=data:GetQuest(id) or {id=id,title="",questLevel=facts.level,taskFacts=facts}
     state.position=nil
-    local giver=data:Target(q,state)
-    emit(q,"accept",nil,nil,giver,not giver and data:UnmappedTargetArea(q,state))
+    state.locked=arg[8]=="manual" and id or nil
+    local giver,_,item=data:Target(q,state)
+    emit(q,"accept",nil,nil,giver,not giver and (item and item.areaId or data:UnmappedTargetArea(q,state)))
     state.position=giver
     local objectives,points,complex,areas=data:ReferenceObjectiveTargets(q,state)
     for i,o in ipairs(objectives) do emit(q,"objective",i,o,points[i],areas[i]) end

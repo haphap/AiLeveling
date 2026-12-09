@@ -131,10 +131,12 @@ function G.Stages(q,state,data,first)
             if not o or o.finished then return end
             local position=(index==currentIndex and first.position) or located[index]
             local areaId=not position and data.UnmappedTargetArea and data:UnmappedTargetArea(q,state,index)
-            local stage=add("objective",position,o.text or "按任务日志完成目标",index,false,areaId)
+            local identity=identities[index]
+            local hint=not position and not areaId and data.ItemObjectiveHint and data:ItemObjectiveHint(q,identity,state)
+            local stage=add("objective",position,hint or o.text or "按任务日志完成目标",index,false,areaId)
+            stage.itemHint=hint
             stage.have,stage.need=o.numFulfilled,o.numRequired
             stage.purchase=purchases[index]
-            local identity=identities[index]
             if identity then stage.targetKind,stage.targetId,stage.objectiveType,stage.npcIds=identity.kind,identity.id,identity.objectiveType,identity.npcIds end
             added=added+1
         end
@@ -145,8 +147,14 @@ function G.Stages(q,state,data,first)
         reference={descriptions=descriptions,positions=positions,areas=areas}
         described=#descriptions>0
         for index,o in ipairs(descriptions) do
-            if not o.finished and not o.providedOnAccept then
-                local stage=add("objective",positions[index],o.text,nil,true,areas and areas[index])
+            -- A single copy used to start this quest was already located by the
+            -- pickup step. Never suppress a second copy or change the live log.
+            local starter=first.pickupItem and first.pickupItem.id
+            local covered=starter and o.targetKind=="item" and o.targetId==starter and o.numRequired==1
+            if not o.finished and not o.providedOnAccept and not covered then
+                local hint=not positions[index] and not (areas and areas[index]) and data.ItemObjectiveHint and
+                    data:ItemObjectiveHint(q,{kind=o.targetKind,id=o.targetId},state)
+                local stage=add("objective",positions[index],hint or o.text,nil,true,areas and areas[index])
                 stage.targetKind,stage.targetId=o.targetKind,o.targetId
                 stage.purchase=purchases and purchases[index]
                 stage.areaTriggerId=o.areaTriggerId

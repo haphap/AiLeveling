@@ -98,6 +98,7 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
         end
         if A.TaskGuide then
             choice.stages,choice.stagesComplete=A.TaskGuide.Stages(q,state,data,action)
+            if not position and choice.stages[1] and choice.stages[1].itemHint then action.text=choice.stages[1].itemHint end
             local localAction=A.Dungeon and A.Dungeon.OrderTaskObjectives and A.Dungeon.OrderTaskObjectives(choice.stages,state,data)
             if localAction then
                 action=localAction;choice.actions[1]=action

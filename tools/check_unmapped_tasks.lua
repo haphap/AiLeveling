@@ -10,7 +10,7 @@ local stages,entrances=0,0
 for _,id in ipairs(A.Data.ids) do
  local q=A.Data:GetQuest(id)
  for _,kind in ipairs({"accept","objective","turnin"}) do
-  local s={faction=faction,quests={},completed={},clientVersion="1.60.1",clientBuild="70862"}
+  local s={level=60,classMask=db.Enum.classKeys[class],raceMask=db.Enum.raceMaskById[raceId],faction=faction,quests={},completed={},clientVersion="1.60.1",clientBuild="70862"}
   if kind=="objective" then
    local descriptions=A.Data:ReferenceObjectiveTargets(q,s)
    s.quests[id]={objectives=descriptions}

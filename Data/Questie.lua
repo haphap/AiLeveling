@@ -16,14 +16,58 @@ local function areaOnlySpawn(p)
     return p[1]==-1 and p[2]==-1 and (not p[3] or p[3]==0)
 end
 
+-- Outdoor loot observations supplement QuestieDB's chest-only cloth sources.
+-- Skins and instances are handled separately: neither is an ordinary outdoor drop.
+local clothSources={
+    [2589]={3101,38,1506,1537,504},
+    [2592]={3260,202,3762,3263,3278,203,3924,1939},
+    [4306]={256798,256952,2893,255772,1096,254560,671,2555},
+    [4338]={4466,5615,5616,5618,256797},
+    [14047]={7440,7439,7438,1784,8532,7158,6199,249228},
+}
+
 function D:NpcDrops(item)
     local ids=self.db.Item.Get(item,"npcDrops") or {}
+    if clothSources[item] and #ids==0 then return clothSources[item] end
     -- Forever's Mature Paletusk drops the same boar meat as the starter-zone boars.
     if item~=769 or not self.db.Npc.Get(255851,"spawns") then return ids end
     for _,id in ipairs(ids) do if id==255851 then return ids end end
     local copy={unpack(ids)}
     copy[#copy+1]=255851
     return copy
+end
+
+-- These materials list random loot containers, not dedicated gathering nodes.
+local randomContainerLoot={[2997]=true,[929]=true,[2455]=true,[2842]=true,[3577]=true,[6037]=true,[14048]=true,[3385]=true}
+local skinSources={
+    [2318]={113,547,565,213,3245,3256}, [2319]={2408,2248,683,2249,2559},
+    [4234]={14123,687,255851,690,258331,259055}, [4304]={14123,2505,687,5300,255851},
+    [8170]={2505,11736,9164,8601,6514}, [15408]={11736,11737},
+}
+local function skinRank(self,id)
+    local level=self.db.Npc.Get(id,"maxLevel")
+    if level and level>0 then return math.max(1,math.min((level-10)*10,level*5)) end
+end
+
+-- Only filter the known material/object pairs. A quest can legitimately ask
+-- for a specific chest even when that chest also contains unrelated loot.
+local gathering={}
+for _,item in ipairs({1206,1529,3864,7910,12361,12363,12364,12800}) do gathering[item]=186 end
+for _,item in ipairs({765,2447,2449,3356,3357,3820,3821,4625,8153,8831,8836,8846}) do gathering[item]=182 end
+local nodes={}
+for _,id in ipairs({324,1732,1733,1734,1735,2040,2047,2054,3764,73939,73941,103711,105569,123309,
+    123310,123848,150079,150080,150081,150082,175404,176643,176645,177388,180215,181068,181069,
+    181108,181109,181249}) do nodes[id]=186 end
+for _,id in ipairs({1617,1618,1619,1624,2041,2045,2046,2866,3724,3725,3726,142140,142141,142145,
+    176637,176642,180165,657380,657382}) do nodes[id]=182 end
+local function materialNode(item,id,state)
+    local skill=gathering[item]
+    if not skill then return true end
+    return nodes[id]==skill and (not state.skills or state.skills[skill]~=0)
+end
+
+local function fixedVendor(id)
+    return id~=14846 -- Lhara travels with the Darkmoon Faire.
 end
 
 -- A drop available in the current dungeon takes precedence over outdoor alternatives.
@@ -35,8 +79,9 @@ local function eachItemDrop(self,item,state,visit)
         local found=false
         for _,source in ipairs(sources) do
             local ids=source[3]=="npc" and self:NpcDrops(item) or self.db.Item.Get(item,source[2])
+            if source[3]=="object" and (randomContainerLoot[item] or clothSources[item]) then ids=nil end
             for _,id in ipairs(ids or {}) do
-                local spawns=source[1].Get(id,"spawns")
+                local spawns=(source[3]~="object" or materialNode(item,id,state)) and source[1].Get(id,"spawns")
                 if insideOnly then
                     local localSpawns={}
                     for _,area in ipairs(current.areas) do
@@ -99,6 +144,10 @@ end
 function D:BuildIndex()
     self.byArea, self.count = {}, 0
     self.requirements = {skills = {}, reputations = {}, spells = {}, specializations = {}, startItems = {}, pickupItems = {}}
+    for _,ids in pairs(skinSources) do
+        for _,id in ipairs(ids) do indexThreshold(self.requirements.skills,{393,skinRank(self,id)}) end
+    end
+    for _,id in ipairs({182,186}) do indexThreshold(self.requirements.skills,{id,1}) end
     indexThreshold(self.requirements.pickupItems,{220169,1}) -- Symbol of Faith
     local sets=A.ItemSets
     if sets and sets.version==A.clientVersion and sets.interface==A.interface then
@@ -290,7 +339,9 @@ function D:ServicePoints(state,kind,missing)
     if kind=="supply" then
         for item,count in pairs(missing or {}) do
             for _,id in ipairs(self.db.Item.Get(item,"vendors") or {}) do
-                stock[id]=stock[id] or {};stock[id][item]=(state.bags[item] or 0)+count
+                if fixedVendor(id) then
+                    stock[id]=stock[id] or {};stock[id][item]=(state.bags[item] or 0)+count
+                end
             end
         end
     end
@@ -354,7 +405,7 @@ local letters={
 
 -- Some contacts are missing or include a different step's NPC in the provider.
 local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}}}
-local correctedRecipients={[79358]={{259023}},[8152]={{16284}}}
+local correctedRecipients={[79358]={{259023}},[8152]={{16284}},[98287]={{11026}}}
 -- Missing Elderwild conditions in QuestieDB 1.1.11. Rank 1 only tests whether
 -- the profession is learned; the NPC's real offer takes precedence.
 local campSkills={[91564]={202,1},[92189]={164,1},[92433]={185,225},[97119]={185,225}}
@@ -975,7 +1026,65 @@ local scriptedSteps={
     [95285]={260383,"奥卡兹岛滩头","与乌尔卡中士交谈，了解岛上的情况。"},
 }
 
-local function scriptedLandmark(self,id)
+-- Each camp has a different host. The fire shares an object ID across all seven.
+local campHosts={[95998]=263399,[96101]=263664,[96604]=265809,[96605]=265810,
+    [96606]=265811,[96607]=265812,[96608]=265813}
+-- Client criteria are skill checks, not additional map events.
+local campCriteria={}
+for _,id in ipairs({227814,231050,231080,231102,231124,231148,231168}) do campCriteria[id]="制皮" end
+for _,id in ipairs({227800,231023,231066,231090,231136}) do campCriteria[id]="锻造" end
+for _,id in ipairs({227798,231021,231064,231110,231134}) do campCriteria[id]="炼金术" end
+for _,id in ipairs({227816,231052,231082,231104,231150,231170}) do campCriteria[id]="采矿" end
+for _,id in ipairs({227808,231031,231074,231096,231118,231142,231162}) do campCriteria[id]="急救" end
+for _,id in ipairs({227810,231033,231076,231098,231120,231144,231164}) do campCriteria[id]="钓鱼" end
+for _,id in ipairs({227812,231035,231078,231100,231122,231146,231166}) do campCriteria[id]="草药学" end
+for _,id in ipairs({227818,231054,231084,231106,231128,231152,231172}) do campCriteria[id]="剥皮" end
+for _,id in ipairs({225132,225219,231086,231108,231130,231154,231174,231176}) do campCriteria[id]="裁缝" end
+for _,id in ipairs({227806,231029,231072,231094,231116,231140,231649,231653}) do campCriteria[id]="工程学" end
+for _,id in ipairs({231027,231070,231092,231114,231647,231651}) do campCriteria[id]="附魔" end
+local campActions={"在营火旁坐下。","保持坐姿，等到获得休息加速效果。"}
+-- Successful uses of item 267079, spanning the summit rather than the quest giver.
+local staffSites={{.7299,.4253},{.7769,.3272},{.745,.2702},{.6914,.247}}
+local pylons={
+    [39990]={"西部水晶塔",.4368,.3474},
+    [39991]={"东部水晶塔",.7362,.2307},
+    [39992]={"神殿水晶塔",.4754,.7689},
+}
+local function scriptedLandmark(self,id,state,o,index)
+    if id==92914 then
+        local trigger=o and o.areaTriggerId
+        if not trigger and index and o and o.type=="event" and #(state.quests[id].objectives or {})==3 then trigger=39989+index end
+        local site=pylons[trigger]
+        if site and self.maps[16651] then
+            return {map=self.maps[16651],sourceAreaId=16651,x=site[2],y=site[3],sourceKind="trigger",approximate=true,
+                siteName=site[1],travelHint="靠近"..site[1].."，确认探索进度。"}
+        end
+    elseif id==92169 and self.maps[616] then
+        local nearest,distance
+        for _,site in ipairs(staffSites) do
+            local d=A.Navigation:Distance(state.position,{map=self.maps[616],x=site[1],y=site[2]})
+            if not nearest or d and (not distance or d<distance) then nearest,distance=site,d end
+        end
+        return {map=self.maps[616],sourceAreaId=616,x=nearest[1],y=nearest[2],
+            siteName="黑棘契约成员",approximate=true,spawnArea=true,
+            travelHint="先对黑棘契约成员使用任务法杖解除结界，再击败他们。"}
+    elseif id==95885 then
+        local p=self:EntityPoints(self.db.Object,645153,false)[1]
+        if p then
+            p.siteName,p.approximate="供奉石",true
+            p.travelHint="在供奉石旁使用被折磨的灵魂，按提示献血并释放灵魂。"
+            return p
+        end
+    end
+    local host=campHosts[id]
+    if host then
+        local p=self:EntityPoints(self.db.Npc,host,false)[1]
+        if p then
+            p.siteName,p.approximate="营火",true
+            p.travelHint="在"..(contactName(self,self.db.Npc,host) or "任务发布者").."旁的营火边坐下，等到获得休息加速效果。"
+            return p
+        end
+    end
     local cue=scriptedSteps[id]
     if not cue then return end
     for _,p in ipairs(self:EntityPoints(self.db.Npc,cue[1],false)) do
@@ -984,6 +1093,30 @@ local function scriptedLandmark(self,id)
             return p
         end
     end
+end
+
+-- Item starts have no quest giver. Resolve the drop only for an explicit lookup,
+-- so a random drop never becomes an automatic pickup or an observed NPC offer.
+local function starterSource(data,state,item,pickupMap)
+    local best,distance
+    eachItemDrop(data,item.id,state,function(entity,id,kind,spawns)
+        for _,p in ipairs(data:EntityPoints(entity,id,false,spawns,kind=="npc" and 1 or nil)) do
+            local d=A.Navigation:Distance(state.position,p)
+            if nearerSource(state,p,d,best,distance,pickupMap) then
+                p.entityKind,p.entityId,p.entityName=kind,id,contactName(data,entity,id)
+                best,distance=p,d
+            end
+        end
+    end)
+    if not best then return end
+    local npc=best.entityKind=="npc"
+    if npc then patrolTarget(best,npcPatrols(data,best.entityId),state.position,data.maps,"objective") end
+    local source=best.entityName or (npc and "目标生物" or "任务物件")
+    local action=npc and (best.sourceKind=="patrol" and "沿巡逻路线寻找并击败" or "击败") or "查看"
+    item.text=action.."「"..source.."」，拾取「"..item.name.."」后在背包中使用。"
+    best.starterDrop=true
+    best.offerTrigger,best.travelHint,best.label="物品触发",item.text,source
+    return best
 end
 
 function D:Target(q, state, pickupMap)
@@ -1014,7 +1147,7 @@ function D:Target(q, state, pickupMap)
         if target and (target.useItem or target.sourceKind=="interaction" or not target.approximate or target.sourceKind=="patrol") then return target end
         local waypoint=nativeWaypoint(q.id)
         if waypoint and waypointFitsTarget(self,q,state,waypoint,target) then return waypoint end
-        if not target or target.areaOnly then target=scriptedLandmark(self,q.id) or target end
+        if not target or target.areaOnly then target=scriptedLandmark(self,q.id,state) or target end
         if waypoint or target then return target end
         if self:DeliveryOnly(q,state) then
             return self:Target(q,{position=state.position,faction=state.faction,completed=state.completed,
@@ -1151,6 +1284,9 @@ function D:Target(q, state, pickupMap)
                 pickupItem.cue,pickupItem.text,pickupItem.areaId=cue,cue.text,area
                 return point,nil,pickupItem
             end
+        end
+        if pickupItem and #sources[3]==1 and (state.locked==q.id or pickupMap or state.preparingQuest) then
+            return starterSource(self,state,pickupItem,pickupMap),nil,pickupItem
         end
         return nil,nil,pickupItem
     end
@@ -1718,6 +1854,90 @@ end
 -- The log counts approved specimens. Only the untested samples have drops.
 local tanarisSamples={[9440]=9437,[9441]=9439,[9438]=9442}
 
+-- Quest materials with a verified create-item spell and profession (see docs/QUEST_SITES.md).
+-- A crafting option is not a spawn, and does not imply the character knows the recipe.
+local craftByItem={[3577]="熔炼或炼金术",[6037]="熔炼或炼金术",[18258]="制皮或裁缝"}
+local function craft(profession,ids)
+    for _,id in ipairs(ids) do craftByItem[id]=profession end
+end
+craft("锻造",{2845,2851,2857,2865,2868,3240,3241,3470,3482,3483,3484,3485,3486,3491,
+    3835,3836,3837,3842,3848,3851,3853,3855,5540,5541,6040,6041,6214,7922,
+    7926,7927,7928,7929,7930,7931,7933,7935,7936,7937,7941,7942,7943,7945,
+    7947,7956,7957,7958,7963,7964,7966,7969,9060,9366,11128,11144,12404,12416,
+    12417,12422,12643,12644,12775,12792,15869,15872,20549,217281})
+craft("制皮",{2309,2310,2314,2317,2318,2319,3719,4231,4234,4239,4252,4254,4265,4304,
+    5739,5958,5965,7284,7349,7358,7371,7378,7391,8170,8173,8174,8175,8176,
+    8185,8187,8189,8191,8192,8193,8197,8198,8200,8201,8203,8204,8210,8211,
+    8214,8217,8218,15053,15071,15075,15080,15084,15086,15087,15088,15092,15094,15095,
+    15407,15564,18662})
+craft("炼金术",{2454,2455,2458,3383,3385,3387,3388,3390,3391,3823,3824,3825,3827,3829,
+    4623,5633,5634,5996,5997,6048,6049,6050,6052,7068,7078,7080,8949,8951,
+    8956,9061,9088,9144,9224,9233,9264,10592,12190,12360,13423,13444,13457,13459,
+    13461,13506,13512,13513,18253,246948})
+craft("熔炼",{2840,2841,2842,3575,3576,3860,11371,12359,17771})
+craft("裁缝",{2997,4245,4313,4317,4321,4329,5766,5770,6263,6264,7048,7061,7063,9998,
+    10004,10008,10009,10023,10025,10036,10042,10048,10050,10052,13858,13864,14046,14048,
+    14104,14108,14130,14141,14342,21340,22246,22251})
+craft("工程学",{4358,4363,4369,4371,4373,4375,4380,4381,4383,4384,4389,4392,4393,4394,
+    4395,4396,4405,4407,4852,5507,6712,7506,8069,9313,10498,10500,10501,10504,
+    10507,10514,10548,10559,10560,10561,10562,10646,10725,11590,15992,15993,15994,15996,
+    15997,16000,16005,16006,16023,18232,18587,18631,18645,21277,21557,21558,21559,21571,
+    21574,21576})
+craft("急救",{929,1251,3530,6450,6451,8544,8545,13446,14529,14530,19440})
+craft("烹饪",{4457,5095,6887,12209,12210,13935,17197,20452,250065,274971})
+craft("附魔",{12655,12810})
+
+local function materialHint(self,id,point)
+    local skill=craftByItem[id]
+    local skin=skinSources[id]
+    local gather=gathering[id]
+    if not skill and not skin and not gather then return end
+    local name=contactName(self,self.db.Item,id) or ("物品 #"..id)
+    if point and point.sourceKind=="vendor" then
+        return "向"..(point.entityName or "商人").."询问「"..name.."」库存。"..(skill and ("也可通过"..skill.."制作。") or "")
+    end
+    if gather and (not point or point.areaOnly or point.entityKind=="object") then
+        local resource=point and point.entityName or (gather==186 and "矿脉" or "草药")
+        local profession=gather==186 and "采矿" or "草药学"
+        return "掌握"..profession.."后采集「"..resource.."」有机会获得「"..name.."」，也可向其他玩家购买。"
+    end
+    if point and point.sourceKind=="skinning" then
+        return "击败「"..(point.entityName or "目标生物").."」后剥皮，有机会获得「"..name.."」。"
+    end
+    if point and point.entityKind=="npc" and skill and not skin then
+        return "可从「"..(point.entityName or "任务目标").."」获取「"..name.."」，也可通过"..skill.."制作。"
+    end
+    if point and not point.areaOnly and not point.approximate then return end
+    if skin then return "可通过剥皮"..(skill and ("或"..skill) or "").."获取「"..name.."」，也可向其他玩家购买。" end
+    return "通过"..skill.."制作「"..name.."」，或请掌握配方的玩家协助。"
+end
+
+function D:ItemObjectiveHint(q,identity,state)
+    if not identity or identity.kind~="item" then return end
+    local id=identity.id
+    if id==274964 then
+        local prefix=q.id==96603 and "先使用任务香炉，" or q.id==98477 and "先使用元素吸引器，" or ""
+        return prefix.."在黑喉要塞、黑石塔或斯坦索姆等副本收集不稳定的魔法微粒。"
+    end
+    if id==22056 and q.id==8996 then return "把召唤火盆带回黑石山，交给伯德雷。" end
+    local hint=materialHint(self,id)
+    if hint then return hint end
+    local item=self.db.Item
+    local containers=item.Get(id,"itemDrops") or {}
+    local rewards=item.Get(id,"questRewards") or {}
+    if #containers==1 and item.Get(id,"class")==12 and (state.bags or {})[containers[1]] and state.bags[containers[1]]>0 then
+        local name=contactName(self,item,containers[1])
+        if name then return "打开「"..name.."」，查看其中的任务物品。" end
+    end
+    if #rewards==1 and rewards[1]~=q.id and not (state.completed or {})[rewards[1]] and not (state.skipped or {})[rewards[1]] then
+        local source=self:GetQuest(rewards[1])
+        if source and source.title and source.title~="" and (not source.taskFacts or not source.taskFacts.hidden)
+            and (not state.level or not A.Eligibility or A.Eligibility.Check(source,state,self)) then
+            return "可通过任务「"..source.title.."」获取「"..(contactName(self,item,id) or ("物品 #"..id)).."」。"
+        end
+    end
+end
+
 function D:ObjectiveTargets(q,state,liveNpc)
     local active=state.quests[q.id]
     if not active then return {} end
@@ -1824,6 +2044,9 @@ function D:ObjectiveTargets(q,state,liveNpc)
             end
         elseif entry.kind=="npc" or entry.kind=="object" then
             consider(entry.kind=="npc" and self.db.Npc or self.db.Object,entry.id,"QuestieDB 任务目标分布",index,entry.kind,entry)
+        elseif entry.kind=="item" and q.id==96301 and entry.id==274163 then
+            -- The heart changes at the well. The preceding quest supplies the original.
+            chosen[index]=self:TriggerTarget(q,state)
         elseif entry.kind=="item" and q.id==81790 and entry.id==220169 then
             -- The symbol is a quest reward, not a drop. Respect a skipped or completed errand.
             local live=state.routeState or state
@@ -1847,6 +2070,15 @@ function D:ObjectiveTargets(q,state,liveNpc)
             consider(self.db.Npc,1031,"铁须之墓",index,"npc",entry)
             if chosen[index] then chosen[index].siteName="铁须之墓" end
         elseif entry.kind=="item" then
+            local skin=skinSources[entry.id]
+            if skin and outdoor and state.skills and (state.skills[393] or 0)>0 then
+                for _,id in ipairs(skin) do
+                    local required=skinRank(self,id)
+                    if required and state.skills[393]>=required then
+                        consider(self.db.Npc,id,"剥皮材料来源",index,"npc",entry,"skinning")
+                    end
+                end
+            end
             local sample=q.id==654 and tanarisSamples[entry.id]
             eachItemDrop(self,sample or entry.id,state,function(entity,id,kind,spawns)
                 consider(entity,id,"QuestieDB 任务物品来源分布",index,kind,entry,nil,nil,spawns)
@@ -1856,7 +2088,8 @@ function D:ObjectiveTargets(q,state,liveNpc)
             end
             for _,id in ipairs(self.db.Item.Get(entry.id,"vendors") or {}) do
                 local faction=self.db.Npc.Get(id,"friendlyToFaction")
-                if faction=="AH" or faction==(state.faction=="Alliance" and "A" or state.faction=="Horde" and "H") then
+                if fixedVendor(id) and
+                    (faction=="AH" or faction==(state.faction=="Alliance" and "A" or state.faction=="Horde" and "H")) then
                     purchases[index]=purchases[index] or {npcId=id,name=self.db.Npc.Get(id,"name")}
                     consider(self.db.Npc,id,"任务物品商人",index,"npc",entry,"vendor")
                 end
@@ -1913,13 +2146,19 @@ function D:ObjectiveTargets(q,state,liveNpc)
             if pin and not pin.ready and not inside and not unmapped and (not point or point.areaOnly) and matchesSourceMap(pin,point) then
                 point={map=pin.map,x=pin.x,y=pin.y,label="客户端任务标记"}
             end
-            if not point or point.areaOnly then point=scriptedLandmark(self,q.id) or point end
+            if not point or point.areaOnly then point=scriptedLandmark(self,q.id,state,o,index) or point end
+            if point and campHosts[q.id] and point.siteName=="营火" and o.criteriaTreeId then
+                point.travelHint=campActions[index] or point.travelHint
+            end
             if point then
                 if point.entityId then
                     local entity=point.entityKind=="npc" and self.db.Npc or self.db.Object
                     point.entityName=entity.Get(point.entityId,"name")
                 end
                 if identity then point.targetKind,point.targetId=identity.kind,identity.id end
+                if q.id==96301 and point.sourceKind=="trigger" then
+                    point.travelHint="带着奇美拉的心脏进入永恒之井的水中，洗去腐化后向任务发布者复命。"
+                end
                 if q.id==90865 and point.entityId==249237 then
                     point.travelHint="靠近石像鬼雕像，击败苏醒的永恒哨兵，拾取 8 只观察者之眼。"
                 end
@@ -1927,9 +2166,13 @@ function D:ObjectiveTargets(q,state,liveNpc)
                     point.siteName="骸骨堆"
                     point.travelHint="击败接任务时在骸骨堆旁召出的精英软泥怪。若已消失，可放弃此任务后在骨堆重新接取。"
                 end
-                if outdoor and point.entityKind=="object" and point.targetKind=="item" and not point.sourceKind
+                if outdoor and point.entityKind=="object" and point.targetKind=="item" and not gathering[point.targetId] and not point.sourceKind
                     and not point.approximate and not point.travelHint then
                     point.travelHint=self:ObjectLootHint(point)
+                end
+                if identity and identity.kind=="item" and not point.travelHint then
+                    point.travelHint=materialHint(self,identity.id,point)
+                    if point.areaOnly and not point.travelHint then point.travelHint=self:ItemObjectiveHint(q,identity,state.routeState or state) end
                 end
                 point.objectiveIndex=index;point.purchase=purchases[index];result[#result+1]=point
             end
@@ -1951,6 +2194,14 @@ function D:ObjectiveTarget(q,state)
     end
     return best
 end
+
+-- The same item drops in different instances. Use the quest-specific source,
+-- not whichever instance happens to be first in the drop table.
+local instanceDrops={
+    [6569]={[16786]=1583}, -- Blackrock Spire, not the raid.
+    [8966]={[21984]=1583}, [8967]={[21984]=10027},
+    [8968]={[21984]=2017}, [8969]={[21984]=2057},
+}
 
 -- Preserve a destination's known area when no UI-map coordinate can be produced.
 function D:UnmappedTargetArea(q,state,objectiveIndex)
@@ -2042,7 +2293,7 @@ function D:UnmappedTargetArea(q,state,objectiveIndex)
                 eachItemDrop(self,entry.id,state,function(_,_,_,spawns) lists[#lists+1]=spawns end)
                 for _,id in ipairs(self.db.Item.Get(entry.id,"vendors") or {}) do
                     local faction=self.db.Npc.Get(id,"friendlyToFaction")
-                    if faction=="AH" or faction==(state.faction=="Alliance" and "A" or state.faction=="Horde" and "H") then add(lists,self.db.Npc,id) end
+                    if fixedVendor(id) and (faction=="AH" or faction==(state.faction=="Alliance" and "A" or state.faction=="Horde" and "H")) then add(lists,self.db.Npc,id) end
                 end
             end
             local extra=extras[index]
@@ -2053,12 +2304,20 @@ function D:UnmappedTargetArea(q,state,objectiveIndex)
                     if entity then add(lists,entity,ref[2]) end
                 end
             end
+            local preferred=entry and entry.kind=="item" and instanceDrops[q.id] and instanceDrops[q.id][entry.id]
+            if preferred then
+                for _,spawns in ipairs(lists) do
+                    if spawns[preferred] then return preferred,index end
+                end
+            end
             local area=areaOf(lists)
             if area then return area,index end
             area=entry and objectiveAreas and objectiveAreas[entry.kind..":"..entry.id]
             if area then return area,index end
             -- A missing source still has the quest's area; retain it when that area has no UI map.
-            if entry and #lists==0 and type(q.zoneOrSort)=="number" and q.zoneOrSort>0 and not self:AreaTarget(q) then
+            local material=entry and entry.kind=="item" and (craftByItem[entry.id] or skinSources[entry.id]
+                or gathering[entry.id] or entry.id==274964 or entry.id==22056 and q.id==8996)
+            if entry and not material and #lists==0 and type(q.zoneOrSort)=="number" and q.zoneOrSort>0 and not self:AreaTarget(q) then
                 return q.zoneOrSort,index
             end
         end
@@ -2140,10 +2399,28 @@ function D:ReferenceObjectiveTargets(q,state)
     for _,fact in ipairs(cache and cache.objectives or {}) do
         if fact.kind=="areaTrigger" or fact.kind=="areaTriggerEnter" or fact.kind=="criteriaTree" then events[#events+1]=fact end
     end
-    for _,fact in ipairs(events) do
+    -- Questie lists the same campfire twice as a landmark. The two client
+    -- criteria are the actual steps, with independent completion flags.
+    local camp=campHosts[q.id] and #events==2 and events[1].kind=="criteriaTree" and events[2].kind=="criteriaTree"
+    if camp and #descriptions==2 and descriptions[1].targetId==460003 and descriptions[2].targetId==460003 then
+        descriptions={}
+    end
+    if q.id==92914 and #events==3 and events[1].id==39990 and events[2].id==39991 and events[3].id==39992
+        and #descriptions==2 and descriptions[1].targetId==577959 and descriptions[2].targetId==577960 then
+        descriptions={}
+    end
+    if q.id==95885 and #events==2 and #descriptions==2 and descriptions[1].targetId==645153 and descriptions[2].targetId==212753 then
+        table.remove(descriptions,1) -- The stone is the site of the offering, not a fourth requirement.
+    end
+    for i,fact in ipairs(events) do
         local criteria=fact.kind=="criteriaTree"
         local description={text=criteria and "按任务日志完成事件" or "探索任务指定区域，按日志完成探索要求。",
             type="event",finished=false,numRequired=fact.count>0 and fact.count or nil}
+        if camp then description.text=campActions[i] end
+        if criteria and fact.id==229464 then description.text="赢得 10 场决斗。" end
+        if criteria and campCriteria[fact.id] then description.text="将"..campCriteria[fact.id].."技能提升到 20 点。" end
+        if q.id==92914 and pylons[fact.id] then description.text="找到"..pylons[fact.id][1] end
+        if q.id==95885 then description.text=fact.id==224929 and "在供奉石献血" or "释放被折磨的灵魂" end
         description[criteria and "criteriaTreeId" or "areaTriggerId"]=fact.id
         if order.eventObjectiveFirst and order.eventObjectiveFirst[q.id] then table.insert(descriptions,1,description)
         else descriptions[#descriptions+1]=description end
@@ -2156,7 +2433,7 @@ function D:ReferenceObjectiveTargets(q,state)
     end
     -- Query reference placements only; this temporary lookup never becomes a character snapshot.
     -- Malformed requirements leave their native indices unknown.
-    local virtual={position=state.position,faction=state.faction,inInstance=state.inInstance,instanceId=state.instanceId,
+    local virtual={position=state.position,faction=state.faction,inInstance=state.inInstance,instanceId=state.instanceId,skills=state.skills,
         referenceIndexUnknown=complex,routeState=state,quests={[q.id]={objectives=descriptions}},
         clientVersion=state.clientVersion,clientBuild=state.clientBuild,interface=state.interface}
     local positions={}

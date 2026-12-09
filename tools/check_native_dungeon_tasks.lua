@@ -24,7 +24,7 @@ for _,id in ipairs(A.Data.ids) do
  for wanted=1,#descriptions do
   s.quests={[id]={objectives={}}}
   for i,o in ipairs(descriptions) do
-   local c={};for k,v in pairs(o) do c[k]=v end;c.finished=i~=wanted;s.quests[id].objectives[i]=c
+   local c={};for k,v in pairs(o) do c[k]=v end;c.finished=i~=wanted;if c.finished then s.bags[9737+i]=1 end;s.quests[id].objectives[i]=c
   end
   checked=checked+1
   if not A.Data:Target(q,s) then
@@ -123,7 +123,8 @@ s.locked=914;s.level=30;s.position={map=1413,x=0.46,y=0.365}
 local function plan() return run(function() return A.Planner.Build(s,A.Data,{minutes=60,gearPreference="xp",dungeons=false,role="DAMAGER"}) end) end
 for wanted=1,4 do
  s.quests={[914]={objectives={}}};s.inInstance=false
- for i,o in ipairs(descriptions) do local c={};for k,v in pairs(o) do c[k]=v end;c.finished=i~=wanted;s.quests[914].objectives[i]=c end
+ s.bags={}
+ for i,o in ipairs(descriptions) do local c={};for k,v in pairs(o) do c[k]=v end;c.finished=i~=wanted;if c.finished then s.bags[9737+i]=1 end;s.quests[914].objectives[i]=c end
  -- Use the actual quest's faction and race eligibility for this workflow.
  s.faction="Horde";s.raceMask=2;s.classMask=1
  local candidates=A.Data.Candidates;A.Data.Candidates=function() return {914} end
@@ -139,6 +140,7 @@ for wanted=1,4 do
  s.position=p.fallback.position;p=plan();assert(p.fallback.kind=="dungeonEnter" and not s.quests[914].ready)
  s.inInstance,s.instanceId,s.position=true,43,nil
  p=plan();assert(p.fallback.kind=="objective" and p.fallback.objectiveIndex==wanted and not p.fallback.position)
+ s.quests[914].objectives[wanted].finished=true;s.bags[9737+wanted]=1
  s.quests[914].ready=true;p=plan();assert(p.fallback.kind=="dungeonLeave")
  s.inInstance=false;s.position={map=1456,x=0.5,y=0.5};p=plan();assert(p.fallback.kind=="turnin")
  assert(not s.completed[914])

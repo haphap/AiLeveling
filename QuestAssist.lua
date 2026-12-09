@@ -82,7 +82,8 @@ function Q.TargetNPCs(action,state,data)
         local friendly=side=="AH" or side=="A" and state.faction=="Alliance" or side=="H" and state.faction=="Horde"
         local goal=(state.quests or {})[action.questId]
         goal=goal and (goal.objectives or {})[point and point.objectiveIndex or action.objectiveIndex]
-        local reaction=friendly and "friendly" or ((action.kind=="accept" or action.kind=="turnin" or action.kind=="service") and "friendly")
+        local reaction=friendly and "friendly" or point and point.starterDrop and "hostile"
+            or ((action.kind=="accept" or action.kind=="turnin" or action.kind=="service") and "friendly")
             or (goal and goal.type=="monster" or point and point.sourceKind=="npcDrop") and "hostile"
         seen[id]=true;targets[#targets+1]={id=id,name=name,reaction=reaction}
     end

@@ -20,6 +20,55 @@ local function fixture()
     s.quests={[1]={objectives={{text="日志中无法对应的目标",type="monster",numRequired=3,numFulfilled=1}}}}
     return B,q,s,rows,npcs
 end
+test("物品触发任务仅在指定查找时指向掉落来源，已持有时就地接取",function()
+    local B,q,s,rows,npcs=fixture()
+    local d=B.Data
+    s.quests,s.bags={},{}
+    rows.startedBy={[3]={100}}
+    rows.objectives={[3]={{100,count=1}}}
+    npcs[6].spawns={[12]={{31,42}}}
+    d.db.Item.Get=function(_,k)
+        if k=="npcDrops" then return {6} elseif k=="name" then return "线索" end
+    end
+    eq(d:Target(q,s),nil)
+    s.locked=q.id
+    local p,_,item=d:Target(q,s)
+    eq(p.entityId,6);eq(p.starterDrop,true);eq(p.x,.31)
+    assert(item.text:find("怪物甲") and item.text:find("线索"))
+    local stages=B.TaskGuide.Stages(q,s,d,{kind="accept",position=p,pickupItem=item})
+    eq(stages[2].kind,"turnin")
+    s.bags[100]=1
+    p,_,item=d:Target(q,s)
+    eq(item.held,true);eq(p.startItemId,100);eq(p.x,s.position.x)
+    s.bags[100]=nil
+    s.quests[1]={objectives={{type="item",targetId=100,targetKind="item",numRequired=1,numFulfilled=0}}}
+    stages=B.TaskGuide.Stages(q,s,d,{kind="objective"})
+    eq(stages[1].kind,"objective");eq(stages[1].targetId,100)
+end)
+test("制作材料不借用副本归属或流动商人位置，剥皮技能足够才给出生物坐标",function()
+    local B,q,s,rows,npcs=fixture()
+    local d=B.Data
+    q.zoneOrSort=16842
+    s.skills={}
+    rows.objectives={[3]={{3575},{4304}}}
+    npcs[14846]={friendlyToFaction="AH",spawns={[12]={{12,14}}}}
+    npcs[5300]={name="野兽",maxLevel=44,spawns={[12]={{36,46}}}}
+    d.db.Item.Get=function(id,k)
+        if k=="vendors" and id==4304 then return {14846} end
+        if k=="name" then return id==3575 and "铁锭" or "厚皮" end
+    end
+    local desc=d:ReferenceObjectiveTargets(q,s)
+    s.quests[1]={objectives=desc}
+    eq(d:UnmappedTargetArea(q,s,1),nil)
+    local stages=B.TaskGuide.Stages(q,s,d,{kind="objective"})
+    eq(stages[1].position,nil);assert(stages[1].text:find("熔炼"))
+    eq(stages[2].position,nil);assert(stages[2].text:find("剥皮"))
+    s.skills[393]=219
+    eq(#d:ObjectiveTargets(q,s),0)
+    s.skills[393]=220
+    local p=d:ObjectiveTargets(q,s)[1]
+    eq(p.entityId,5300);eq(p.sourceKind,"skinning");assert(p.travelHint:find("剥皮"))
+end)
 test("艾奥纳斯逐步解锁，关键材料缺少信仰的象征时才推荐支线",function()
     local B,_,s,rows,npcs=fixture()
     local data=B.Data

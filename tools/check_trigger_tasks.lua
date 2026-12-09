@@ -10,11 +10,38 @@ for _,id in ipairs(A.Data.ids) do
   checked=checked+1
   local s={faction=faction,quests={},completed={}}
   local descriptions,positions=A.Data:ReferenceObjectiveTargets(q,s)
-  local eventIndex
-  for index,o in ipairs(descriptions) do if o.type=="event" then assert(not eventIndex);eventIndex=index end end
-  assert(eventIndex)
+  local events,credit={},nil
+  for index,o in ipairs(descriptions) do
+   local p=positions[index]
+   if o.type=="event" then events[#events+1]=index
+   elseif p and (p.sourceKind=="interaction" or p.sourceKind=="itemUse") then credit=index end
+  end
   local point=A.Data:TriggerTarget(q,s)
-  if point then
+  if #events~=1 or id==84213 then
+   -- A credited interaction already represents the event. Multi-trigger quests
+   -- must resolve each separate exploration instead of repeating the first pin.
+   if id==84213 then
+    local p=assert(positions[events[1]],id)
+    assert(p.sourceKind=="interaction" and p.map==(faction=="Alliance" and 1436 or 1420) and p.sourceAreaId==(faction=="Alliance" and 40 or 85),id)
+    credit=events[1]
+   elseif #events==0 then
+    assert(credit and point and point.map==positions[credit].map and point.x==positions[credit].x and point.y==positions[credit].y,id)
+    events[1]=credit
+   end
+   s.quests[id]={objectives=descriptions}
+   for _,index in ipairs(events) do
+    local p=assert(positions[index],id)
+    assert(index==credit or descriptions[index].areaTriggerId and p.sourceKind=="trigger",id)
+    local live
+    for _,v in ipairs(A.Data:ObjectiveTargets(q,s)) do if v.objectiveIndex==index then live=v end end
+    assert(live and live.map==p.map and live.x==p.x and live.y==p.y,id)
+    descriptions[index].finished=true
+    for _,v in ipairs(A.Data:ObjectiveTargets(q,s)) do assert(v.objectiveIndex~=index,id) end
+   end
+   assert(not s.quests[id].ready and not s.completed[id])
+   located=located+1
+  elseif point then
+   local eventIndex=events[1]
    located=located+1
    local matched=false
    for area,spawns in pairs(trigger[2] or {}) do

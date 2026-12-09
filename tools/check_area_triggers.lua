@@ -67,3 +67,23 @@ end
 assert(criteria[224929] and criteria[224931] and active.ready)
 inventory.TurnIn(95885,s);assert(s.completed[95885])
 print("PASS",faction,class,count,located,approximate,"event objectives; explicit simulated completion")
+-- One shared campfire object is not a map pin. Check the host on each map
+-- and make sure finishing the first criterion leaves exactly the other one.
+for _,id in ipairs({95998,96101,96604,96605,96606,96607,96608}) do
+    local q=A.Data:GetQuest(id)
+    if q then
+        local desc,points=A.Data:ReferenceObjectiveTargets(q,s)
+        local host=A.Data:EntityPoints(A.Data.db.Npc,q.startedBy[1][1],false)[1]
+        assert(#desc==2 and desc[1].criteriaTreeId~=desc[2].criteriaTreeId,id)
+        for i=1,2 do
+            local p=assert(points[i],id)
+            assert(p.approximate and p.map==host.map and p.x==host.x and p.y==host.y,id)
+            assert(p.travelHint==desc[i].text,id)
+        end
+        s.quests[id]={objectives=desc}
+        desc[1].finished=true
+        local left=A.Data:ObjectiveTargets(q,s)
+        assert(#left==1 and left[1].objectiveIndex==2 and not s.quests[id].ready,id)
+        s.quests[id]=nil
+    end
+end
