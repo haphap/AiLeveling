@@ -348,7 +348,7 @@ local letters={
 }
 
 -- Some contacts are missing or include a different step's NPC in the provider.
-local correctedStarters={[94375]={{5891}}}
+local correctedStarters={[94375]={{5891}},[94912]={{270459}}}
 local correctedRecipients={[79358]={{259023}},[8152]={{16284}}}
 local function contactSources(self,id,group)
     local corrected=group=="startedBy" and correctedStarters or correctedRecipients
@@ -367,6 +367,8 @@ function D:GetQuest(id,state)
     local q = { id = id }
     for i, key in ipairs(fields) do q[key] = values and values[i] end
     q.startedBy=correctedStarters[id] or q.startedBy
+    -- Ends Meet gives the scabbard at pickup. It is not a second outdoor errand.
+    if id==93567 and (q.sourceItemId or 0)==0 then q.sourceItemId=274795 end
     q.taskFacts=self:CacheQuest(q,A)
     -- Rapid Escape is a level-zero stub in QuestieDB 1.1.5. The clue is provided
     -- at pickup. Forever's quest log and QuestXP traces agree on level and XP.
@@ -582,8 +584,46 @@ local function preferObjective(state,point,distance,best,bestDistance)
     return nearerSource(state,point,distance,best,bestDistance)
 end
 
+-- In these quests the non-spawning credit NPC and triggerEnd refer to the
+-- same interaction. The client may report it as either a monster or an event.
+-- Use a landmark, not the player's location when the scripted credit arrived.
+-- Fields: credit ID, UI map, area, x, y, landmark, instruction, usable item ID.
+local creditSites={
+    [984]={277995,1439,148,.3986,.5389,"熊怪营地","进入奥伯丁以南的熊怪营地，等日志确认已发现营地。"},
+    [86813]={236987,1447,16,.4529,.223,"营地","在营地找到任务指定的病患，对其使用万灵药。",235510},
+    [92646]={256634,2521,16593,.7487,.5302,"高塔平台","先在 65.4，50.5 进传送门，穿过风桥，到对面平台与同伴交谈后再挑战洛苏娜。"},
+    [92872]={269668,1417,45,.176,.719,"激流堡后方海崖","从激流堡后方的崖边向大海撒墓尘包里的尘土。",278543},
+    [92959]={268220,2482,616,.6343,.7414,"腐化的树","先点击腐化的树召出古树，击败后在遗骸上种下种子。"},
+    [93567]={255777,2482,616,.2756,.5087,"损坏的火炮","在损坏的火炮旁与老兵交谈，听他讲完往事。"},
+    [95006]={278309,1450,493,.4145,.4363,"奥洛凯","与奥洛凯交谈，等幻象结束后再离开。"},
+    [95611]={262049,2482,616,.666,.841,"双石神龛","在两块立石之间使用包裹，埋葬遗骸。",269998},
+    [96302]={264528,2482,616,.7063,.4039,"巨型遗骸","到山顶巨大骸骨的头骨前使用熏香。",273801},
+    [96449]={273097,1437,11,.0965,.6216,"旧小艇","从米奈希尔港接任务处往南走，点击岸边的旧小艇前往避难所。"},
+    [96979]={267213,2482,616,.4146,.4499,"瀑布桥头","到瀑布中段的桥头，右键使用饮水葫芦装水。",275991},
+    [97010]={267462,2482,616,.5345,.3338,"部落法师塔","登上部落法师塔顶，向地面投掷爆炸符文碎片，等待对话结束。",276145},
+    [98059]={270424,1424,267,.299,.416,"市政厅账桌","进入市政厅，在大厅中央摆有书卷的桌子旁使用密封的申请书。",279386},
+}
+creditSites[93835]=creditSites[92646]
+
+local function creditSite(id)
+    local row=creditSites[id]
+    return {map=row[2],sourceAreaId=row[3],x=row[4],y=row[5],siteName=row[6],travelHint=row[7],
+        useItem=row[8],sourceKind=row[8] and "itemUse" or "interaction",approximate=true,label="任务地点附近"}
+end
+
+-- The rift is faction-specific. Some providers only list the Horde event.
+local rifts={Alliance={area=40,x=53.18,y=40.02,name="西部荒野哨兵岭"},
+    Horde={area=85,x=53.85,y=57.01,name="提瑞斯法林地"}}
+
 function D:TriggerTarget(q,state)
+    if creditSites[q.id] then return creditSite(q.id) end
     local trigger=self.db.Quest.Get(q.id,"triggerEnd")
+    local rift=q.id==84213 and rifts[state.faction]
+    if rift then
+        return {map=self.maps[rift.area],x=rift.x/100,y=rift.y/100,sourceAreaId=rift.area,
+            sourceKind="interaction",approximate=true,label="任务地点附近",
+            travelHint="在"..rift.name.."附近使用任务道具，完成事件后与机械臂互动。"}
+    end
     local best,bestDistance
     for _,point in ipairs(self:SpawnPoints(trigger and trigger[2],true)) do
         local distance=A.Navigation:Distance(state.position,point)
@@ -722,10 +762,14 @@ local function collectedLoot(loot,state)
     return loot and ((state.bags or {})[loot.id] or 0)>=loot.count
 end
 
--- Both Argent Medic positions are filed under the chapel NPC in QuestieDB.
+-- Verified fixed contacts. The two Argent Medics share one provider record.
 local contactSpawns={
     [16284]={[139]={{70.88,48.21}}}, -- chapel
     [2614]={[139]={{40.52,35.35}}}, -- field camp
+    [11701]={[490]={{71.46,73.86}}}, -- Mor'vek at the crater's southeast entrance
+    [228956]={[440]={{59.2,99.6}}}, -- Sebastian's offshore platform
+    [253096]={[405]={{35.46,92.23}}}, -- Halea in Gelkis Village
+    [2543]={[36]={{14.16,59.73}}}, -- Ansirem in Forever Dalaran
 }
 -- Restrict only verified quest contacts, never the entity's other uses. Some
 -- records repeat the departure point on a different map from the hand-in.
@@ -736,13 +780,37 @@ local npcAreas={
     [248840]=130, -- Trevan Rol, the Sepulcher
     [259023]=45,  -- Veyric Thunderhame, Arathi Highlands
 }
+-- The spirit is summoned beside the shrine. Its normal spawn is in Silverpine.
+local waterShrine={[40]={{45.59,59.91}}}
 local earthAreas={[1517]=14,[1518]=14,[1520]=215,[1521]=215,[94374]=1,[94375]=1}
 local fireAreas={[1526]=14,[1527]=14,[94467]=38,[94468]=38}
+-- Older releases collected several unrelated locations for a named mob.
+-- Use the reviewed Forever spawn only for those legacy clouds, not for patrols.
+local namedHunts={
+    [218032]={45,69.60,81.57}, [252863]={16593,47.82,77.81},
+    [255906]={16591,16.00,73.20}, [256881]={16591,25.95,44.24},
+    [256891]={16591,29.95,41.61}, [256899]={16591,44.85,51.20},
+    [260211]={16591,75.51,34.37}, [260235]={16591,84.38,51.20},
+    [260244]={16591,74.42,72.63}, [260973]={16591,73.86,26.67},
+    [263141]={16591,31.48,73.20}, [263315]={16591,59.41,53.89},
+    [269057]={357,48.99,46.27}, [270772]={47,24.49,65.32},
+}
+
+-- A journal category is not a general-purpose map restriction. These specific
+-- branches share drops with another continent or a different starting zone.
+local itemAreas={
+    [1525]={[5026]=17,[6652]=14}, [94466]={[5026]=38,[6652]=38},
+    [1526]={[6655]=14}, [94467]={[6655]=38},
+    [92014]={[274586]=616}, [93833]={[262816]=616},
+    [92609]={[253341]=616}, [95027]={[253341]=616},
+}
 local function contactArea(sources,id,faction,turnin)
     local npcs,objects=sources[1],sources[2]
     local npc,obj=npcs and npcs[1],objects and objects[1]
     if npc and not npcs[2] and not obj then
         if npc==5891 then return earthAreas[id] end
+        if npc==5895 and (id==94503 or id==94505) then return 40 end
+        if npc==258043 and id==94505 and turnin then return 38 end
         if npc==13816 and turnin then
             if id==7221 then return 2597 end -- Dun Baldar garrison
             if id==7141 then return 36 end -- outside the valley
@@ -751,10 +819,7 @@ local function contactArea(sources,id,faction,turnin)
     elseif obj and not objects[2] and not npc then
         if obj==61934 then return fireAreas[id] end
         if obj==668183 then return 139 end -- Argent Wayfinder, upstream from the fallen elves
-        if obj==459259 and id==84213 then
-            if faction=="Alliance" then return 40 end
-            if faction=="Horde" then return 85 end
-        end
+        if obj==459259 and id==84213 and rifts[faction] then return rifts[faction].area end
     end
 end
 
@@ -766,6 +831,11 @@ local function contactHint(point,spawn,turnin)
     elseif point.entityKind=="npc" and point.entityId==228216 then
         point.siteName="永望镇"
         point.travelHint=turnin and "去冬泉谷永望镇找努米交付任务。" or "在冬泉谷永望镇向努米接取任务。"
+    elseif point.entityKind=="npc" and point.entityId==228956 then
+        point.travelHint="从塔纳利斯南岸向南，经过海岛后继续到海上平台找塞巴斯迪安。"
+    elseif point.entityKind=="npc" and point.entityId==5895 and point.map==1436 then
+        point.travelHint="在西部荒野被遗忘的神龛旁喝下水之灵契，到池塘中央与水之魂交谈。"
+        if spawn then point.approximate,point.label=true,"神龛附近" end
     elseif point.entityKind=="npc" and point.entityId==5891 and turnin then
         point.travelHint="在"..(point.map==1412 and "科多石" or "灵魂石").."旁喝下大地灵契，再与大地之魂交谈。"
     elseif point.entityKind=="npc" and point.entityId==16284 then
@@ -815,7 +885,8 @@ function D:Target(q, state, pickupMap)
     local area=contactArea(sources,q.id,state.faction,active)
     local contactMap=area and self.maps[area]
     -- A delivery may have a departure waypoint before the quest log reports ready.
-    local direct=area and status=="active" and (q.id==92008 or q.id==84138 or self:DeliveryOnly(q,state))
+    local direct=area and status=="active" and (q.id==92008 or q.id==84138 or q.id==94503 or
+        q.id==94505 and ((state.bags or {})[7813] or 0)>0 or self:DeliveryOnly(q,state))
     if status=="active" and not direct then
         local target=self:ObjectiveTarget(q,state)
         if not target or target.approximate then
@@ -824,7 +895,7 @@ function D:Target(q, state, pickupMap)
             if step and step.index then return target end
         end
         if not target and #(active.objectives or {})==0 then target=self:TriggerTarget(q,state) end
-        if target and (target.useItem or not target.approximate or target.sourceKind=="patrol") then return target end
+        if target and (target.useItem or target.sourceKind=="interaction" or not target.approximate or target.sourceKind=="patrol") then return target end
         local waypoint=nativeWaypoint(q.id)
         if waypoint and waypointFitsTarget(self,q,state,waypoint,target) then return waypoint end
         if not target or target.areaOnly then target=scriptedLandmark(self,q.id) or target end
@@ -886,6 +957,11 @@ function D:Target(q, state, pickupMap)
                 unavailable=unavailable+1
             else
                 local spawns=kind==1 and contactSpawns[id] or nil
+                if kind==1 and id==5895 and area==40 then spawns=waterShrine end
+                if kind==2 and id==459259 and area and not (entity.Get(id,"spawns") or {})[area] then
+                    local rift=rifts[state.faction]
+                    spawns={[area]={{rift.x,rift.y}}}
+                end
                 for _, point in ipairs(self:EntityPoints(entity,id,active~=nil,spawns)) do
                     -- Current giver, known location, then area fallback.
                     local priority=offer and kind==1 and id==state.questNPC and 3 or point.approximate and 1 or 2
@@ -1017,13 +1093,13 @@ end
 function D:HasUnlistedObjectives(id,state,count)
     local q=self:GetQuest(id,state)
     local facts=q and q.taskFacts
-    return self.db.Quest.Get(id,"triggerEnd")~=nil or
+    return id==84213 or self.db.Quest.Get(id,"triggerEnd")~=nil or
         facts and (facts.complex or #(facts.objectives or {})>count)
 end
 
 function D:DeliveryOnly(q,state)
     local active=state.quests[q.id]
-    if active and #(active.objectives or {})>0 or math.floor((q.specialFlags or 0)/2)%2==1 or
+    if q.id==84213 or active and #(active.objectives or {})>0 or math.floor((q.specialFlags or 0)/2)%2==1 or
         next((self:ObjectiveEntries(q,state))) or self.db.Quest.Get(q.id,"triggerEnd") or
         next(q.requiredSourceItems or {}) then return false end
     local cache=self:CacheQuest(q,state)
@@ -1369,31 +1445,81 @@ local function objectLootHint(self,point)
     return "从「"..source.."」拾取"..item.."。"
 end
 
--- Hyjal's "Ruined War Machinery" objects share a tooltip. The credit NPCs have
--- no spawns in QuestieDB. Planting locations reported by hbivnm and Traxi:
--- https://www.wowhead.com/forever/quest=93747/violence-into-verdure#comments
+-- Scripted credit IDs often have no spawn, or belong to an actor somewhere else.
+-- Key by quest and target, never by display order. See docs/QUEST_SITES.md.
 D.itemUseObjects={[2482]={["损坏的战争机械"]=93747,["Ruined War Machinery"]=93747}}
-local plantingSites={
-    [262036]={label="弩车",english="Ballista",x=.663,y=.790},
-    [266887]={label="投石车",english="Catapult",x=.628,y=.828},
-    [266886]={label="飞行器",english="Flying Machine",x=.662,y=.833},
+local sites={
+    [93747]={item=269944,radius=300,action="在%s残骸旁使用「一袋附魔种子」。",suffix="残骸",
+        [262036]={"弩车","Ballista",.663,.790},
+        [266887]={"投石车","Catapult",.628,.828},
+        [266886]={"飞行器","Flying Machine",.662,.833}},
+    [92328]={action="拉动工坊的拉杆升起投刃车，转动两侧齿轮，分别连接同侧后方的电池。",
+        [251340]={"电池","Battery",.6064,.6115,"电缆"},
+        [267917]={"齿轮","gears",.6067,.6141}},
+    [93127]={suffix="哨兵石",action="激活%s哨兵石。",
+        [651979]={"北","Northern",.8304,.2667},
+        [651987]={"西","Western",.6842,.2721},
+        [651986]={"南","Southern",.8468,.3659}},
+    [93547]={item=259268,action="在%s旁找到灰烬土堆，种下荆棘种子。",
+        [613773]={"旅店","inn",.713,.488,"客栈"},
+        [659199]={"储藏塔","storage tower",.693,.455,"储","仓"},
+        [659200]={"树丛","group of trees",.701,.486,"树"}},
+    [95316]={suffix="工作台",item=273323,action="在%s工作台旁使用任务松果。",
+        [263806]={"容器","Vessel",.496,.697,"器皿"},
+        [263808]={"疾病","Disease",.464,.677,"瘟疫"},
+        [263807]={"炼金","Alchemy",.444,.685},
+        [264352]={"软泥","Slime",.428,.720,"粘液","黏液"}},
+    [96959]={suffix="篝火",action="点燃%s篝火。",
+        [656668]={"南部","South Bonfire",.490,.360,"南边","南方"},
+        [656669]={"东南","Southeast",.548,.400}},
+    [94843]={single="object",map=2548,area=16591,action="到伐木场西北的小坡，在树桩和蜘蛛旁点击松软的土堆，种下 5 棵树苗。",
+        [621767]={"伐木场西北坡","Sapling planted",.38,.62,"树苗"}},
+    [95615]={single="object",map=2548,area=16591,action="到礼拜堂外的墓地，点击墓前熄灭的蜡烛，替换 3 支。",
+        [642517]={"礼拜堂墓地","Candles replaced",.619,.837,"蜡烛"}},
+    [86667]={single="item",map=1432,area=38,item=279380,action="在洛克莫丹南门附近的积雪上使用陶罐，无需穿过大门。",
+        [279379]={"南门积雪","Jar of Snow",.199,.632}},
+    [96084]={single="item",map=2548,area=16591,item=281229,action="在淡水喷口旁使用空瓶取水。",
+        [281228]={"淡水喷口","Filled Freshwater Phial",.620,.562}},
+    [95951]={single="item",map=2548,area=16591,action="在特纳伐木场的树桩旁收集木柴堆，再使用木捆制作长矛。",
+        [271630]={"特纳伐木场","Makeshift Stickin' Spear",.3983,.6314}},
+    [94505]={map=1436,area=40,action="接任务时获得水灵碎片，带去洛克莫丹北岸交付。",
+        [7813]={"水灵碎片","Shard of Water",.4559,.5991}},
+    [94502]={map=1436,area=40,action="在西部荒野月溪镇东北的池塘边喝下水之灵契，击败堕落的水之魂，拾取护腕。",
+        [7812]={"被遗忘的神龛","Corrupt Manifestation's Bracers",.4559,.5991,"护腕"}},
 }
 
-function D:ItemUseSite(questId,objective)
-    if questId~=93747 then return end
-    local site=plantingSites[objective.targetId]
-    if not site and not objective.targetId and type(objective.text)=="string" then
-        for _,candidate in pairs(plantingSites) do
-            if objective.text:find(candidate.label,1,true) or objective.text:find(candidate.english,1,true) then
-                if site then return end
-                site=candidate
+local function objectiveSite(questId,o)
+    local credit=creditSites[questId]
+    if credit and (o.targetId==credit[1] or not o.targetId and (o.type=="monster" or o.type=="event")) then
+        return creditSite(questId)
+    end
+    local group=sites[questId]
+    if not group or group.single=="object" and o.type=="item" then return end
+    local id=o.targetId
+    if not id then
+        local text=o.text or ""
+        for key,row in pairs(group) do
+            if type(key)=="number" then
+                local match=group.single and o.type==group.single or text:find(row[1],1,true) or text:find(row[2],1,true)
+                for i=5,#row do match=match or text:find(row[i],1,true) end
+                if match and not (key==656668 and text:find("东南",1,true)) then
+                    if id then return end
+                    id=key
+                end
             end
         end
     end
-    if site then
-        local name=site.label.."残骸"
-        return {map=2482,x=site.x,y=site.y,sourceAreaId=616,approximate=true,sourceKind="itemUse",
-            useItem=269944,siteName=name,groupRadius=300,label="播种地点附近",travelHint="在"..name.."旁使用「一袋附魔种子」。"}
+    local site=type(id)=="number" and group[id]
+    if not site then return end
+    return {map=group.map or 2482,x=site[3],y=site[4],sourceAreaId=group.area or 616,approximate=true,
+        sourceKind=group.item and "itemUse" or "interaction",useItem=group.item,groupRadius=group.radius,
+        siteName=site[1]..(group.suffix or ""),label=questId==93747 and "播种地点附近" or "任务地点附近",
+        travelHint=string.format(group.action,site[1])}
+end
+
+function D:ItemUseSite(questId,o)
+    if sites[questId] and sites[questId].item or creditSites[questId] and creditSites[questId][8] then
+        return objectiveSite(questId,o)
     end
 end
 
@@ -1412,6 +1538,10 @@ function D:ObjectiveTargets(q,state)
     end
     local identities=self:ObjectiveIdentities(q,state)
     local chosen,distances,purchases={},{},{}
+    -- Only a single objective can safely use an unindexed client POI. Let it
+    -- select a recorded camp, never replace a spawn with an arbitrary marker.
+    local pin=#(active.objectives or {})==1 and active.mapPin
+    local confirmed=false
     local thread,main=coroutine.running()
     local work=0
     local function checkpoint()
@@ -1431,6 +1561,14 @@ function D:ObjectiveTargets(q,state)
             points={{map=self.maps[16591],sourceAreaId=16591,x=site.x,y=site.y,spawnArea=true,
                 siteName=site.siteName,label=site.label,travelHint=site.hint}}
         end
+        if outdoor and kind=="npc" and not sourceKind and not points and namedHunts[id] then
+            local hunt=namedHunts[id]
+            local a,x,y=hunt[1],hunt[2],hunt[3]
+            local raw=spawns or entity.Get(id,"spawns")
+            if raw and raw[a] and #raw[a]>1 and not next(entity.Get(id,"waypoints") or {}) then
+                spawns={[a]={{x,y}}}
+            end
+        end
         if not points then
             local hunt=outdoor and kind=="npc" and not sourceKind and active.objectives[index].numRequired
             if hunt==1 and (identity.kind~="item" or (entity.Get(id,"rank") or 0)~=0 or next(entity.Get(id,"waypoints") or {})) then
@@ -1446,6 +1584,7 @@ function D:ObjectiveTargets(q,state)
                 if paths==ghostmawRiver then points[1].travelHint="沿洛格玛北侧瀑布至南部农场的河道寻找幽魂之颚。金线为巡逻参考河段。" end
             end
         end
+        local area=identity.kind=="item" and itemAreas[q.id] and itemAreas[q.id][identity.id]
         for _,point in ipairs(points) do
             local best,bestDistance=chosen[index],distances[index]
             local distance=A.Navigation:Distance(state.position,point)
@@ -1455,7 +1594,11 @@ function D:ObjectiveTargets(q,state)
                     purchases[index]={npcId=id,name=entity.Get(id,"name"),map=point.map,distance=distance}
                 end
             end
-            if preferObjective(state,point,distance,best,bestDistance) then
+            local matches=outdoor and pin and not pin.ready and not point.approximate and not sourceKind
+                and point.map==pin.map and A.Navigation:Near(pin,point,75) or false
+            if (not area or point.sourceAreaId==area) and (matches and not confirmed or
+                matches==confirmed and preferObjective(state,point,distance,best,bestDistance)) then
+                confirmed=matches
                 chosen[index],distances[index]=point,distance
                 point.label,point.objectiveIndex=point.travelHint and point.label or point.approximate and "区域参考点" or label,index
                 point.entityKind,point.entityId=kind,id
@@ -1517,7 +1660,7 @@ function D:ObjectiveTargets(q,state)
         if o.type=="event" then eventIndex,eventCount=index,eventCount+1 end
     end
     local objectives=self:ObjectiveEntries(q,state)
-    if eventCount==0 and #(active.objectives or {})==1 and not active.objectives[1].type and not next(objectives) then
+    if eventCount==0 and #(active.objectives or {})==1 and (q.id==84213 or not active.objectives[1].type and not next(objectives)) then
         eventIndex,eventCount=1,1
     end
     if eventCount==1 and not active.objectives[eventIndex].finished then
@@ -1541,18 +1684,18 @@ function D:ObjectiveTargets(q,state)
         local id=not chosen[index] and not identities[index] and self:EventNPC(q,o)
         if id then consider(self.db.Npc,id,"任务事件地点",index,"npc",{},"event") end
     end
-    -- The POI has no objective index. Use it only for a single goal without a known site.
-    local pin=#(active.objectives or {})==1 and active.mapPin
     local result={}
     local inside=areas and areas.objective and A.Dungeon and A.Dungeon.TaskInstance and
         A.Dungeon.TaskInstance(nil,state,self,areas.objective)
     for index,o in ipairs(active.objectives or {}) do
         if not o.finished then
             local identity=identities[index]
-            local point=self:ItemUseSite(q.id,o) or chosen[index]
+            local point=objectiveSite(q.id,o)
+            if not point and not o.targetId and identity then point=objectiveSite(q.id,{targetId=identity.id}) end
+            point=point or chosen[index]
             -- Sally moves from the inn to the cemetery after the pickup.
             if q.id==95196 and point and point.entityId==260146 then point=nil end
-            if not point or point.approximate and not point.useItem and point.sourceKind~="patrol" then
+            if not point or point.approximate and not point.useItem and point.sourceKind~="interaction" and point.sourceKind~="patrol" then
                 point=self:ObservedObjectiveTarget(q,state,identity,o) or point
             end
             -- Some instance mobs are also plotted on the outdoor entrance map by the provider.
@@ -1712,15 +1855,18 @@ function D:ReferenceObjectiveTargets(q,state)
     local cache=self:CacheQuest(q,state)
     complex=complex or false
     local order=self.db.ObjectiveFirst or {}
-    local descriptions={}
+    local descriptions,creditLocated={},false
     for kind=1,3 do
         local entity=kind==1 and self.db.Npc or (kind==2 and self.db.Object or self.db.Item)
         for _,row in ipairs(entries[kind] or {}) do
             local name=contactName(self,entity,row[1])
             local description={text=name or ("目标 #"..row[1]),finished=false,
                 targetKind=({"npc","object","item"})[kind],targetId=row[1]}
-            local site=self:ItemUseSite(q.id,description)
-            if site then description.text=site.travelHint end
+            local site=objectiveSite(q.id,description)
+            if site then
+                description.text=site.travelHint
+                if creditSites[q.id] then creditLocated=true end
+            end
             local need=row.count
             if not need then
                 local count
@@ -1788,7 +1934,7 @@ function D:ReferenceObjectiveTargets(q,state)
         else descriptions[#descriptions+1]=description end
     end
     -- The provider's single event point locates the cached event; do not add it twice.
-    if trigger and #events==0 then
+    if (trigger or q.id==84213 and rifts[state.faction]) and #events==0 and not creditLocated then
         local description={text="按任务日志完成事件",type="event",finished=false}
         if order.eventObjectiveFirst and order.eventObjectiveFirst[q.id] then table.insert(descriptions,1,description)
         else descriptions[#descriptions+1]=description end

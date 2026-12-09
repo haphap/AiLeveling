@@ -116,6 +116,10 @@ test("跨区接交按任务阶段选点，同一职业物件按任务分支选�
     for faction,map in pairs({Alliance=1436,Horde=1420}) do
         s.faction=faction
         eq(D:Target(q,s).map,map)
+        rows.triggerEnd={"事件",{[85]={{53.85,57.01}}}}
+        s.quests[q.id]={objectives={{type="event"}}}
+        eq(D:Target(q,s).map,map)
+        s.quests[q.id]={ready=true}
     end
 end)
 test("激流逃生和银色仲裁者找不同医师，交付标记不能原地回跳",function()
@@ -150,6 +154,82 @@ test("当心背后在旅店接取后去墓地会合，客户端标记优先",fun
     eq(B.Data:Target(q,s).x,.61)
     C_QuestLog.GetNextWaypoint=nil
     s.quests[q.id].ready=true;eq(B.Data:Target(q,s).x,.63)
+end)
+test("单目标地图标记只在已知刷新点间选择，拒绝无关标记和多目标串点",function()
+    local B,q,s,rows,npcs=fixture()
+    rows.objectives={{{6}}}
+    npcs[6].spawns={[12]={{10,10},{71,72}}}
+    local active={objectives={{type="monster",text="怪物甲",numRequired=1}},mapPin={map=1,x=.70,y=.72}}
+    s.quests[1]=active
+    eq(B.Data:Target(q,s).x,.71)
+    active.mapPin.x=.32
+    eq(B.Data:Target(q,s).x,.10)
+    active.mapPin.x=.70;active.mapPin.ready=true
+    eq(B.Data:Target(q,s).x,.10)
+    active.mapPin.ready=false;active.objectives[2]={type="monster",text="怪物乙",finished=true}
+    eq(B.Data:Target(q,s).x,.10)
+end)
+test("水火召唤共用物品，按任务分支选地图并衔接交付",function()
+    local B,q,s,rows,npcs=fixture()
+    local D=B.Data
+    D.maps={[14]=1411,[38]=1432,[130]=1421,[40]=1436}
+    C_Map.GetMapInfo=function(map) return {mapID=map,mapType=3} end
+    rows.objectives={[3]={{6655}}}
+    D.db.Item.Get=function(id,key) if key=="npcDrops" then return id==6655 and {5893,268763} or {5894} end end
+    npcs[5893]={name="火之魂",spawns={[14]={{38,58}}}}
+    npcs[268763]={name="火之魂",spawns={[38]={{31,64}}}}
+    npcs[5894]={name="水之魂",spawns={[130]={{38,44}}}}
+    npcs[5895]={name="水之魂",spawns={[130]={{38,44}}}}
+    npcs[258043]={name="诺里克",spawns={[38]={{41.8,19}}}}
+    s.position={map=1411,x=.38,y=.58}
+    for id,map in pairs({[1526]=1411,[94467]=1432,[94502]=1436}) do
+        local item=id==94502 and 7812 or 6655
+        rows.objectives[3][1]={item}
+        q.id,s.quests=id,{[id]={objectives={{type="item",targetKind="item",targetId=item}},mapPin=s.position}}
+        eq(D:Target(q,s).map,map)
+    end
+    C_QuestLog.GetNextWaypoint=function() return 1421,.38,.44 end
+    s.position={map=1421,x=.38,y=.44}
+    rows.objectives,rows.finishedBy={},{{5895}}
+    q.id,s.quests=94503,{[94503]={objectives={}}}
+    eq(D:Target(q,s).map,1436)
+    q.id,s.quests,rows.startedBy=94505,{},{{5895}}
+    eq(D:Target(q,s).map,1436)
+    s.bags[7813]=1;rows.finishedBy={{258043}}
+    s.quests[94505]={objectives={{type="item",targetId=7813}}}
+    eq(D:Target(q,s).map,1432)
+    q.id,s.quests=100,{[100]={ready=true}}
+    rows.finishedBy={{5895}};eq(D:Target(q,s).map,1421)
+end)
+test("脚本交互按子目标识别地点，完成后轮换，重排和同名方向不串点",function()
+    local B,q,s,rows,npcs=fixture()
+    local D=B.Data
+    C_Map.GetMapInfo=function(map) return {mapID=map,mapType=3} end
+    D.maps[616]=2482
+    q.id,q.zoneOrSort=93127,616
+    rows.objectives={[2]={{651979},{651987},{651986}}}
+    local goals={{type="object",text="激活南部哨兵石"},{type="object",text="激活西部哨兵石"},{type="object",text="激活北部哨兵石"}}
+    s.position={map=2482,x=.685,y=.27}
+    s.quests={[93127]={objectives=goals}}
+    C_QuestLog.GetNextWaypoint=function() return 1,.4,.4 end
+    eq(D:Target(q,s).x,.6842)
+    goals[2].finished=true
+    eq(D:Target(q,s).x,.8304)
+    goals[3].finished=true
+    eq(D:Target(q,s).x,.8468)
+    goals[1].finished=true;eq(#D:ObjectiveTargets(q,s),0)
+    npcs[9].spawns={[616]={{68,50}}};s.quests[93127].ready=true
+    eq(D:Target(q,s).x,.68)
+    q.id,s.quests=96959,{[96959]={objectives={{type="object",text="点燃东南部篝火"}}}}
+    eq(D:Target(q,s).x,.548)
+    eq(D:ItemUseSite(93547,{text="在旅店旁种植"}).useItem,259268)
+    eq(D:ItemUseSite(93547,{targetId=999,text="在旅店旁种植"}),nil)
+    rows.objectives,rows.triggerEnd={{{267213}}},{"装水",{[616]={{41.46,44.99}}}}
+    q.id,s.quests=96979,{}
+    local descriptions,points=D:ReferenceObjectiveTargets(q,s)
+    eq(#descriptions,1);eq(points[1].useItem,275991)
+    eq(D:ItemUseSite(q.id,{type="monster"}).x,points[1].x)
+    eq(D:ItemUseSite(q.id,{type="item",text="饮水葫芦"}),nil)
 end)
 test("野外群怪目标和掉落选有多处记录的活动区，接交和单个目标保留原坐标",function()
     local B,q,s,rows,npcs=fixture()

@@ -867,6 +867,11 @@
     },
     {
       "name": "Efficient Games EG Link quest cache",
+      "questLocationCrosscheck": {
+        "records": "https://github.com/JIVESCORP/eg-link-output-wowf/tree/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf",
+        "credit": "Data from Efficient Games (https://efficient.games), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Filtered and rounded quest and NPC observations across 18 Forever builds.",
+        "otherSources": "QuestieDB Forever 1.1.5 and 1.1.11, Wowhead Forever quest records and player reports. See docs/QUEST_SITES.md for per-quest evidence."
+      },
       "supplement": "https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/30c3bb9c8e792208feab362357471603dc51e12e/data/wowf/1.60.1.70938/quests.enUS.json",
       "url": "https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/30c3bb9c8e792208feab362357471603dc51e12e/data/wowf/1.60.1.70862/quests.enUS.json",
       "license": "CC BY 4.0",
