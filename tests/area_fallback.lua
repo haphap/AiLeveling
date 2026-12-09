@@ -85,6 +85,55 @@ test("顶级零件交给永望镇的努米，工坊标记不覆盖交付和后�
     s.quests[q.id]={ready=true}
     eq(B.Data:Target(q,s).entityId,249235);eq(B.Data:Target(q,s).map,2482)
 end)
+test("跨区接交按任务阶段选点，同一职业物件按任务分支选择，普通多点仍可用",function()
+    local B,q,s,rows,npcs=fixture()
+    local D=B.Data
+    D.maps={[361]=1448,[616]=2482,[14]=1411,[38]=1432,[40]=1436,[85]=1420}
+    C_Map.GetMapInfo=function(map) return {mapID=map,mapType=3} end
+    npcs[256222]={name="凯萨拉斯",spawns={[361]={{51.23,82.16}},[616]={{73.34,81.88}}}}
+    rows.finishedBy={{256222}}
+    q.id=91952
+    local pin={map=1448,x=.5123,y=.8216,ready=true}
+    s.regionTarget,s.position,s.browseMap={map=1448},pin,1448
+    s.quests={[q.id]={ready=true,mapPin=pin}}
+    eq(D:Target(q,s).map,2482)
+    npcs[9].spawns=npcs[256222].spawns
+    rows.finishedBy={{9}}
+    eq(D:Target(q,s).map,1448)
+    D.db.Object.Get=function(id,key)
+        if key=="spawns" then
+            if id==61934 then return {[14]={{38.96,58.22}},[38]={{31.79,64.52}}} end
+            if id==459259 then return {[40]={{53.18,40.02}},[85]={{54.58,57.8}}} end
+        end
+    end
+    rows.finishedBy={[2]={61934}}
+    for id,map in pairs({[1526]=1411,[94467]=1432}) do
+        q.id,s.quests=id,{[id]={ready=true,mapPin={map=1411,x=.3896,y=.5822,ready=true}}}
+        eq(D:Target(q,s).map,map)
+    end
+    rows.finishedBy={[2]={459259}}
+    q.id,s.quests=84213,{[84213]={ready=true}}
+    for faction,map in pairs({Alliance=1436,Horde=1420}) do
+        s.faction=faction
+        eq(D:Target(q,s).map,map)
+    end
+end)
+test("激流逃生和银色仲裁者找不同医师，交付标记不能原地回跳",function()
+    local B,q,s,rows,npcs=fixture()
+    B.Data.maps[139]=1423
+    C_Map.GetMapInfo=function(map) return {mapID=map,mapType=3} end
+    npcs[16284],npcs[2614]={name="银色医师"},{name="银色医师"}
+    q.id,s.quests=8152,{[8152]={ready=true}}
+    local chapel=B.Data:Target(q,s)
+    eq(chapel.entityId,16284);eq(chapel.siteName,"圣光之愿礼拜堂")
+    rows.startedBy,rows.finishedBy={{16284}},{{2614}}
+    q.id,s.quests=97986,{}
+    eq(B.Data:Target(q,s).x,chapel.x)
+    s.quests[q.id]={ready=true,mapPin={map=chapel.map,x=chapel.x,y=chapel.y,ready=true}}
+    local camp=B.Data:Target(q,s)
+    eq(camp.entityId,2614);eq(camp.siteName,"黑木湖西北营地")
+    assert(camp.x~=chapel.x)
+end)
 test("当心背后在旅店接取后去墓地会合，客户端标记优先",function()
     local B,q,s,rows,npcs=fixture()
     q.id,q.zoneOrSort=95196,15

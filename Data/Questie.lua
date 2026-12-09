@@ -347,6 +347,14 @@ local letters={
     [81766]={item=219930,source=221575,text="在塞拉摩旅店拾取艾尔利克的「染血信函」，在背包中使用它接取任务。"},
 }
 
+-- Some contacts are missing or include a different step's NPC in the provider.
+local correctedStarters={[94375]={{5891}}}
+local correctedRecipients={[79358]={{259023}},[8152]={{16284}}}
+local function contactSources(self,id,group)
+    local corrected=group=="startedBy" and correctedStarters or correctedRecipients
+    return corrected[id] or self.db.Quest.Get(id,group)
+end
+
 function D:GetQuest(id,state)
     if self.cache[id] then return self.cache[id] end
     local values = self.db.Quest.GetAll(id, fields)
@@ -358,7 +366,13 @@ function D:GetQuest(id,state)
     end
     local q = { id = id }
     for i, key in ipairs(fields) do q[key] = values and values[i] end
+    q.startedBy=correctedStarters[id] or q.startedBy
     q.taskFacts=self:CacheQuest(q,A)
+    -- Rapid Escape is a level-zero stub in QuestieDB 1.1.5. The clue is provided
+    -- at pickup. Forever's quest log and QuestXP traces agree on level and XP.
+    if id==8152 and q.questLevel==0 and not q.taskFacts then
+        q.taskFacts={level=57,requiredLevel=53,complex=false,objectives={},xp={{1,3000}}}
+    end
     local catalog=A.DungeonCatalog
     local parent=q.taskFacts and q.taskFacts.prerequisite or
         catalog and catalog.version==A.clientVersion and catalog.prerequisites and catalog.prerequisites[id]
@@ -708,6 +722,42 @@ local function collectedLoot(loot,state)
     return loot and ((state.bags or {})[loot.id] or 0)>=loot.count
 end
 
+-- Both Argent Medic positions are filed under the chapel NPC in QuestieDB.
+local contactSpawns={
+    [16284]={[139]={{70.88,48.21}}}, -- chapel
+    [2614]={[139]={{40.52,35.35}}}, -- field camp
+}
+-- Restrict only verified quest contacts, never the entity's other uses. Some
+-- records repeat the departure point on a different map from the hand-in.
+local npcAreas={
+    [16284]=139,[2614]=139, -- Light's Hope Chapel and the field camp
+    [228216]=618, -- Numi, Everlook
+    [256222]=616, -- Ketharas, Mount Hyjal
+    [248840]=130, -- Trevan Rol, the Sepulcher
+    [259023]=45,  -- Veyric Thunderhame, Arathi Highlands
+}
+local earthAreas={[1517]=14,[1518]=14,[1520]=215,[1521]=215,[94374]=1,[94375]=1}
+local fireAreas={[1526]=14,[1527]=14,[94467]=38,[94468]=38}
+local function contactArea(sources,id,faction,turnin)
+    local npcs,objects=sources[1],sources[2]
+    local npc,obj=npcs and npcs[1],objects and objects[1]
+    if npc and not npcs[2] and not obj then
+        if npc==5891 then return earthAreas[id] end
+        if npc==13816 and turnin then
+            if id==7221 then return 2597 end -- Dun Baldar garrison
+            if id==7141 then return 36 end -- outside the valley
+        end
+        return npcAreas[npc]
+    elseif obj and not objects[2] and not npc then
+        if obj==61934 then return fireAreas[id] end
+        if obj==668183 then return 139 end -- Argent Wayfinder, upstream from the fallen elves
+        if obj==459259 and id==84213 then
+            if faction=="Alliance" then return 40 end
+            if faction=="Horde" then return 85 end
+        end
+    end
+end
+
 local function contactHint(point,spawn,turnin)
     -- Forever quests 657 and 660 share Kinelory, who leaves Quae during the escort.
     if point.entityKind=="npc" and point.entityId==2713 and not point.travelHint then
@@ -716,6 +766,14 @@ local function contactHint(point,spawn,turnin)
     elseif point.entityKind=="npc" and point.entityId==228216 then
         point.siteName="永望镇"
         point.travelHint=turnin and "去冬泉谷永望镇找努米交付任务。" or "在冬泉谷永望镇向努米接取任务。"
+    elseif point.entityKind=="npc" and point.entityId==5891 and turnin then
+        point.travelHint="在"..(point.map==1412 and "科多石" or "灵魂石").."旁喝下大地灵契，再与大地之魂交谈。"
+    elseif point.entityKind=="npc" and point.entityId==16284 then
+        point.siteName,point.travelHint="圣光之愿礼拜堂","去圣光之愿礼拜堂找银色医师。"
+    elseif point.entityKind=="npc" and point.entityId==2614 then
+        point.siteName,point.travelHint="黑木湖西北营地","去黑木湖西北方的银色黎明营地找银色医师。"
+    elseif point.entityKind=="object" and point.entityId==668183 then
+        point.travelHint=turnin and "沿索多里尔河向北，在东瘟疫之地一侧找到银色寻路者。" or "在银色寻路者处接取后续任务。"
     elseif turnin and point.entityKind=="object" and point.entityId==177491 then
         -- Both factions place the quest barrel on crate 177490 at the same mill.
         point.travelHint="在北山伐木场的箱子上放置白蚁桶，再与桶互动交付。"
@@ -753,10 +811,12 @@ function D:Target(q, state, pickupMap)
     local speaker=observations and observations[state.questNPC]
     local offer=speaker and speaker[q.id]
     if type(offer)=="table" and offer.nativeOffer then return offer.nativeOffer end
-    -- These two deliveries have no intervening objective, even before the log reports ready.
-    local delivery = status=="active" and (q.id==92008 or q.id==84138)
-    local group = (status=="ready" or delivery) and "finishedBy" or "startedBy"
-    if status=="active" and not delivery then
+    local sources=contactSources(self,q.id,active and "finishedBy" or "startedBy") or {}
+    local area=contactArea(sources,q.id,state.faction,active)
+    local contactMap=area and self.maps[area]
+    -- A delivery may have a departure waypoint before the quest log reports ready.
+    local direct=area and status=="active" and (q.id==92008 or q.id==84138 or self:DeliveryOnly(q,state))
+    if status=="active" and not direct then
         local target=self:ObjectiveTarget(q,state)
         if not target or target.approximate then
             local step=self:DungeonObjectiveStep(q.id,state)
@@ -776,7 +836,6 @@ function D:Target(q, state, pickupMap)
         if not self:UnmappedTargetArea(q,state) then return self:QuestAreaTarget(q,state) end
         return
     end
-    local sources = self.db.Quest.Get(q.id, group) or {}
     if not active and letters[q.id] and not next(sources) then sources=q.startedBy or sources end
     local pickupItem
     if not active then
@@ -793,17 +852,14 @@ function D:Target(q, state, pickupMap)
         end
     end
     local best, bestDistance, sourceCount, unavailable = nil, nil, 0, 0
-    -- All six Numi hand-ins and pickups are in Everlook. The Hyjal workshop
-    -- duplicates the giver's location and can also have a matching quest POI.
-    local everlook=sources[1] and sources[1][1]==228216 and #sources[1]==1 and not (sources[2] and sources[2][1])
     local pin=active and active.ready and active.mapPin
-    if pin and (not pin.ready or everlook and pin.map~=self.maps[618]) then pin=nil end
+    if pin and (not pin.ready or area and pin.map~=contactMap) then pin=nil end
     -- Localized 81944 text can describe 79970. A live hand-in pin takes priority over either static source.
     if q.id==81944 and active and active.ready and not pin and C_QuestLog and C_QuestLog.ReadyForTurnIn and
         C_QuestLog.ReadyForTurnIn(q.id) then pin=nativeWaypoint(q.id) end
     local bestPriority=0
     local function nearer(point,priority)
-        if priority<bestPriority then return false end
+        if priority<bestPriority or area and point.map~=contactMap then return false end
         local distance=A.Navigation:Distance(state.position,point)
         if best and priority==bestPriority and not nearerSource(state,point,distance,best,bestDistance,pickupMap) then return false end
         best,bestDistance,bestPriority=point,distance,priority
@@ -829,12 +885,13 @@ function D:Target(q, state, pickupMap)
                 (offeredOnly or filterFaction and kind==1 and oppositeGiver(entity,id,state.faction)) then
                 unavailable=unavailable+1
             else
-                for _, point in ipairs(self:EntityPoints(entity, id, active~=nil)) do
+                local spawns=kind==1 and contactSpawns[id] or nil
+                for _, point in ipairs(self:EntityPoints(entity,id,active~=nil,spawns)) do
                     -- Current giver, known location, then area fallback.
                     local priority=offer and kind==1 and id==state.questNPC and 3 or point.approximate and 1 or 2
                     -- A quest-wide marker may identify one of several eligible recipients.
                     if pin and not point.approximate and A.Navigation:Near(pin,point,30) then priority=4 end
-                    if (not everlook or point.sourceAreaId==618) and nearer(point,priority) then
+                    if nearer(point,priority) then
                         best.label=best.travelHint and best.label or best.approximate and "区域参考点" or (kind==1 and "QuestieDB NPC 位置" or "QuestieDB 对象位置")
                         best.entityKind,best.entityId=kind==1 and "npc" or "object",id
                         best.entityName=contactName(self,entity,id)
@@ -864,7 +921,7 @@ function D:Target(q, state, pickupMap)
     -- Forecast turn-ins use a virtual ready state; only a genuinely ready quest has a native recipient waypoint.
     if active and active.ready and C_QuestLog and C_QuestLog.ReadyForTurnIn and C_QuestLog.ReadyForTurnIn(q.id) then
         local point=nativeWaypoint(q.id)
-        if point and (not everlook or point.map==self.maps[618]) and waypointFitsTarget(self,q,state,point,best,true) then return point end
+        if point and (not area or point.map==contactMap) and waypointFitsTarget(self,q,state,point,best,true) then return point end
     end
     if best then return best end
     if (sourceCount>0 or offeredOnly) and unavailable==sourceCount then return nil,true end
@@ -901,6 +958,12 @@ function D:Target(q, state, pickupMap)
         end
         return nil,nil,pickupItem
     end
+    if area then
+        if contactMap and contactMap>0 then
+            return {map=contactMap,x=.5,y=.5,areaOnly=true,approximate=true,sourceAreaId=area,label="区域参考点"}
+        end
+        return
+    end
     if self:UnmappedTargetArea(q,state) then return end
     local point=self:QuestAreaTarget(q,state)
     if point then
@@ -913,7 +976,7 @@ function D:Target(q, state, pickupMap)
 end
 
 function D:QuestContact(id,group)
-    return soleContact(self,self.db.Quest.Get(id,group))
+    return soleContact(self,contactSources(self,id,group))
 end
 
 -- A recipient's identity remains useful for batching even without a usable map.
@@ -921,7 +984,7 @@ function D:Recipient(q,point)
     if point and point.entityKind and point.entityId then
         return {entityKind=point.entityKind,entityId=point.entityId,entityName=point.entityName}
     end
-    return soleContact(self,self.db.Quest.Get(q.id,"finishedBy"))
+    return soleContact(self,contactSources(self,q.id,"finishedBy"))
 end
 
 local function requirementName(kind,id)
@@ -970,7 +1033,7 @@ function D:DeliveryOnly(q,state)
         if not cache or extra[4]~=0 then return false end
     end
     local facts=cache or q.taskFacts
-    local recipients=self.db.Quest.Get(q.id,"finishedBy") or {}
+    local recipients=contactSources(self,q.id,"finishedBy") or {}
     local areas=dungeonAreas(q,state)
     return facts~=nil and (facts.level==q.questLevel or q.questLevel==-1 and cache~=nil) and facts.complex==false and
         facts.objectives~=nil and #facts.objectives==0 and (#(recipients[1] or {})+#(recipients[2] or {})>0 or
