@@ -359,6 +359,7 @@ if faction=="Horde" then
     local action=assert(choices[1]).actions[1]
     assert(action.kind=="objective" and action.position.entityId==11957 and action.position.entityKind=="npc")
     assert(choices[1].stages[1].text==text and action.position.entityName==db.Npc.Get(11957,"name"))
+    assert(action.position.map==1450 and action.position.x==.5463 and action.position.y==.7509)
     context.position=action.position
     assert(A.Data:Target(q,context).entityId==11957 and not context.quests[q.id].ready and not context.completed[q.id])
     context.quests[q.id].objectives[1].finished=true

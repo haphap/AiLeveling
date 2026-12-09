@@ -362,6 +362,42 @@ test("脚本交互按子目标识别地点，完成后轮换，重排和同名�
     eq(D:InteractionSite(q.id,{type="monster"}).x,points[1].x)
     eq(D:InteractionSite(q.id,{type="item",text="饮水葫芦"}),nil)
 end)
+test("稀疏掉落点按实测区域选近处，完整分布、任务完成和交付照常处理",function()
+    local B,q,s,rows,npcs=fixture()
+    local d=B.Data
+    d.maps[616]=1
+    q.id,q.zoneOrSort=92017,616
+    rows.objectives={[3]={{274287}}}
+    npcs[249491]={name="高山攀风者",spawns={[616]={{36.48,66.77}}}}
+    npcs[9].spawns={[616]={{70,40}}}
+    d.db.Item.Get=function(id,key)
+        if id==274287 and key=="npcDrops" then return {249491} end
+    end
+    local goal={type="item",targetKind="item",targetId=274287,numRequired=5,text="羽毛"}
+    s.quests={[q.id]={objectives={goal}}}
+    s.position={map=1,x=.69,y=.23}
+    local t=d:Target(q,s)
+    eq(t.x,69.18/100);eq(t.spawnArea,true);eq(t.entityId,249491)
+    s.position={map=1,x=.80,y=.45}
+    eq(d:Target(q,s).x,80.11/100)
+    eq(npcs[249491].spawns[616][1][1],36.48)
+    npcs[249491].spawns[616]={{81,45},{85,48}}
+    eq(d:Target(q,s).x,.81)
+    goal.finished=true;eq(#d:ObjectiveTargets(q,s),0)
+    s.quests[q.id].ready=true;eq(d:Target(q,s).entityId,9)
+end)
+test("污染源和交互事件只显示一次，墓地按已接日志引导用药",function()
+    local B,q,s,rows=fixture()
+    local d=B.Data
+    q.id,q.zoneOrSort,s.quests=96085,16591,{}
+    rows.objectives,rows.triggerEnd={{{263615}}},{"污染源",{[16591]={{59.42,29.3}}}}
+    local desc,points=d:ReferenceObjectiveTargets(q,s)
+    eq(#desc,1);eq(points[1].map,2548);eq(points[1].x,.5942)
+    q.id,s.quests=3912,{[3912]={objectives={{type="monster",text="墓地使用药剂"}}}}
+    local t=d:Target(q,s)
+    eq(t.map,1446);eq(t.useItem,11243)
+    s.quests[q.id].objectives[1].finished=true;eq(#d:ObjectiveTargets(q,s),0)
+end)
 test("野外群怪目标和掉落选有多处记录的活动区，接交和单个目标保留原坐标",function()
     local B,q,s,rows,npcs=fixture()
     local d=B.Data

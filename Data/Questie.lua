@@ -520,6 +520,10 @@ end
 function D:EntityPoints(entity, id, allowArea, spawns, huntCount)
     spawns=spawns or entity.Get(id,"spawns")
     local points=self:SpawnPoints(spawns,allowArea,huntCount)
+    -- The same spirit is a quest giver, an event target and a recipient.
+    if entity==self.db.Npc and id==11957 and #points==1 and points[1].sourceAreaId==493 then
+        points[1].x,points[1].y=.5463,.7509
+    end
     -- 71091 recorded the soldier kill and the veteran offer at the same spot.
     -- Mark the search area, not a permanent quest giver at the old spawn.
     if entity==self.db.Npc and #points==1 and points[1].sourceAreaId==616 then
@@ -644,6 +648,9 @@ local felflick={49.30,77.27}
 -- Use a landmark, not the player's location when the scripted credit arrived.
 -- Fields: credit ID, UI map, area, x, y, landmark, instruction, usable item ID.
 local creditSites={
+    [3912]={271897,1446,440,.539,.290,"加基森城外墓地","在加基森城外的墓地使用视灵药剂，再向北到山脚石缝中找加里杨。",11243},
+    [96085]={263615,2548,16591,.5942,.2930,"河流上游","沿河向北找到污染水源的生物并击败它。",entityKind="npc",entityId=263615},
+    [98252]={271182,1440,331,.4079,.5764,"灰谷大道","在视野消失前引导基尔罗格之眼回到北边的大路，随后与它交谈。",entityKind="npc",entityId=271181},
     [984]={277995,1439,148,.3986,.5389,"熊怪营地","进入奥伯丁以南的熊怪营地，等日志确认已发现营地。"},
     [86813]={236987,1447,16,.4529,.223,"营地","在营地找到任务指定的病患，对其使用万灵药。",235510},
     [92646]={256634,2521,16593,.7487,.5302,"高塔平台","先在 65.4，50.5 进传送门，穿过风桥，到对面平台与同伴交谈后再挑战洛苏娜。"},
@@ -682,6 +689,11 @@ local rifts={Alliance={area=40,x=53.18,y=40.02,name="西部荒野哨兵岭"},
 function D:TriggerTarget(q,state)
     if creditSites[q.id] then return creditSite(q.id) end
     local trigger=self.db.Quest.Get(q.id,"triggerEnd")
+    -- The 1.1.12 export omits the excavation camp trigger (45628).
+    if q.id==273 and not trigger and self.maps[38] then
+        return {map=self.maps[38],sourceAreaId=38,x=.5116,y=.6896,sourceKind="trigger",approximate=true,
+            label="挖掘场营地附近",travelHint="到洛克莫丹东南的挖掘场营地，再与胡达尔交谈。"}
+    end
     local rift=q.id==84213 and rifts[state.faction]
     if rift then
         return {map=self.maps[rift.area],x=rift.x/100,y=rift.y/100,sourceAreaId=rift.area,
@@ -915,6 +927,10 @@ local function contactHint(point,spawn,turnin,questId)
         point.travelHint=turnin and "去长者之野西侧的瞭望台，点击刺绣剑鞘交付。" or "点击刺绣剑鞘接取，再在瞭望台内使用它。"
     elseif turnin and (questId==93551 or questId==92102) then
         point.travelHint="到损坏的火炮旁，若看不到战争精英，使用刺绣剑鞘召出他。"
+    elseif questId==86614 and point.entityId==665289 then
+        point.spawnArea,point.label,point.travelHint=true,"工具箱出没区域","先在湖岸 48.1，39.7 寻找废弃的钓鱼工具箱。若未找到，再看 45.7，43.3。"
+    elseif turnin and questId==98252 then
+        point.spawnArea,point.label,point.travelHint=true,"道路交付区","在灰谷大道上寻找刚引导回来的基尔罗格之眼。"
     elseif turnin and questId==96558 then
         point.travelHint="在废墟上方的战斗储物箱交付，随后在背包中使用「钓鱼之旅」接取后续。"
     elseif point.entityKind=="npc" and point.entityId==263757 then
@@ -1056,6 +1072,11 @@ function D:Target(q, state, pickupMap)
                 unavailable=unavailable+1
             else
                 local spawns=kind==1 and contactSpawns[id] or nil
+                if kind==2 and id==665289 and q.id==86614 then
+                    local known=(entity.Get(id,"spawns") or {})[38]
+                    if known and #known==1 then spawns={[38]={{48.12,39.72}}} end
+                end
+                if kind==1 and id==271181 and q.id==98252 then spawns={[331]={{38.23,57.95},{40.79,57.64}}} end
                 if kind==1 and id==5895 and area==40 then spawns=waterShrine end
                 if kind==2 and id==459259 and area and not (entity.Get(id,"spawns") or {})[area] then
                     local rift=rifts[state.faction]
@@ -1417,6 +1438,67 @@ local centaurHunts={
     [93]={camp="吉尔吉斯村",hint="击败吉尔吉斯半人马，提升玛格拉姆声望。",npcs={4646,4647,4648,4649,4651,4652,4653}},
 }
 
+-- A few Forever exports reduce an entire hunting ground to one spawn or put
+-- the sole source on the parent map. These are sampled areas, not fixed NPCs.
+-- Keep patrols and richer provider data. See docs/QUEST_SITES.md for evidence.
+local fieldHunts={
+    [249491]={area=616,{69.18,23.16},{75.47,27.57},{82.47,41.13},{80.11,44.92},{78.56,37.79},
+        hint="在海加尔山东北侧山脊一带寻找高山攀风者，收集羽毛。"},
+    [243509]={area=616,{44.15,83.24},{44.66,74.99},{48.48,80.21},
+        hint="在海加尔山西南侧的软泥池一带击败毒性软泥怪，收集软泥。"},
+    [249053]={area=616,missingFrom=618,{36.56,70.98},{33.16,69.29},{19.89,67.98},{19.50,63.11},{26.61,76.94},{24.29,68.58}},
+    [249230]={area=616,{62.01,27.07},{58.08,36.73},{59.17,29.90},{50.83,34.17},{53.26,41.03},{59.67,43.97}},
+    [249229]={area=616,{59.75,24.94},{46.20,33.00},{50.09,31.83},{56.75,42.19},{64.01,38.07}},
+    [264570]={area=616,{72.33,42.75},{76.79,32.46},{68.74,23.57},{75.06,27.09},{73.11,38.93}},
+    [249551]={area=616,{72.87,42.57},{76.58,32.36},{75.00,39.59},{68.01,23.29}},
+    [252116]={area=616,{35.72,67.78},{38.21,68.86},{32.65,83.20}},
+    [249247]={area=616,{25.77,51.13},{23.36,49.14},{20.62,56.90}},
+    [251245]={area=16593,{43.37,37.87},{39.27,44.40},{43.23,40.85},{42.97,49.49}},
+    [251284]={area=16593,{36.25,52.28},{35.86,55.08}},
+    [251291]={area=16593,{37.84,51.81},{38.24,55.36},{40.10,57.93}},
+    [251676]={area=16593,{57.78,32.11},{58.87,34.54},{57.25,29.54}},
+    [251707]={area=16593,{49.55,79.30},{50.17,83.64},{50.47,75.53},{53.77,72.98}},
+    [251727]={area=16593,{63.89,75.82},{61.84,74.00}},
+    [252664]={area=16593,{63.24,38.00},{65.18,37.68},{61.15,39.26},{64.00,35.81}},
+    [252665]={area=16593,{63.97,37.03},{62.36,39.29}},
+    [252802]={area=16593,{46.61,79.26},{48.88,83.46}},
+    [252820]={area=16593,{44.90,75.45},{45.41,77.96},{47.98,75.01},{51.00,74.55}},
+    [253195]={area=16593,{65.84,64.55},{62.43,60.63}},
+    [253511]={area=16593,{65.24,65.15}},
+    [254588]={area=16593,{53.71,78.13},{51.43,70.08},{51.26,50.40},{56.34,49.03}},
+    [254596]={area=16593,{65.41,65.79},{66.77,68.29}},
+    [254626]={area=16593,{55.84,59.91}},
+    [256092]={area=16593,{61.43,38.07},{60.05,36.51},{57.30,38.50},{63.06,39.03}},
+    [270201]={area=16593,{65.06,66.74},{66.94,67.80},{63.95,68.89},{65.51,70.21}},
+    [2967]={area=215,quest=99080,limit=6,{59.57,61.17}},
+    [2968]={area=215,quest=99080,limit=6,{59.69,60.94}},
+    [270094]={area=400,{54.72,45.02},{57.03,56.21},{54.12,53.47}},
+    [11559]={area=16651,quest=93037,missingFrom=405,{33.01,69.47},{35.63,62.99},{37.39,72.59}},
+    [2937]={area=15,{64.23,12.24}},
+    [8977]={area=46,quest=3822,{80.18,42.16}},
+    [1559]={area=33,quest=630,{40.16,82.57}},
+    [268624]={area=17,quest=95774,{49.87,50.55},{48.18,53.10},{51.72,50.86},{48.67,49.81},{49.88,53.72},{51.24,52.60}},
+    [4016]={area=406,quest=1058,limit=2,{36.64,18.82},{39.77,13.76}},
+    [5622]={area=8,quest=1373,{65.55,20.23}},
+}
+
+local function fieldHuntPoints(data,entity,id,q,raw)
+    local hunt=fieldHunts[id]
+    if not hunt or hunt.quest and hunt.quest~=q.id or id==249053 and not itemAreas[q.id] then return end
+    raw=raw or entity.Get(id,"spawns") or {}
+    local known=raw[hunt.area]
+    if known then
+        if #known>(hunt.limit or 1) then return end
+    elseif not (hunt.missingFrom and raw[hunt.missingFrom]) then return end
+    if next(entity.Get(id,"waypoints") or {}) then return end
+    local points=data:SpawnPoints({[hunt.area]=hunt},false)
+    if #points==0 then return end
+    for _,p in ipairs(points) do
+        p.spawnArea,p.label,p.travelHint=true,"目标活动区域",hunt.hint
+    end
+    return points
+end
+
 -- Recorded hunting sites in Riverglades. The nearest coastal sighting can be outside the quest area.
 local rivergladesHunts={
     [257001]={x=.77,y=.73,siteName="鱼人小岛",label="老腐块出没区域",hint="在河林东南的鱼人小岛及周围水域寻找老腐块。"},
@@ -1551,6 +1633,11 @@ end
 -- Key by quest and target, never by display order. See docs/QUEST_SITES.md.
 D.itemUseObjects={[2482]={["损坏的战争机械"]=93747,["Ruined War Machinery"]=93747}}
 local sites={
+    [95108]={action="进入死木巢穴，在洞内找%s并摧毁。标记为洞穴附近。",
+        [260373]={"第一口锅","First Cauldron",.2613,.5985,"第一个大锅"},
+        [260374]={"第二口锅","Second Cauldron",.2613,.5985,"第二个大锅"}},
+    [96873]={single="item",map=1411,area=14,action="在回音群岛击败巨魔，分解其掉落的被诅咒的坠饰，获得发光的残渣。",
+        [247884]={"回音群岛","Luminous Residue",.673,.832}},
     [93747]={item=269944,radius=300,action="在%s残骸旁使用「一袋附魔种子」。",suffix="残骸",
         [262036]={"弩车","Ballista",.663,.790},
         [266887]={"投石车","Catapult",.628,.828},
@@ -1628,6 +1715,9 @@ function D:InteractionSite(questId,o,state)
     return objectiveSite(questId,o)
 end
 
+-- The log counts approved specimens. Only the untested samples have drops.
+local tanarisSamples={[9440]=9437,[9441]=9439,[9438]=9442}
+
 function D:ObjectiveTargets(q,state,liveNpc)
     local active=state.quests[q.id]
     if not active then return {} end
@@ -1675,6 +1765,9 @@ function D:ObjectiveTargets(q,state,liveNpc)
             if raw and raw[a] and #raw[a]>1 and not next(entity.Get(id,"waypoints") or {}) then
                 spawns={[a]={{x,y}}}
             end
+        end
+        if outdoor and kind=="npc" and not sourceKind and not points then
+            points=fieldHuntPoints(self,entity,id,q,spawns)
         end
         if not points then
             local hunt=outdoor and kind=="npc" and not sourceKind and active.objectives[index].numRequired
@@ -1745,14 +1838,22 @@ function D:ObjectiveTargets(q,state,liveNpc)
                     chosen[index]=point
                 end
             end
+        elseif entry.kind=="item" and q.id==3845 and ((state.bags or {})[11107] or 0)>0 and state.position then
+            local p=state.position
+            chosen[index]={map=p.map,x=p.x,y=p.y,sourceKind="itemUse",useItem=11107,
+                label="当前任务物品",travelHint="打开背包里的小背包，取出指南针、地图和钥匙。"}
         elseif entry.kind=="item" and q.id==470 and entry.id==3349 then
             -- Sida specifies Ironbeard's Tomb. Crimson Ooze spawns there; Black Ooze also spawns across Wetlands.
             consider(self.db.Npc,1031,"铁须之墓",index,"npc",entry)
             if chosen[index] then chosen[index].siteName="铁须之墓" end
         elseif entry.kind=="item" then
-            eachItemDrop(self,entry.id,state,function(entity,id,kind,spawns)
+            local sample=q.id==654 and tanarisSamples[entry.id]
+            eachItemDrop(self,sample or entry.id,state,function(entity,id,kind,spawns)
                 consider(entity,id,"QuestieDB 任务物品来源分布",index,kind,entry,nil,nil,spawns)
             end)
+            if sample and chosen[index] then
+                chosen[index].travelHint="击败目标取得未化验的样本，再用野外实验工具包进行化验。"
+            end
             for _,id in ipairs(self.db.Item.Get(entry.id,"vendors") or {}) do
                 local faction=self.db.Npc.Get(id,"friendlyToFaction")
                 if faction=="AH" or faction==(state.faction=="Alliance" and "A" or state.faction=="Horde" and "H") then

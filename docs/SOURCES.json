@@ -652,6 +652,14 @@
       "transformation": "tools/build_dungeon_paths.py joins combat order, floor pins and unambiguous wing membership to client encounter IDs. Unmatched encounters retain journal order only. An encounter landmark is not a mandatory quest."
     },
     {
+      "id": "Forever-quest-field-sites-20261209",
+      "provider": "https://github.com/Questie/QuestieDB/releases/tag/v1.1.12",
+      "comparison": "https://github.com/Questie/QuestieDB/releases/tag/v1.1.11",
+      "observations": "https://github.com/JIVESCORP/eg-link-output-wowf/tree/af8630288080eb3b65c1f131ed19fe21afec1a98/data/wowf",
+      "attribution": "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "transformation": "Compared Forever builds 70205-71346 with the provider by quest, entity, map and stage. Selected representative areas from grouped sightings, interactions and loot. Quest-specific hints and fallback rules in Data/Questie.lua. See docs/QUEST_SITES.md."
+    },
+    {
       "id": "Forever-dungeon-equipment-browser",
       "atlas": "https://github.com/Pirson-s-Addons/DungeonQuestAtlas/tree/f3ec8b7e59d9980f0db40b711f46f03760ac7555/Data",
       "atlasVersion": "1.04, MIT, copyright 2025-2026 Pirson. Bundled notice: docs/LICENSE.DungeonQuestAtlas.txt. Later releases are excluded.",
