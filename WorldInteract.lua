@@ -26,6 +26,194 @@ local function set(name,value)
     return ok and same(get(name),value)
 end
 
+-- Off-route pickups use the active log. A possible spawn is only a location hint;
+-- the world tooltip can identify the actual object even without a database spawn.
+local function public(value)
+    if (not canaccessvalue or canaccessvalue(value)) and not (issecretvalue and issecretvalue(value)) then return value end
+end
+local function unfinished(o)
+    return o and not o.finished and not (o.numRequired and o.numRequired>0 and (o.numFulfilled or 0)>=o.numRequired)
+end
+local function actionable(s,id)
+    local q=(s.quests or {})[id]
+    if q and not q.ready and not (s.skipped or {})[id] and not (s.chainDeferred or {})[id] then return q end
+end
+local function plain(s)
+    return type(s)=="string" and s:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("%d+%s*/%s*%d+",""):gsub("%s+$",""):gsub("：$",""):gsub(":$","")
+end
+
+local function gameObjectID(guid)
+    return type(guid)=="string" and tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+end
+local function worldObject()
+    local data=read(C_TooltipInfo and C_TooltipInfo.GetWorldCursor)
+    if not data and GameTooltip and read(GameTooltip.IsShown,GameTooltip) then
+        data=read(GameTooltip.GetTooltipData,GameTooltip)
+    end
+    local types=Enum and Enum.TooltipDataType
+    local soft=read(UnitIsGameObject,unit)==true
+    if types and data and public(data.type)==types.Object then
+        local lines=public(data.lines)
+        local first=lines and public(lines[1])
+        local name=first and public(first.leftText)
+        if type(name)=="string" and name~="" then
+            local id=gameObjectID(public(data.guid)) or public(data.id)
+            local same=soft and read(UnitName,unit)==name
+            return name,lines,same and read(C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest,unit),id
+        end
+    end
+    if soft then
+        local name=read(UnitName,unit)
+        if type(name)=="string" and name~="" then
+            local tip=read(C_TooltipInfo and C_TooltipInfo.GetUnit,unit)
+            return name,tip and public(tip.lines),read(C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest,unit),gameObjectID(read(UnitGUID,unit))
+        end
+    end
+end
+
+local function sources(s,map)
+    local D=A.Data
+    local out,briefs={},{}
+    local dbReady=A.indexReady and D and D.db and D.db.Object and D.ObjectiveIdentities
+    for id,q in pairs(s.quests or {}) do
+        if actionable(s,id) then
+            if q.logIndex and GetQuestLogQuestText and #(q.objectives or {})==1 then
+                local ok,_,brief=pcall(GetQuestLogQuestText,q.logIndex)
+                if ok and type(public(brief))=="string" then briefs[id]=brief end
+            end
+            local record=dbReady and D:GetQuest(id,s)
+            if record then
+                local ids=D:ObjectiveIdentities(record,s)
+                local function add(index,obj,item)
+                    local name=D.db.Object.Get(obj,"name")
+                    local points={}
+                    for _,p in ipairs(D:EntityPoints(D.db.Object,obj,false)) do
+                        if p.map==map and not p.approximate then points[#points+1]=p end
+                    end
+                    out[#out+1]={id=id,index=index,name=name,objectID=obj,points=points,item=item}
+                end
+                for index,target in pairs(ids) do
+                    if target.kind=="object" then add(index,target.id)
+                    elseif target.kind=="item" then
+                        for _,obj in ipairs(D.db.Item.Get(target.id,"objectDrops") or {}) do add(index,obj) end
+                    end
+                end
+                local facts=D:CacheQuest(record,s)
+                for item,use in pairs(facts and facts.itemUses or {}) do
+                    for _,t in ipairs(use.targets or {}) do
+                        if t.kind=="object" then
+                            for i,o in ipairs(q.objectives or {}) do
+                                if unfinished(o) and (#q.objectives==1 or ids[i] and ids[i].kind=="object" and ids[i].id==t.id) then add(i,t.id,item) end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return out,briefs
+end
+
+function W:NearbyObjective(s,allowed)
+    local pos=s.position
+    if not pos then return end
+    local object,lines,related,objectID=worldObject()
+    local cache=self.objectSources
+    if not cache or cache.revision~=s.revision or cache.map~=pos.map or cache.db~=(A.Data and A.Data.db) or cache.ready~=A.indexReady then
+        cache={revision=s.revision,map=pos.map,db=A.Data and A.Data.db,ready=A.indexReady}
+        cache.rows,cache.briefs=sources(s,pos.map)
+        self.objectSources=cache
+    end
+    local best,priority,distance,matchedObject
+    local function offer(id,index,rank,d,name,item,point,instruction)
+        if rank<3 then matchedObject=true end
+        local q=actionable(s,id)
+        local o=q and q.objectives[index]
+        if not unfinished(o) or not allowed(id..":"..index) then return end
+        if best then
+            if rank>priority or rank==priority and d>distance then return end
+            if rank==priority and d==distance then
+                if id>best.questId or id==best.questId and index>best.objectiveIndex then return end
+                if id==best.questId and index==best.objectiveIndex and (best.useItem or not item) then return end
+            end
+        end
+        priority,distance=rank,d
+        best={kind="objective",questId=id,objectiveIndex=index,objectName=name,useItem=item,position=point,objective=o,instruction=instruction}
+    end
+    local section,hasSection
+    local kinds=Enum and Enum.TooltipDataLineType
+    for _,line in ipairs(kinds and lines or {}) do
+        if public(line) then
+            local typ=public(line.type)
+            local content=plain(public(line.leftText))
+            if typ==kinds.QuestTitle then
+                hasSection=true;section=nil
+                local native=public(line.questID)
+                for id,q in pairs(s.quests or {}) do
+                    if native==id or not native and content==q.title then
+                        section=id
+                        if #(q.objectives or {})==1 then offer(id,1,1,0,object) end
+                        break
+                    end
+                end
+            elseif section and typ==kinds.QuestObjective and content and content~="" then
+                for i,o in ipairs(s.quests[section].objectives or {}) do
+                    local t=plain(o.text)
+                    if t and t~="" and (content==t or content:find(t,1,true)) then offer(section,i,1,0,object) end
+                end
+            end
+        end
+    end
+    if object then
+        for id,brief in pairs(cache.briefs) do
+            if brief:find(object,1,true) then offer(id,1,2,0,object,nil,nil,brief) end
+        end
+        for id,q in pairs(s.quests or {}) do
+            for i,o in ipairs(q.objectives or {}) do
+                if type(o.text)=="string" and o.text:find(object,1,true) then offer(id,i,1,0,object) end
+            end
+        end
+    end
+    for _,row in ipairs(cache.rows) do
+        if object and (objectID and objectID==row.objectID or not objectID and row.name==object) then offer(row.id,row.index,row.item and 0 or 1,0,object,row.item)
+        elseif not best or priority>=3 then
+            for _,p in ipairs(row.points) do
+                local d=A.Navigation:Distance(pos,p)
+                if d and d<=35 and A.Navigation:Distance(pos,p,true) then offer(row.id,row.index,3,d,row.name,row.item,p) end
+            end
+        end
+    end
+    if related and not matchedObject and not hasSection and allowed("object:"..object) then
+        for id,q in pairs(s.quests or {}) do
+            if actionable(s,id) then
+                for _,o in ipairs(q.objectives or {}) do
+                    if unfinished(o) then return {kind="objective",objectName=object} end
+                end
+            end
+        end
+    end
+    -- A single native objective pin can give a useful local hint without naming a guessed object.
+    if not best then
+        for id,q in pairs(s.quests or {}) do
+            local pin,o=q.mapPin,(q.objectives or {})[1]
+            if pin and not pin.ready and pin.map==pos.map and #(q.objectives or {})==1 and unfinished(o) and
+                (q.itemId or o.type=="object" or o.type=="item") then
+                local d=A.Navigation:Distance(pos,pin,true)
+                if d and d<=35 then offer(id,1,4,d,nil,nil,pin,cache.briefs[id] or o.text) end
+            end
+        end
+    end
+    if best then
+        local q=s.quests[best.questId]
+        if not best.useItem and q.itemId and q.logIndex and ((object and priority<3) or priority==4) then
+            local inRange=read(IsQuestLogSpecialItemInRange,q.logIndex)
+            if inRange==true or inRange==1 then best.useItem=q.itemId end
+        end
+        return best,best.position and distance
+    end
+
+end
+
 function W:Restore()
     if InCombatLockdown() then return end
     if type(A.char.interactCVars)~="table" then A.char.interactCVars=nil;return end

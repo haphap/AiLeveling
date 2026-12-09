@@ -10,8 +10,10 @@ function N.StaleAction(action,state,plan)
         if unlocked["taxi:"..action.fromTaxi]~=true or unlocked["taxi:"..action.toTaxi]~=true or
             (state.taxiAvailability or {})[action.fromTaxi..":"..action.toTaxi]~=true then return true end
     end
-    if not (action and action.questId and state) then return end
+    if not (action and state) then return end
+    action=action.travelGoal or action
     action=action.questAction or action
+    if not action.questId then return end
     if (state.skipped or {})[action.questId] or (state.chainDeferred or {})[action.questId] then return true end
     if plan and (action.kind=="transit" or action.kind=="move" or action.kind=="approach") then
         local actions=plan.best and plan.best.actions or plan.travelActions

@@ -1131,13 +1131,13 @@ function UI:CreateTracker()
     notice:SetScript("OnEnter",function()
         GameTooltip:SetOwner(notice,"ANCHOR_BOTTOM");GameTooltip:SetText(notice.heading:GetText())
         GameTooltip:AddLine(notice.title or "",1,1,1,true)
-        GameTooltip:AddLine(notice.entryDungeon and "左键切换到本副本的整组指引" or notice.dungeonSteps and "左键查看首项任务详情" or "左键点击指路",unpack(palette.gold))
+        GameTooltip:AddLine(notice.entryDungeon and "左键切换到本副本的整组指引" or notice.dungeonSteps and "左键查看首项任务详情" or notice.worldObject and (notice.action.questId and "左键查看任务" or "右键忽略提醒") or "左键点击指路",unpack(palette.gold))
         GameTooltip:AddLine(A.settings.lockWindow and "窗口位置已锁定" or "按住左键拖动提示条",1,1,1)
         GameTooltip:AddLine(notice.entryDungeon and "右键关闭本次入口提醒" or notice.dungeonSteps and "右键：本趟副本忽略首项提醒。" or "右键：在这附近忽略（忽略两次后，本地区内不再提示）。",palette.muted[1],palette.muted[2],palette.muted[3],true)
         GameTooltip:Show()
     end)
     notice:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    notice:SetScript("OnHide",function() notice.finishMove();GameTooltip:Hide() end)
+    notice:SetScript("OnHide",function() notice.finishMove();if GameTooltip.IsOwned and GameTooltip:IsOwned(notice) then GameTooltip:Hide() end end)
     local function clickNotice(_,button)
         if notice.dragged then return end
         if notice.dungeonSteps then
@@ -1171,6 +1171,8 @@ function UI:CreateTracker()
         if button=="RightButton" then
             local old=notice.ignored[key]
             notice.ignored[key]={count=(old and old.count or 0)+1,position={map=position.map,x=position.x,y=position.y}}
+        elseif notice.worldObject then
+            if notice.action.questId then self:QuestClick(notice.action.questId,"LeftButton") end
         else
             A.Navigation:Navigate(notice.action)
         end
@@ -1764,7 +1766,8 @@ end
 function UI:UpdateNearby(along)
     local notice=self.tracker and self.tracker.nearby
     if not notice then return end
-    notice.entryDungeon=nil
+    local previousObject=notice.worldObject and notice.action
+    notice.entryDungeon,notice.worldObject=nil,nil
     if self.tracker.instanceRoster then
         notice.entryDismissed=nil
         self.tracker.cavernRoster=nil
@@ -1779,6 +1782,46 @@ function UI:UpdateNearby(along)
     local map=position and position.map
     if notice.map~=map then notice.map=map;notice.ignored={} end
     notice.key,notice.action=nil,nil
+    local function allowed(key)
+        local ignored=notice.ignored[key]
+        if not ignored then return true end
+        local away=ignored.count<2 and navigation:Distance(position,ignored.position)
+        return away and away>180
+    end
+    if position and not (A.char.paused or state.dead or state.onTaxi or A.error) and A.WorldInteract then
+        local obj,distance=A.WorldInteract:NearbyObjective(state,allowed)
+        -- Keep the reminder clickable when the cursor moves from the world onto it.
+        if not obj and previousObject and previousObject.questId and notice.IsMouseOver and notice:IsMouseOver() then
+            local id,i=previousObject.questId,previousObject.objectiveIndex
+            local q=(state.quests or {})[id]
+            local o=q and (q.objectives or {})[i]
+            if o and not q.ready and not o.finished and not (o.numRequired and o.numRequired>0 and (o.numFulfilled or 0)>=o.numRequired)
+                and not (state.skipped or {})[id] and not (state.chainDeferred or {})[id] and allowed(id..":"..i) then obj=previousObject end
+        end
+        if obj then
+            local q=(state.quests or {})[obj.questId]
+            local name=obj.objectName and ("「"..obj.objectName.."」") or "附近的任务物件"
+            local o=obj.objective
+            local title
+            if obj.useItem then
+                local item=C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(obj.useItem)
+                title="在"..name.."处使用"..(item and ("「"..item.."」") or "任务道具")
+            elseif obj.instruction then
+                title=obj.instruction
+            elseif o and o.type=="item" then
+                title="在"..name.."处拾取 · "..(o.text or "任务物品")
+            elseif o then
+                title=name.." · "..(o.text or "与物件互动")
+            else title="与"..name.."互动，查看任务目标" end
+            notice.key=obj.questId and (obj.questId..":"..obj.objectiveIndex) or ("object:"..obj.objectName)
+            notice.action,notice.title,notice.worldObject=obj,title,true
+            notice.heading:SetText((q and q.title or "附近任务物件")..(distance and (" · "..nearbyDistance(distance)) or ""))
+            notice.body:SetMaxLines(2);notice.body:SetText(title)
+            UI.PanelIcon(notice.icon,UI.ObjectiveIcon(o or obj) or "target",palette.gold)
+            showNearby(notice)
+            return
+        end
+    end
     if position and A.indexReady and A.settings.dungeons~=false and not (A.char.paused or A.error or state.dead or state.onTaxi or
         state.inInstance or state.taskBatch or A.char.taskBatch or state.serviceStop or state.gearTarget or state.locked) and
         state.completionKnown~=false and (state.level or 0)<60 and entranceNotice(notice,state) then return end
@@ -1920,7 +1963,7 @@ function UI:UpdateTrackerDynamic()
     if navigationStep(action)~=T.lastStep then self:RenderTracker();return end
     if action and action.kind=="tram" then return end
     if not trackerMoved(T,state.position) then
-        if T.cavernRoster then self:UpdateNearby(T.model.along) end
+        if T.cavernRoster or A.WorldInteract then self:UpdateNearby(T.model.along) end
         if T.model.journey and action and (action.kind=="flight" or action.kind=="hearthCast") then
             T.model.journey=self.TrackerJourney(state,action)
             self:RenderJourney(T.model.journey,true)

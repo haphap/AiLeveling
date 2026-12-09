@@ -29,7 +29,16 @@ test("Forever 高位种族掩码不截断",function()
 end)
 test("重复交付事件只结算一次",function()
     A.state=F.State();A.char={turnIns={}};A.State.confirmed={}
+    A.state.quests={[1]={ready=true},[2]={ready=true}}
+    A.state.readyTurnIns={{questId=1},{questId=2}}
+    local old=A.state.quests
     A.State:TurnedIn(1);A.State:TurnedIn(1)
+    assert(old[1]);eq(A.state.quests[1],nil);assert(A.state.quests[2])
+    eq(A.state.readyTurnIns,nil)
+    local nav={State=A.State};assert(loadfile("Navigation.lua"))("AiLeveling",nav)
+    eq(nav.Navigation.StaleAction({kind="move",travelGoal={kind="turnin",questId=1}},A.state),true)
+    eq(nav.Navigation.StaleAction({kind="move",travelGoal={kind="turnin",questId=2}},A.state),nil)
+    A.State.deliveryChanged=nil
     eq(A.char.turnIns[1],1);eq(A.state.completed[1],true)
 end)
 
@@ -193,6 +202,13 @@ test("状态重建不修改正在计算的旧快照且走动不递增版本",fun
     ready=true;A.State:Refresh();eq(A.state.quests[42].ready,true);eq(A.state.quests[42].mapPin.ready,false)
     history=A.state;A.State:Refresh();eq(A.state.quests[42].mapPin.ready,false)
     poiX=0.6;A.State:Refresh();eq(A.state.quests[42].mapPin.ready,true);eq(history.quests[42].mapPin.ready,false)
+    local refreshPins=A.Navigation.RefreshPins
+    A.Navigation.RefreshPins=function() end
+    A.State:TurnedIn(42);manual=nil
+    A.State:Refresh();eq(A.state.quests[42],nil);eq(manual,true)
+    A.State:Refresh();eq(A.state.quests[42],nil)
+    A.State.confirmed[42]=nil;A.State:Refresh();assert(A.state.quests[42]) -- a subsequent QUEST_ACCEPTED
+    A.Navigation.RefreshPins=refreshPins
     C_SkillInfo,A.WeaponSkills=oldSkills,oldWeaponSkills
     A.clientVersion,A.build,A.interface=oldVersion,oldBuild,oldInterface
     local saved={C_Item=C_Item,C_PlayerInfo=C_PlayerInfo,C_TooltipInfo=C_TooltipInfo,Enum=Enum,

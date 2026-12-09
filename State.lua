@@ -238,9 +238,19 @@ end
 function State:TurnedIn(id)
     self.confirmed = self.confirmed or {}
     if self.confirmed[id] then return end
-    A.state.completed[id] = true
-    -- QUEST_TURNED_IN is the acknowledgement; log removal is not one.
+    -- Publish the acknowledgement immediately. The native log can still report
+    -- this row as ready while a running planner holds the previous snapshot.
     self.confirmed[id] = true
+    local state=A.state
+    state.completed[id]=true
+    if state.quests and state.quests[id] then
+        local quests={}
+        for k,v in pairs(state.quests) do if k~=id then quests[k]=v end end
+        state.quests=quests
+    end
+    state.readyTurnIns=nil
+    self.deliveryChanged=true
+    A.dirty=true
     A.char.turnIns[id] = (A.char.turnIns[id] or 0) + 1
 end
 
@@ -364,7 +374,9 @@ end
 
 function State:Refresh(force, manual)
     local previous, fingerprint = A.state, {}
-    local restart=force
+    local delivered=self.deliveryChanged
+    self.deliveryChanged=nil
+    local restart=force or delivered
     local s = { revision = previous.revision, questProgressRevision = previous.questProgressRevision or 0 }
     s.questOffers=self.questOffers
     s.questNPC=s.questOffers and A.Merchant and UnitGUID and A.Merchant.NpcId(UnitGUID("npc"))
@@ -437,7 +449,7 @@ function State:Refresh(force, manual)
         if info and info.isHeader then
             questHeader=(not canaccessvalue or canaccessvalue(info.title)) and type(info.title)=="string" and info.title or nil
         end
-        if info and not info.isHeader and info.questID and info.questID > 0 then
+        if info and not info.isHeader and info.questID and info.questID > 0 and not (self.confirmed and self.confirmed[info.questID]) then
             local id = info.questID
             local nativeObjectives=C_QuestLog.GetQuestObjectives(id) or {}
             local q = { id = id, title = questTitle(id,info.title), level = info.level, objectives = {},
@@ -557,7 +569,7 @@ function State:Refresh(force, manual)
     local key = table.concat(fingerprint, "|")
     A.state = s
     A.Gear:ScanBagOffers(s)
-    if force or newlyCompleted or key ~= self.fingerprint or A.TaskQueue and A.TaskQueue.StockChanged(A.plan,previous.bags,s.bags) then
+    if delivered or force or newlyCompleted or key ~= self.fingerprint or A.TaskQueue and A.TaskQueue.StockChanged(A.plan,previous.bags,s.bags) then
         s.revision = s.revision + 1
         self.fingerprint = key
         if A.Services then A.Services.ResumeBindingPlan(s) end
@@ -565,7 +577,7 @@ function State:Refresh(force, manual)
             previous.inInstance~=s.inInstance or previous.instanceId~=s.instanceId or
             (previous.freeSlots==0)~=(s.freeSlots==0) or previous.ignoreRepair~=s.ignoreRepair or
             (previous.durability and previous.durability<0.2)~=(s.durability and s.durability<0.2)
-        if A.indexReady then A:Replan(restart,dungeonAdvanced or force and manual~=false) end
+        if A.indexReady then A:Replan(restart,delivered or dungeonAdvanced or force and manual~=false) end
         A.Navigation:RefreshPins()
         A.dirty = true
     end

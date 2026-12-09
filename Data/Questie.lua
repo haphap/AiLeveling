@@ -826,7 +826,9 @@ function D:Target(q, state, pickupMap)
                     local priority=offer and kind==1 and id==state.questNPC and 3 or point.approximate and 1 or 2
                     -- A quest-wide marker may identify one of several eligible recipients.
                     if pin and not point.approximate and A.Navigation:Near(pin,point,30) then priority=4 end
-                    if nearer(point,priority) then
+                    -- Numi also spawns at the Hyjal workshop. The parts exchange takes place in Everlook.
+                    local everlook=id==228216 and kind==1 and ((active and q.id==92008) or (not active and q.id==92009))
+                    if (not everlook or point.sourceAreaId==618 or priority==4) and nearer(point,priority) then
                         best.label=best.travelHint and best.label or best.approximate and "区域参考点" or (kind==1 and "QuestieDB NPC 位置" or "QuestieDB 对象位置")
                         best.entityKind,best.entityId=kind==1 and "npc" or "object",id
                         best.entityName=contactName(self,entity,id)

@@ -18,6 +18,52 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("路线外已接物件按实物、任务道具或日志提示，完成及忽略后撤下",function()
+    local B=ready()
+    local U,s=B.UI,B.state
+    local oldEnum,oldTip,oldLog,oldSoft=Enum,C_TooltipInfo,GetQuestLogQuestText,UnitIsGameObject
+    Enum={TooltipDataType={Object=4},TooltipDataLineType={QuestTitle=17,QuestObjective=8}}
+    local cursor
+    C_TooltipInfo={GetWorldCursor=function() return cursor end}
+    UnitIsGameObject=function() return false end
+    local object="损坏的战争机械"
+    local pos={map=1,x=.5,y=.5}
+    local q={id=4,title="已接物件任务",logIndex=4,objectives={{text="拾取齿轮 1/3",type="item",numFulfilled=1,numRequired=3}}}
+    s.quests[4]=q
+    local use,brief
+    GetQuestLogQuestText=function(i) if i==4 then return "",brief end end
+    B.Data={db={Object={Get=function() return object end},Item={Get=function() return {77} end}},
+        GetQuest=function(_,id) if id==4 then return q end end,
+        ObjectiveIdentities=function() return {[1]={kind="item",id=81}} end,
+        EntityPoints=function() return {pos} end,
+        CacheQuest=function() if use then return {itemUses={[500]={targets={{id=77,kind="object"}}}}} end end}
+    B.Navigation.Distance=function(_,a,b) if a and b and a.map==b.map then return 5000*math.abs(a.x-b.x) end end
+    assert(loadfile("WorldInteract.lua"))("AiLeveling",B)
+    local notice=U.tracker.nearby
+    local manual={};B.Navigation.manual=manual
+    U:UpdateNearby({});eq(notice.action.questId,4);assert(notice.title:find("拾取齿轮",1,true))
+    eq(B.Navigation.manual,manual)
+    q.objectives[1].numFulfilled=3;U:UpdateNearby({});eq(notice:IsShown(),false)
+    q.objectives[1].numFulfilled=1;s.position.x=.8
+    U:UpdateNearby({});eq(notice:IsShown(),false)
+    cursor={type=4,id=77,lines={{leftText=object}}}
+    use=true;s.revision=s.revision+1
+    U:UpdateNearby({});assert(notice.title:find("使用「道具」",1,true))
+    notice.dismiss:Click();U:UpdateNearby({});eq(notice:IsShown(),false)
+    notice.ignored={};s.skipped[4]=true;U:UpdateNearby({});eq(notice:IsShown(),false)
+    s.skipped[4]=nil;use=false;B.Data.db=nil;cursor.lines[2]={type=17,leftText=q.title}
+    U:UpdateNearby({});eq(notice.action.questId,4)
+    q.ready=true;U:UpdateNearby({});eq(notice:IsShown(),false)
+    q.ready=nil;cursor.lines[2]=nil;brief="对损坏的战争机械使用测试道具";s.revision=s.revision+1
+    U:UpdateNearby({});eq(notice.title,brief)
+    cursor=nil;q.mapPin={map=1,x=s.position.x,y=s.position.y}
+    U:UpdateNearby({});eq(notice.action.questId,4);eq(notice.title,brief)
+    q.mapPin.map=2;U:UpdateNearby({});eq(notice:IsShown(),false)
+    s.quests[4]=nil;U:UpdateNearby({});eq(notice:IsShown(),false)
+    eq(B.Navigation.manual,manual)
+    Enum,C_TooltipInfo,GetQuestLogQuestText,UnitIsGameObject=oldEnum,oldTip,oldLog,oldSoft
+    B.finish()
+end)
 test("奥卡兹岛和监狱门口提示前置，关闭保留选区，点击才开启整组指引",function()
     local B=ready()
     local notice,s=B.UI.tracker.nearby,B.state
