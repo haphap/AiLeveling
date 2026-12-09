@@ -713,6 +713,9 @@ local function contactHint(point,spawn,turnin)
     if point.entityKind=="npc" and point.entityId==2713 and not point.travelHint then
         point.travelHint="若只看到奎艾，可在奎艾处等基恩洛护送结束后返回。"
         if spawn then point.sourceKind,point.label="escortStart","护送起点" end
+    elseif point.entityKind=="npc" and point.entityId==228216 then
+        point.siteName="永望镇"
+        point.travelHint=turnin and "去冬泉谷永望镇找努米交付任务。" or "在冬泉谷永望镇向努米接取任务。"
     elseif turnin and point.entityKind=="object" and point.entityId==177491 then
         -- Both factions place the quest barrel on crate 177490 at the same mill.
         point.travelHint="在北山伐木场的箱子上放置白蚁桶，再与桶互动交付。"
@@ -750,8 +753,10 @@ function D:Target(q, state, pickupMap)
     local speaker=observations and observations[state.questNPC]
     local offer=speaker and speaker[q.id]
     if type(offer)=="table" and offer.nativeOffer then return offer.nativeOffer end
-    local group = status == "ready" and "finishedBy" or "startedBy"
-    if status == "active" then
+    -- These two deliveries have no intervening objective, even before the log reports ready.
+    local delivery = status=="active" and (q.id==92008 or q.id==84138)
+    local group = (status=="ready" or delivery) and "finishedBy" or "startedBy"
+    if status=="active" and not delivery then
         local target=self:ObjectiveTarget(q,state)
         if not target or target.approximate then
             local step=self:DungeonObjectiveStep(q.id,state)
@@ -788,8 +793,11 @@ function D:Target(q, state, pickupMap)
         end
     end
     local best, bestDistance, sourceCount, unavailable = nil, nil, 0, 0
+    -- All six Numi hand-ins and pickups are in Everlook. The Hyjal workshop
+    -- duplicates the giver's location and can also have a matching quest POI.
+    local everlook=sources[1] and sources[1][1]==228216 and #sources[1]==1 and not (sources[2] and sources[2][1])
     local pin=active and active.ready and active.mapPin
-    if pin and not pin.ready then pin=nil end
+    if pin and (not pin.ready or everlook and pin.map~=self.maps[618]) then pin=nil end
     -- Localized 81944 text can describe 79970. A live hand-in pin takes priority over either static source.
     if q.id==81944 and active and active.ready and not pin and C_QuestLog and C_QuestLog.ReadyForTurnIn and
         C_QuestLog.ReadyForTurnIn(q.id) then pin=nativeWaypoint(q.id) end
@@ -826,9 +834,7 @@ function D:Target(q, state, pickupMap)
                     local priority=offer and kind==1 and id==state.questNPC and 3 or point.approximate and 1 or 2
                     -- A quest-wide marker may identify one of several eligible recipients.
                     if pin and not point.approximate and A.Navigation:Near(pin,point,30) then priority=4 end
-                    -- Numi also spawns at the Hyjal workshop. The parts exchange takes place in Everlook.
-                    local everlook=id==228216 and kind==1 and ((active and q.id==92008) or (not active and q.id==92009))
-                    if (not everlook or point.sourceAreaId==618 or priority==4) and nearer(point,priority) then
+                    if (not everlook or point.sourceAreaId==618) and nearer(point,priority) then
                         best.label=best.travelHint and best.label or best.approximate and "区域参考点" or (kind==1 and "QuestieDB NPC 位置" or "QuestieDB 对象位置")
                         best.entityKind,best.entityId=kind==1 and "npc" or "object",id
                         best.entityName=contactName(self,entity,id)
@@ -858,7 +864,7 @@ function D:Target(q, state, pickupMap)
     -- Forecast turn-ins use a virtual ready state; only a genuinely ready quest has a native recipient waypoint.
     if active and active.ready and C_QuestLog and C_QuestLog.ReadyForTurnIn and C_QuestLog.ReadyForTurnIn(q.id) then
         local point=nativeWaypoint(q.id)
-        if point and waypointFitsTarget(self,q,state,point,best,true) then return point end
+        if point and (not everlook or point.map==self.maps[618]) and waypointFitsTarget(self,q,state,point,best,true) then return point end
     end
     if best then return best end
     if (sourceCount>0 or offeredOnly) and unavailable==sourceCount then return nil,true end

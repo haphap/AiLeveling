@@ -59,6 +59,32 @@ test("艾奥纳斯逐步解锁，关键材料缺少信仰的象征时才推荐�
     local target=data:Target(child,s)
     eq(target.map,1453);eq(target.x,.48);eq(target.entityId,nil)
 end)
+test("顶级零件交给永望镇的努米，工坊标记不覆盖交付和后续接取",function()
+    local B,q,s,rows,npcs=fixture()
+    B.Data.maps[616],B.Data.maps[618]=2482,1452
+    C_Map.GetMapInfo=function(map) return {mapID=map,mapType=3} end
+    s.position={map=2482,x=.602,y=.615}
+    npcs[228216]={name="努米",spawns={[616]={{60.1,61.18}},[618]={{61.33,36.92}}}}
+    npcs[249235]={name="凯莱娜·春语",spawns={[616]={{60.1,61.18}}}}
+    rows.startedBy,rows.finishedBy,rows.objectives={{249235}},{{228216}},{}
+    q.id,s.quests=92008,{}
+    eq(B.Data:Target(q,s).map,2482)
+    local log={ready=true,mapPin={map=2482,x=.601,y=.612,ready=true}}
+    s.quests[q.id]=log
+    local target=B.Data:Target(q,s)
+    eq(target.map,1452);eq(target.entityId,228216);eq(target.siteName,"永望镇")
+    log.mapPin={map=1452,x=.614,y=.369,ready=true}
+    eq(B.Data:Target(q,s).x,.614)
+    log.ready=false
+    C_QuestLog.GetNextWaypoint=function() return 2482,.601,.612 end
+    eq(B.Data:Target(q,s).map,1452)
+    s.completed[q.id],s.quests[q.id]=true,nil
+    q.id=92009
+    rows.startedBy,rows.finishedBy=rows.finishedBy,rows.startedBy
+    eq(B.Data:Target(q,s).map,1452)
+    s.quests[q.id]={ready=true}
+    eq(B.Data:Target(q,s).entityId,249235);eq(B.Data:Target(q,s).map,2482)
+end)
 test("当心背后在旅店接取后去墓地会合，客户端标记优先",function()
     local B,q,s,rows,npcs=fixture()
     q.id,q.zoneOrSort=95196,15
