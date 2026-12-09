@@ -50,6 +50,11 @@ local function offered(id,s)
     return false
 end
 
+function E.ConfirmedAt(id,s,point)
+    local list=point and point.entityKind=="npc" and s.questOffers and s.questOffers[point.entityId]
+    return list and list[id]
+end
+
 function E.UnconfirmedIncursion(id,s)
     return incursions[id]==true and not s.quests[id] and not offered(id,s)
 end
@@ -144,6 +149,9 @@ function E.Check(q, s, data, ignorePrerequisites)
     if (q.requiredSpell or 0) > 0 and not (s.spells and s.spells[q.requiredSpell]) then return false, "所需技能未确认" end
     if (q.requiredSpecialization or 0) > 0 and not (s.specializations and s.specializations[q.requiredSpecialization]) then
         return false, "专业或专精条件未满足或未知"
+    end
+    if s.questOffers and data and data.GiversUnavailable and data:GiversUnavailable(q,s) and not offered(q.id,s) then
+        return false,"任务发布者当前未提供"
     end
     return true
 end

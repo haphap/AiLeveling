@@ -62,7 +62,7 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
         end
         local position,unavailable,pickupItem=data:Target(q,state)
         local areaId,objectiveIndex=pickupItem and pickupItem.areaId
-        if not position and not areaId and data.UnmappedTargetArea then areaId,objectiveIndex=data:UnmappedTargetArea(q,state) end
+        if not unavailable and not position and not areaId and data.UnmappedTargetArea then areaId,objectiveIndex=data:UnmappedTargetArea(q,state) end
         local instance=A.Dungeon and A.Dungeon.TaskInstance and A.Dungeon.TaskInstance(position,state,data,areaId) or
             A.Dungeon and A.Dungeon.TaskPvP and A.Dungeon.TaskPvP(position,state,data,areaId)
         local held=pickupItem and pickupItem.held
@@ -113,8 +113,7 @@ function P.TaskChoices(state,data,ids,onlySelected,options)
         if facts then
             choice.rewards=facts.rewards
             if not active then
-                local offers=position and position.entityKind=="npc" and state.questOffers and state.questOffers[position.entityId]
-                choice.requireCheck=choice.requireCheck or facts.hidden and not (offers and offers[id])
+                choice.requireCheck=choice.requireCheck or facts.hidden and not A.Eligibility.ConfirmedAt(id,state,position)
             end
         end
         if choice.requireCheck then

@@ -361,6 +361,13 @@ local campSkills={[91564]={202,1},[92189]={164,1},[92433]={185,225},[97119]={185
 local campPrerequisites={
     [91564]={92449},[92189]={92449},[95769]={95026},[96674]={92449,92591},
 }
+-- Account rewards and fishing contest exchanges have regular levels but
+-- no reliable availability window in the database. Keep manual lookup.
+local conditionalOffers={
+    [60860]=true,[60870]=true,
+    [8193]=true,[8194]=true,[8221]=true,[8224]=true,[8225]=true,
+    [97065]=true,[97066]=true,[97067]=true,
+}
 local function contactSources(self,id,group)
     local corrected=group=="startedBy" and correctedStarters or correctedRecipients
     return corrected[id] or self.db.Quest.Get(id,group)
@@ -437,7 +444,7 @@ function D:Candidates(snapshot)
     local function add(id) if not seen[id] then ids[#ids + 1], seen[id] = id, true end end
     for id in pairs(snapshot.quests) do add(id) end
     for _,offers in pairs(snapshot.questOffers or {}) do
-        for id,available in pairs(offers) do if available then add(id) end end
+        for id,available in pairs(offers) do if type(id)=="number" and available then add(id) end end
     end
     if self.db and self.db.Item then
         for item,count in pairs(snapshot.bags or {}) do
@@ -739,6 +746,23 @@ local function oppositeGiver(entity,id,faction)
     return side=="H" and faction=="Alliance" or side=="A" and faction=="Horde"
 end
 
+-- Only rule out the whole quest after checking every usable NPC. Item and
+-- object starts have independent availability checks in Target.
+function D:GiversUnavailable(q,state)
+    local sources=q.startedBy
+    if not (sources and sources[1] and sources[1][1]) or
+        sources[2] and sources[2][1] or sources[3] and sources[3][1] then return false end
+    local refused=false
+    for _,npc in ipairs(sources[1]) do
+        if A.State.OfferMissing(state.questOffers[npc],q.id) then
+            refused=true
+        elseif #sources[1]==1 or not oppositeGiver(self.db.Npc,npc,state.faction) then
+            return false
+        end
+    end
+    return refused
+end
+
 local function hasFriendlyRecipient(entity,sources,faction)
     local npcs=sources[1] or {}
     if #npcs<2 then return false end
@@ -1018,8 +1042,7 @@ function D:Target(q, state, pickupMap)
             if type(observed)=="table" and observed.nativeOffer then nearer(observed.nativeOffer,2) end
         end
     end
-    -- Zero-level records join automatic leveling when an NPC actually offers them.
-    local offeredOnly=not active and (q.questLevel==0 and state.locked~=q.id and
+    local offeredOnly=not active and ((q.questLevel==0 or conditionalOffers[q.id]) and state.locked~=q.id and
         not state.preparingQuest and not state.taskBatch or best and q.taskFacts and q.taskFacts.hidden)
     local filterFaction=not active or hasFriendlyRecipient(self.db.Npc,sources,state.faction)
     for kind = 1, 2 do
@@ -1028,7 +1051,7 @@ function D:Target(q, state, pickupMap)
             sourceCount=sourceCount+1
             local offers=not active and kind==1 and state.questOffers and state.questOffers[id]
             local loot=not active and kind==2 and q.pickupLoot and q.pickupLoot[id]
-            if collectedLoot(loot,state) or offers and not offers[q.id] or not (offers and offers[q.id]) and
+            if collectedLoot(loot,state) or A.State.OfferMissing(offers,q.id) or not (offers and offers[q.id]) and
                 (offeredOnly or filterFaction and kind==1 and oppositeGiver(entity,id,state.faction)) then
                 unavailable=unavailable+1
             else
@@ -1127,8 +1150,11 @@ function D:Target(q, state, pickupMap)
     return point
 end
 
-function D:QuestContact(id,group)
-    return soleContact(self,contactSources(self,id,group))
+function D:QuestContact(id,group,state)
+    local point=soleContact(self,contactSources(self,id,group))
+    if point and point.entityKind=="npc" and group=="startedBy" and state and not state.quests[id] and
+        state.questOffers and A.State.OfferMissing(state.questOffers[point.entityId],id) then return end
+    return point
 end
 
 -- A recipient's identity remains useful for batching even without a usable map.
@@ -1872,7 +1898,7 @@ function D:UnmappedTargetArea(q,state,objectiveIndex)
                 local offers=not active and kind==1 and state.questOffers and state.questOffers[id]
                 local loot=not active and kind==2 and q.pickupLoot and q.pickupLoot[id]
                 if not collectedLoot(loot,state) and
-                    (kind==2 or (offers and offers[q.id]) or not offers and (not filterFaction or not oppositeGiver(entity,id,state.faction))) then
+                    (kind==2 or (offers and offers[q.id]) or not A.State.OfferMissing(offers,q.id) and (not filterFaction or not oppositeGiver(entity,id,state.faction))) then
                     add(lists,entity,id)
                 end
             end

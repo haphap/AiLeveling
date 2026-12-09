@@ -92,10 +92,31 @@ test("NPC 实际接取列表避开不可接任务并保留其他发布者与已�
     d.cache={[1]=q};d.ids={1}
     local s=F.State();s.position={map=1,x=0,y=0.5}
     eq(plan(s,d).fallback.questId,1)
+    -- A detail window identifies one offer, never all the siblings.
+    GetQuestID=function() return 2 end
+    B.State:QuestOffersEvent("QUEST_DETAIL");s.questOffers=B.State.questOffers
+    eq(d:Target(q,s).entityId,11);eq(table.concat(d:Candidates(s),","),"1,2")
     local oldCount,oldInfo,oldAvailableTitle=GetNumAvailableQuests,GetAvailableQuestInfo,GetAvailableTitle
     GetNumAvailableQuests=function() return #list end
     GetAvailableQuestInfo=function(i) return false,1,false,false,list[i] end
     GetAvailableTitle=function(i) return "任务 "..i end
+    list={2};B.State:QuestOffersEvent("QUEST_GREETING");s.questOffers=B.State.questOffers
+    q.startedBy=sources
+    assert(not A.Eligibility.Check(q,s,d));eq(d:QuestContact(1,"startedBy",s),nil)
+    local refused=s.questOffers
+    d.chainIndex=A.Chains.NewIndex()
+    A.Chains.IndexQuest(d.chainIndex,{id=1,preQuestSingle={3}},d)
+    A.Chains.IndexQuest(d.chainIndex,{id=2},d)
+    for _,event in ipairs({"QUEST_ACCEPTED","QUEST_TURNED_IN","QUEST_REMOVED"}) do
+        B.State:QuestOffersEvent(event,2);s.questOffers=B.State.questOffers
+        eq(d:Target(q,s),nil);assert(not A.Eligibility.Check(q,s,d))
+    end
+    assert(refused[11][2]);eq(refused[11][1],nil)
+    B.State:QuestOffersEvent("QUEST_TURNED_IN",3);s.questOffers=B.State.questOffers
+    assert(A.Eligibility.Check(q,s,d));eq(d:Target(q,s).entityId,11)
+    B.State:QuestOffersEvent("QUEST_DETAIL");s.questOffers=B.State.questOffers
+    assert(s.questOffers[11][2]);eq(d:Target(q,s).entityId,11)
+    q.startedBy=nil;d.chainIndex=nil
     list={1,2};B.State:QuestOffersEvent("QUEST_GREETING")
     local greeting=B.State.questOffers
     eq(greeting[11][2].title,"任务 2")
@@ -113,10 +134,13 @@ test("NPC 实际接取列表避开不可接任务并保留其他发布者与已�
     C_GossipInfo.GetAvailableQuests=function() error("not ready") end
     B.State:QuestOffersEvent("GOSSIP_SHOW");eq(B.State.questOffers,snapshot)
     C_GossipInfo.GetAvailableQuests=function() return list end
-    sources={{11,12}};eq(d:Target(q,s).entityId,12);eq(plan(s,d).fallback.position.entityId,12)
+    sources={{11,12}};q.startedBy=sources
+    assert(A.Eligibility.Check(q,s,d));eq(d:Target(q,s).entityId,12);eq(plan(s,d).fallback.position.entityId,12)
     npc=12;list={};B.State:QuestOffersEvent("GOSSIP_SHOW");s.questOffers=B.State.questOffers
     eq(snapshot[12],nil);eq(d:Target(q,s),nil)
-    sources={{11},{13}};eq(d:Target(q,s).entityKind,"object");sources={{11,12}}
+    assert(not A.Eligibility.Check(q,s,d))
+    sources={{11},{13}};q.startedBy=sources
+    assert(A.Eligibility.Check(q,s,d));eq(d:Target(q,s).entityKind,"object");sources={{11,12}};q.startedBy=nil
     s.quests[1]={ready=true,objectives={}};eq(d:Target(q,s).entityId,11)
     eq(plan(s,d).fallback.kind,"turnin");s.quests[1]=nil
     npc=11;GetQuestID=function() return 1 end

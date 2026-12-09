@@ -1227,7 +1227,7 @@ function B:Detail()
             if contact~=instruction then lines[#lines+1]=A.UI:Icon(icon,16).." "..contact end
         end
         if not active and db and q and #(e.choice.stages or {})==0 and A.Data.QuestContact then
-            addContact("接取于 ",A.Data:QuestContact(q.id,"startedBy"),"accept")
+            addContact("接取于 ",A.Data:QuestContact(q.id,"startedBy",A.state),"accept")
             addContact("交付给 ",A.Data:QuestContact(q.id,"finishedBy"),"pending")
         end
         if active and active.objectives and #active.objectives>0 then
@@ -1567,11 +1567,11 @@ local function dungeonQuestText(task)
     end
     field("目标",table.concat(goals," / "))
     local function contact(group)
-        local target=A.Data.db and A.Data.QuestContact and A.Data:QuestContact(id,group)
+        local target=A.Data.db and A.Data.QuestContact and A.Data:QuestContact(id,group,A.state)
         return target and target.entityName
     end
     local point=task.group==3 and not task.pickupItem and task.position
-    local giver=contact("startedBy") or point and not point.areaOnly and point.entityName
+    local giver=point and not point.areaOnly and point.entityName or contact("startedBy")
     local recipient=task.recipientName or contact("finishedBy")
     if giver and giver==recipient then field("接取与交付",giver)
     else field("接取",giver);field("交付",recipient) end

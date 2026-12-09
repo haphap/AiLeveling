@@ -166,7 +166,7 @@ function D.TaskApproach(action,state,data)
         inside.text="在"..instance.title.."内，"..(action.text or "按任务日志继续任务。")
         if action.questId and data.QuestContact and (action.kind=="accept" or action.kind=="turnin") then
             local group=action.kind=="accept" and "startedBy" or "finishedBy"
-            local contact=data:QuestContact(action.questId,group)
+            local contact=data:QuestContact(action.questId,group,state)
             if contact and contact.entityName then
                 inside.targetKind,inside.targetId=contact.entityKind,contact.entityId
                 local object=contact.entityKind=="object"
@@ -333,7 +333,7 @@ local function taskRow(id,relation,state,data,localObjectives,deferGear)
             objectiveIndex=point and point.objectiveIndex or objectiveIndex,insideObjectives=localObjectives[id],
             xp=group~=5 and A.TaskGuide and A.TaskGuide.XP(q,state.level,state) or nil,
             gear=rewards.gear,gearSources=rewards.gearSources,
-            requireCheck=not active and (unavailable or q.taskFacts and q.taskFacts.hidden) or nil,
+            requireCheck=not active and (unavailable or q.taskFacts and q.taskFacts.hidden and not A.Eligibility.ConfirmedAt(id,state,point)) or nil,
             lowValue=group~=5 and A.TaskGuide and A.TaskGuide.LowValue(q,state,data) or nil,
             relation=relation,recipient=key,recipientName=recipient and recipient.entityName,
             status=group==1 and "可交付" or group==2 and "已接取" or group==3 and "未接取" or group==5 and "已交付" or "未接取",

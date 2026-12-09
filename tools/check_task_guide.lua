@@ -217,8 +217,10 @@ end
 
 do
     local q=A.Data:GetQuest(60860)
-    assert(q.questLevel==0 and q.requiredLevel==0)
+    -- Older snapshots store this reward as 0/0, newer ones as 60/1.
+    assert(q.questLevel==0 and q.requiredLevel==0 or q.questLevel==60 and q.requiredLevel==1)
     local context=dofile(root.."/tests/fixtures.lua").State()
+    context.level=58
     context.faction,context.classMask,context.raceMask=faction,s.classMask,s.raceMask
     context.completionKnown=true
     for _,npc in ipairs(q.startedBy[1]) do

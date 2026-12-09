@@ -73,11 +73,50 @@ function State:QuestText(id)
     if entry then return entry.description,entry.objective end
 end
 
--- Observed offers belong to this NPC and this eligibility context, not to saved progress.
-function State:QuestOffersEvent(event)
+-- Only a complete list can rule out a quest. A false entry is awaiting a
+-- fresh check because its quest or a direct dependency just changed.
+function State.OfferMissing(offers,id)
+    return offers and not offers.partial and offers[id]==nil
+end
+
+local function recheckOffers(previous,id)
+    local data=A.Data
+    local index=data and data.chainIndex
+    if not index then return {} end
+    local affected={[id]=true}
+    for _,edge in ipairs(index.outgoing[id] or {}) do affected[edge.to]=true end
+    for _,edge in ipairs(index.incoming[id] or {}) do affected[edge.from]=true end
+    local snapshot={}
+    for npc,list in pairs(previous) do snapshot[npc]=list end
+    for quest in pairs(affected) do
+        local q=index.nodes[quest] and data:GetQuest(quest)
+        local starters=q and q.startedBy and q.startedBy[1]
+        for npc,list in pairs(previous) do
+            local invalidate=list[quest]
+            if State.OfferMissing(list,quest) then
+                for _,giver in ipairs(starters or {}) do
+                    if giver==npc then invalidate=true;break end
+                end
+            end
+            if invalidate then
+                if snapshot[npc]==list then
+                    local copy={}
+                    for key,value in pairs(list) do copy[key]=value end
+                    snapshot[npc]=copy
+                end
+                snapshot[npc][quest]=false
+            end
+        end
+    end
+    return snapshot
+end
+
+function State:QuestOffersEvent(event,changed)
     if offerResetEvents[event] then
         if self.questOffers and next(self.questOffers) then
-            self.questOffers={}
+            local scoped=event~="PLAYER_ENTERING_WORLD" and event~="PLAYER_LEVEL_UP" and
+                (not canaccessvalue or canaccessvalue(changed)) and type(changed)=="number"
+            self.questOffers=scoped and recheckOffers(self.questOffers,changed) or {}
             self.questOffersRevision=(self.questOffersRevision or 0)+1
         end
         return
@@ -136,16 +175,18 @@ function State:QuestOffersEvent(event)
         local id=detailId
         if previous and previous[id] then return end
         for quest,info in pairs(previous or {}) do offers[quest]=info end
+        if not previous then offers.partial=true end
         offers[id]=offer(id,GetTitleText and GetTitleText())
     end
-    local same=previous~=nil
+    local same=event~="QUEST_DETAIL" and previous~=nil and not previous.partial
     for id,info in pairs(offers) do
+        if not same then break end
         local old=previous and previous[id]
         local p,op=info.nativeOffer,old and old.nativeOffer
         if not old or info.title~=old.title or info.questLevel~=old.questLevel or info.repeatable~=old.repeatable or
             (p~=nil)~=(op~=nil) or p and op and (p.map~=op.map or p.x~=op.x or p.y~=op.y) then same=false end
     end
-    for id in pairs(previous or {}) do if not offers[id] then same=false end end
+    for id in pairs(previous or {}) do if offers[id]==nil then same=false;break end end
     if same then return end
     local snapshot={}
     for id,quests in pairs(self.questOffers or {}) do snapshot[id]=quests end

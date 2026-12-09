@@ -444,7 +444,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if A.ready and A.LevelingTracker and (event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_XP_UPDATE" and (...)=="player" or
         event=="PLAYER_FLAGS_CHANGED" and (...)=="player" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_DEAD" or
         event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" or event=="PLAYER_LOGOUT") then A.LevelingTracker:Update(event) end
-    if A.ready and A.State and A.State.QuestOffersEvent then A.State:QuestOffersEvent(event) end
+    if A.ready and A.State and A.State.QuestOffersEvent then A.State:QuestOffersEvent(event,...) end
     local hearthChanged=A.ready and A.Hearth and A.Hearth:Event(event,...)
     if hearthChanged then A.dirty=true end
     if A.ready and A.Services then A.Services:Event(event,...) end

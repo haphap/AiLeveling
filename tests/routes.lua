@@ -335,6 +335,8 @@ test("普通任务地图点只显示可执行的接取、目标和交付",functi
     local book=choices[1].actions[1]
     book.position.entityKind,book.position.entityId="npc",11
     B.state.questOffers={[11]={}};eq(#B.Navigation:MapPoints(),10)
+    assert(B.Navigation.StaleAction({kind="accept",targetKind="npc",targetId=11,questId=book.questId},B.state))
+    B.state.questOffers={[11]={partial=true}};eq(#B.Navigation:MapPoints(),11)
     B.state.questOffers={[11]={[book.questId]=true}};eq(#B.Navigation:MapPoints(),11)
     B.state.questOffers=nil
     book.position.pickupLoot={id=215815,count=1};B.state.bags[215815]=1

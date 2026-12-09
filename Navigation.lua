@@ -26,8 +26,9 @@ function N.StaleAction(action,state,plan)
     if action.kind=="turnin" and A.State and A.State.confirmed and A.State.confirmed[action.questId] then return true end
     if action.kind=="accept" then
         local pos=action.position
-        local offers=pos and pos.entityKind=="npc" and state.questOffers and state.questOffers[pos.entityId]
-        if offers and not offers[action.questId] then return true end
+        local npc=pos and pos.entityKind=="npc" and pos.entityId or action.targetKind=="npc" and action.targetId
+        local offers=npc and state.questOffers and state.questOffers[npc]
+        if offers and A.State.OfferMissing(offers,action.questId) then return true end
         local loot=pos and pos.pickupLoot
         if loot and ((state.bags or {})[loot.id] or 0)>=loot.count then return true end
     end

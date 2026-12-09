@@ -50,3 +50,12 @@
 - 「大厨上阵」的[联盟](https://www.wowhead.com/forever/quest=92433/now-were-cooking#comments)和[部落](https://www.wowhead.com/forever/quest=97119/now-were-cooking#comments)反馈未确定精确点数，暂用烹饪 225 估计。根据[任务链](https://db.icy-veins.com/wow-forever/quests/96674)和[玩家报到顺序](https://www.wowhead.com/forever/quest=96674/ewe-wandered-off#comments)，「迷途的羔羊」暂排在「最终之死」和「终结枯萎」均交付后。
 - [野鸡](https://www.wowhead.com/forever/quest=96601/cluck-cluck#comments)需要先用 /chicken 触发，看到真实任务后才标可接。「远离此地」在战争精英出现前标注击败士兵的触发区。
 - NPC 的普通对话与纯任务列表都可更新接取点。完整空列表只撤销该发布者的接取点，任务详情单独补入，读取中途失败保留上次完整列表。
+
+## 全库 NPC 接取状态
+
+2026-12-09，0.1.370-dev。QuestieDB 1.1.11 的 6,106 项记录中，5,222 项含 NPC 接取来源，其中 46 项另有物件或物品来源。其余按物件优先分类，314 项从物件开始，406 项从物品开始，164 项没有这三种接取来源。只有 NPC 对话会更新现场任务列表。
+
+- 单项详情只能证明该项已提供。完整列表可以排除该 NPC 未提供的任务。另一位发布者、物件、背包触发和已接任务的交付独立判断。
+- 接取、交付、移除任务后，仅重新核对发生变化的任务及任务关系索引中的直接关联项。升级、进世界和角色资格变化会清除旧观察。观察记录不写入角色存档。
+- [你的奖励到了！](https://db.icy-veins.com/wow-forever/quests/60860)在旧库的任务等级与接取等级为 0/0，1.1.11 改为 60/1。它和[特快专递](https://kovarel.com/wow-forever/quests/60870-a-special-delivery)按实际提供情况纳入自动路线。
+- [钓鱼大师](https://db.icy-veins.com/wow-forever/quests/8193)、[钓鱼学徒](https://www.wowhead.com/forever/quest=8194/apprentice-angler)、[稀有鱼类](https://db.icy-veins.com/wow-forever/quests/8221)三项及[各取所需](https://db.icy-veins.com/wow-forever/quests/97065)三项同样等待现场确认。手动查看保留数据库位置，任务接取后按角色日志继续。
