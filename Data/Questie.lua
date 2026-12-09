@@ -584,6 +584,10 @@ local function preferObjective(state,point,distance,best,bestDistance)
     return nearerSource(state,point,distance,best,bestDistance)
 end
 
+-- Felflick is in the southern cage. Both the turn-in POI and the provider
+-- can point at an empty northern cage. See the interaction records in docs/QUEST_SITES.md.
+local felflick={49.30,77.27}
+
 -- In these quests the non-spawning credit NPC and triggerEnd refer to the
 -- same interaction. The client may report it as either a monster or an event.
 -- Use a landmark, not the player's location when the scripted credit arrived.
@@ -597,6 +601,10 @@ local creditSites={
     [93567]={255777,2482,616,.2756,.5087,"损坏的火炮","在损坏的火炮旁与老兵交谈，听他讲完往事。"},
     [95006]={278309,1450,493,.4145,.4363,"奥洛凯","与奥洛凯交谈，等幻象结束后再离开。"},
     [95611]={262049,2482,616,.666,.841,"双石神龛","在两块立石之间使用包裹，埋葬遗骸。",269998},
+    [96322]={264707,2482,616,felflick[1]/100,felflick[2]/100,"南侧牢笼","留在南侧牢笼旁，再与邪击交谈并作出选择。",
+        entityKind="npc",entityId=263757},
+    [96435]={266513,2482,616,.407,.802,"骸骨堆","在软泥池旁的骸骨堆前使用背包里的术士骸骨袋，再点击骨堆交付。",
+        273296,entityKind="object",entityId=652449},
     [96302]={264528,2482,616,.7063,.4039,"巨型遗骸","到山顶巨大骸骨的头骨前使用熏香。",273801},
     [96449]={273097,1437,11,.0965,.6216,"旧小艇","从米奈希尔港接任务处往南走，点击岸边的旧小艇前往避难所。"},
     [96979]={267213,2482,616,.4146,.4499,"瀑布桥头","到瀑布中段的桥头，右键使用饮水葫芦装水。",275991},
@@ -608,7 +616,7 @@ creditSites[93835]=creditSites[92646]
 local function creditSite(id)
     local row=creditSites[id]
     return {map=row[2],sourceAreaId=row[3],x=row[4],y=row[5],siteName=row[6],travelHint=row[7],
-        useItem=row[8],sourceKind=row[8] and "itemUse" or "interaction",approximate=true,label="任务地点附近"}
+        entityKind=row.entityKind,entityId=row.entityId,useItem=row[8],sourceKind=row[8] and "itemUse" or "interaction",approximate=true,label="任务地点附近"}
 end
 
 -- The rift is faction-specific. Some providers only list the Horde event.
@@ -764,6 +772,7 @@ end
 
 -- Verified fixed contacts. The two Argent Medics share one provider record.
 local contactSpawns={
+    [263757]={[616]={felflick}},
     [16284]={[139]={{70.88,48.21}}}, -- chapel
     [2614]={[139]={{40.52,35.35}}}, -- field camp
     [11701]={[490]={{71.46,73.86}}}, -- Mor'vek at the crater's southeast entrance
@@ -774,6 +783,7 @@ local contactSpawns={
 -- Restrict only verified quest contacts, never the entity's other uses. Some
 -- records repeat the departure point on a different map from the hand-in.
 local npcAreas={
+    [263757]=616, -- Felflick
     [16284]=139,[2614]=139, -- Light's Hope Chapel and the field camp
     [228216]=618, -- Numi, Everlook
     [256222]=616, -- Ketharas, Mount Hyjal
@@ -828,6 +838,13 @@ local function contactHint(point,spawn,turnin)
     if point.entityKind=="npc" and point.entityId==2713 and not point.travelHint then
         point.travelHint="若只看到奎艾，可在奎艾处等基恩洛护送结束后返回。"
         if spawn then point.sourceKind,point.label="escortStart","护送起点" end
+    elseif point.entityKind=="npc" and point.entityId==263757 then
+        point.siteName="南侧牢笼"
+        point.travelHint="去南侧牢笼找邪击。若在空笼旁，继续往南走。"
+    elseif point.entityKind=="object" and point.entityId==652449 then
+        point.siteName="骸骨堆"
+        point.travelHint=turnin and "向软泥池旁的骸骨堆交付。接取后续任务时会立即召出精英软泥怪。"
+            or "先清理骸骨堆周围的小怪。点击骨堆接取任务后，精英软泥怪会立即出现。"
     elseif point.entityKind=="npc" and point.entityId==228216 then
         point.siteName="永望镇"
         point.travelHint=turnin and "去冬泉谷永望镇找努米交付任务。" or "在冬泉谷永望镇向努米接取任务。"
@@ -885,7 +902,7 @@ function D:Target(q, state, pickupMap)
     local area=contactArea(sources,q.id,state.faction,active)
     local contactMap=area and self.maps[area]
     -- A delivery may have a departure waypoint before the quest log reports ready.
-    local direct=area and status=="active" and (q.id==92008 or q.id==84138 or q.id==94503 or
+    local direct=area and status=="active" and (q.id==92008 or q.id==84138 or q.id==94503 or q.id==95320 or
         q.id==94505 and ((state.bags or {})[7813] or 0)>0 or self:DeliveryOnly(q,state))
     if status=="active" and not direct then
         local target=self:ObjectiveTarget(q,state)
@@ -1490,7 +1507,9 @@ local sites={
 
 local function objectiveSite(questId,o)
     local credit=creditSites[questId]
-    if credit and (o.targetId==credit[1] or not o.targetId and (o.type=="monster" or o.type=="event")) then
+    -- Some versions replace the invisible credit with the actual NPC/object.
+    if credit and (o.targetId==credit[1] or credit.entityId and o.targetId==credit.entityId or
+        not o.targetId and (o.type=="monster" or o.type=="event" or o.type=="object" and credit.entityKind=="object")) then
         return creditSite(questId)
     end
     local group=sites[questId]
@@ -1712,6 +1731,10 @@ function D:ObjectiveTargets(q,state)
                     point.entityName=entity.Get(point.entityId,"name")
                 end
                 if identity then point.targetKind,point.targetId=identity.kind,identity.id end
+                if q.id==96255 and point.entityKind=="npc" and point.entityId==264306 then
+                    point.siteName="骸骨堆"
+                    point.travelHint="击败接任务时在骸骨堆旁召出的精英软泥怪。若已消失，可放弃此任务后在骨堆重新接取。"
+                end
                 if outdoor and point.entityKind=="object" and point.targetKind=="item" and not point.sourceKind
                     and not point.approximate and not point.travelHint then
                     point.travelHint=objectLootHint(self,point)

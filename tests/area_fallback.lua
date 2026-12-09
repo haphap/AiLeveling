@@ -85,6 +85,48 @@ test("顶级零件交给永望镇的努米，工坊标记不覆盖交付和后�
     s.quests[q.id]={ready=true}
     eq(B.Data:Target(q,s).entityId,249235);eq(B.Data:Target(q,s).map,2482)
 end)
+test("邪击的南侧牢笼、骸骨堆召唤及后续交谈分开导航",function()
+    local B,q,s,rows,npcs=fixture()
+    local D=B.Data
+    C_Map.GetMapInfo=function(map) return {mapID=map,mapType=3} end
+    D.maps[616]=2482
+    local old={map=2482,x=.4858,y=.7354,ready=true}
+    s.position=old
+    C_QuestLog.GetNextWaypoint=function() return old.map,old.x,old.y end
+    npcs[263757]={name="邪击",spawns={[616]={{48.58,73.54}}}}
+    npcs[264306]={name="觉醒的邪能灰烬软泥怪",spawns={[616]={{40.71,80.36}}}}
+    npcs[257753]={name="好奇的乌鸦",spawns={[616]={{48.26,85.72}}}}
+    D.db.Object.Get=function(id,key)
+        if id==652449 and key=="spawns" then return {[616]={{40.83,80.26}}} end
+    end
+    local cage,pile={{263757}},{[2]={652449}}
+    q.id,q.zoneOrSort,s.quests=96435,616,{}
+    rows.startedBy,rows.finishedBy,rows.objectives=cage,pile,{{{266513}}}
+    eq(D:Target(q,s).y,77.27/100)
+    s.quests[q.id]={objectives={{type="monster",text="掷出骸骨"}}}
+    eq(D:Target(q,s).useItem,273296)
+    eq(D:ItemUseSite(q.id,{type="object",targetId=652449}).entityId,652449)
+    s.quests[q.id].ready=true;eq(D:Target(q,s).entityId,652449)
+    q.id,s.quests=96255,{}
+    rows.startedBy,rows.finishedBy,rows.objectives=pile,cage,{{{264306}}}
+    assert(D:Target(q,s).travelHint:find("立即出现"))
+    s.quests[q.id]={objectives={{type="monster",numRequired=1}}}
+    local target=D:Target(q,s)
+    eq(target.entityId,264306);assert(target.travelHint:find("精英软泥怪"))
+    s.quests[q.id]={ready=true,mapPin=old}
+    target=D:Target(q,s)
+    eq(target.entityId,263757);eq(target.y,77.27/100)
+    q.id,s.quests=96322,{}
+    rows.startedBy,rows.finishedBy=cage,{{257753}}
+    eq(D:Target(q,s).y,target.y)
+    for _,id in ipairs({264707,263757}) do
+        rows.objectives={{{id}}}
+        s.quests[q.id]={objectives={{targetKind="npc",targetId=id}}}
+        local talk=D:Target(q,s)
+        eq(talk.y,target.y);eq(talk.entityId,263757);assert(talk.travelHint:find("交谈"))
+    end
+    s.quests[q.id].ready=true;eq(D:Target(q,s).entityId,257753)
+end)
 test("跨区接交按任务阶段选点，同一职业物件按任务分支选择，普通多点仍可用",function()
     local B,q,s,rows,npcs=fixture()
     local D=B.Data

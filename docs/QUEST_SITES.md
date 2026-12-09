@@ -23,3 +23,13 @@
 ## 保留的疑点
 
 新版库中仍有 18 项任务的 35 条物品记录能找到玩家获得进度的位置，但缺少可靠的来源点或不适合标出固定地点。书页、章节、容器和制作物涉及背包操作，不能把使用位置当作材料产地。「顺滑入喉」中科尔加的阵营权限需进一步核实。此数量只统计能匹配公开进度样本的记录，并非全库缺点总数。
+
+## 海加尔山邪击任务链补查
+
+2026-12-09，0.1.365-dev。两版任务库均把邪击（263757）标在 48.58，73.54。[71037 的交互记录](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71037/npcs.json)落在 49.27，77.27。[71091 的交互记录](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71091/npcs.json)同时记录了交付 96255 和接取 96322，位置为 49.32，77.26。结合[南侧牢笼的现场反馈](https://www.wowhead.com/forever/quest=95320/a-curious-question#comments)，用 49.30，77.27 作为寻找邪击的参考点。两次记录相距约 2 码，旧点偏离约 90 码。
+
+- [罪有应得](https://www.wowhead.com/forever/quest=96435/a-fitting-end)要先在骸骨堆旁使用物品 273296，随后向骨堆交付。旧库中的脚本计数 266513 和新版物件 652449 指同一交互。
+- [融合的骨髓](https://www.wowhead.com/forever/quest=96255/amalgamated-marrow)接取时召唤精英软泥怪。保留骨堆和召唤点，避免把击杀时玩家所在的位置误当成固定刷新点。
+- [苦涩的复仇](https://www.wowhead.com/forever/quest=96322/a-revenge-now-bitter)接取后继续和邪击交谈。脚本计数 264707 与新版 NPC 263757 共用南侧牢笼，任务就绪再返回好奇的乌鸦。
+
+核对方法扩展到两版库一致的单点。按角色交谈位置相互接近、与库中最近点的距离、对应任务及阶段来筛选，排除巡逻、召唤和可移动目标。
