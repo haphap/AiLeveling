@@ -205,6 +205,7 @@ end
 
 function State:Qualifications(s, requirements)
     s.spells, s.skills, s.reputations, s.specializations = {}, {}, {}, {}
+    s.ranks={}
     s.weaponSkills=nil
     requirements = requirements or {}
     local skills={}
@@ -225,6 +226,9 @@ function State:Qualifications(s, requirements)
         if C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
             local skill = C_SkillInfo.GetSkillLineInfoByID(id)
             s.skills[id] = skill and skill.rank or 0
+            -- Forever crafting tiers run from Apprentice (75) to Artisan (300).
+            if requirements.ranks and requirements.ranks[id] and skill and number(skill.maxRank)
+                and skill.maxRank>0 and skill.maxRank%75==0 then s.ranks[id]=skill.maxRank/75 end
             if s.weaponSkills and skill and number(skill.rank) and skill.rank>=0 and number(skill.maxRank) and
                 skill.maxRank>0 and skill.rank<=skill.maxRank and number(skill.modifier) and number(skill.tempPoints) then
                 s.weaponSkills[id]={rank=skill.rank,maxRank=skill.maxRank,modifier=skill.modifier,tempPoints=skill.tempPoints}
@@ -237,25 +241,31 @@ function State:Qualifications(s, requirements)
             s.reputations[id] = faction and faction.currentStanding
         end
     end
-    local known = C_SpellBook and C_SpellBook.IsSpellKnown
+    local known=C_SpellBook and C_SpellBook.IsSpellKnown
+    local function learned(id)
+        local value=known and known(id)
+        -- Some profession recipes are learned without a visible spellbook entry.
+        if value~=true and IsPlayerSpell and IsPlayerSpell(id)==true then return true end
+        if type(value)=="boolean" then return value end
+    end
     for id in pairs(requirements.spells or {}) do
-        if known then s.spells[id] = known(id) == true end
+        s.spells[id]=learned(id)
     end
     -- QuestieDB specialization keys contain both profession skill IDs and learned spells.
     for id in pairs(requirements.specializations or {}) do
         local skill = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID and C_SkillInfo.GetSkillLineInfoByID(id)
         if skill and skill.rank > 0 then s.specializations[id] = true
-        elseif known then s.specializations[id] = known(id) == true end
+        else s.specializations[id]=learned(id) end
     end
 end
 
 local function qualificationKey(s)
     local parts = {}
     local requirements=A.Data and A.Data.requirements or {}
-    for _,group in ipairs({"skills","reputations","spells","specializations"}) do
+    for _,group in ipairs({"skills","reputations","spells","specializations","ranks"}) do
         for id,value in pairs(s[group]) do
             local thresholds=requirements[group] and requirements[group][id]
-            if type(value)=="number" then
+            if type(value)=="number" and group~="ranks" then
                 local tier=group=="skills" and value>0 and 1 or nil
                 if type(thresholds)=="table" then
                     for n in pairs(thresholds) do if value>=n and (not tier or tier<n) then tier=n end end
@@ -468,6 +478,19 @@ function State:Refresh(force, manual)
     if self.qualifications and self.qualifications~=qualifications and self.questOffers and next(self.questOffers) then
         self.questOffersRevision=(self.questOffersRevision or 0)+1
         self.questOffers=nil;s.questOffers=nil
+    end
+    -- Offer lists are copy-on-write. Avoid scanning every visited NPC for
+    -- every failed eligibility check during the next full planning pass.
+    if s.questOffers then
+        if s.questOffers==previous.questOffers then s.offeredIds=previous.offeredIds end
+        if not s.offeredIds then
+            s.offeredIds={}
+            for _,list in pairs(s.questOffers) do
+                for id,offer in pairs(list) do
+                    if type(id)=="number" and offer then s.offeredIds[id]=true end
+                end
+            end
+        end
     end
     self.qualifications=qualifications
     fingerprint[#fingerprint+1]=qualifications

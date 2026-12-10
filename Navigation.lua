@@ -2,8 +2,18 @@ local _, A = ...
 A.Navigation = { pins = {}, index = 1 }
 local N = A.Navigation
 
+local function indexedQuest(id)
+    return A.indexReady and A.Data and A.Data.cache and A.Data.cache[id]
+end
+
+local function pastTurnIn(id,state)
+    if not (state.completed and state.completed[id]) or state.quests and state.quests[id] then return false end
+    local q=indexedQuest(id)
+    return not (q and q.repeatable and A.Eligibility.Offered(id,state))
+end
+
 local function blockedOffer(id,state)
-    local q=A.indexReady and A.Data and A.Data.cache and A.Data.cache[id]
+    local q=indexedQuest(id)
     return q and A.Eligibility.OfferBlocked(q,state,A.Data)
 end
 
@@ -42,7 +52,7 @@ function N.StaleAction(action,state,plan)
         not (action.itemGain and action.itemGain>0) and ((state.bags or {})[action.targetId] or 0)>=action.need then return true end
     if not (plan and plan.revision and plan.revision~=state.revision) then return end
     if not active then
-        if (state.completed or {})[action.questId] then return true end
+        if pastTurnIn(action.questId,state) then return true end
         if (action.kind=="objective" or action.kind=="turnin") and not action.expected then return true end
     end
     if action.kind=="accept" then
@@ -166,7 +176,7 @@ function N:Navigate(action,keepWaypoint)
     local id=action and action.questId
     local point=action and action.position
     local active=id and (state.quests or {})[id]
-    if not action or (id and ((state.completed or {})[id] or (state.skipped or {})[id] or (state.chainDeferred or {})[id])) or
+    if not action or (id and (pastTurnIn(id,state) or (state.skipped or {})[id] or (state.chainDeferred or {})[id])) or
         state.dead or state.onTaxi or A.char.paused then return false end
     if id and (action.kind=="accept" and (active or N.StaleAction(action,state,self.plan)) or action.kind=="objective" and (not active or active.ready or
         action.objectiveIndex and (active.objectives or {})[action.objectiveIndex] and active.objectives[action.objectiveIndex].finished) or
@@ -491,7 +501,7 @@ function N:MapPoints()
         local id=choice.questId
         local active=(A.state.quests or {})[id]
         if not choice.lowValue and not choice.acceptBlocked and not choice.requireCheck and not choice.entryBlocked and
-            not (A.state.completed or {})[id] and not (A.state.skipped or {})[id] and not (A.state.chainDeferred or {})[id] then
+            not pastTurnIn(id,A.state) and not (A.state.skipped or {})[id] and not (A.state.chainDeferred or {})[id] then
             if not active then
                 local pickup=choice.pickupAction or not choice.revisitLevel and choice.actions and choice.actions[1]
                 if pickup and pickup.kind=="accept" then

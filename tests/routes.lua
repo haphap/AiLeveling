@@ -108,7 +108,7 @@ test("点任务标记聚焦原生地图范围，保留导航和原生选择",fun
     OpenWorldMap,QuestMapFrame_GetDetailQuestID,GameTooltip=oldOpen,oldDetail,oldTooltip
     B.finish()
 end)
-test("专业任务的原生接取标记跟随技能和对话，复用图钉与暂停时恢复",function()
+test("原生接取标记跟随专业、声望、前置和对话，复用图钉与暂停时恢复",function()
     local map,hook=WorldMapFrame,hooksecurefunc
     local B=engine()
     local id,npc=92189,265866
@@ -133,6 +133,26 @@ test("专业任务的原生接取标记跟随技能和对话，复用图钉与�
     s.questOffers={[npc]={partial=true}};draw(true)
     s.skills[164]=nil;draw(true)
     s.skills[164]=54;draw(false)
+    local q=B.Data.cache[id]
+    s.skills[164]=300;s.questOffers=nil
+    q.requiredMinRep={72,3000};q.requiredMaxRep={72,9000}
+    s.reputations[72]=2999;draw(false)
+    s.reputations[72]=3000;draw(true)
+    s.reputations[72]=9000;draw(false)
+    s.reputations[72]=nil;draw(true)
+    q.requiredMinRep,q.requiredMaxRep=nil,nil
+    q.preQuestSingle={2,3};B.Data.cache[2],B.Data.cache[3]={id=2},{id=3}
+    s.completionKnown=false;draw(true)
+    s.completionKnown=true;draw(false)
+    local pickup={kind="accept",questId=id}
+    assert(B.Navigation.StaleAction(pickup,s))
+    s.completed[3]=true;draw(true)
+    s.quests[id]={ready=true};draw(false)
+    assert(not B.Navigation.StaleAction({kind="turnin",questId=id},s))
+    s.quests[id]=nil;s.completed[id]=true;draw(false)
+    q.repeatable=true;s.questOffers={[npc]={[id]=true}};draw(true)
+    assert(not B.Navigation.StaleAction(pickup,s,{revision=-1}))
+    s.questOffers=nil;s.completed[3]=nil;draw(false)
     pin.questID=12;pin:Show();WorldMapFrame:RegisterPin(pin);draw(true)
     pin:Hide();draw(false)
     WorldMapFrame,hooksecurefunc=map,hook

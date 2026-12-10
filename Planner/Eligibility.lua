@@ -10,11 +10,21 @@ function E.InMask(mask, member)
 end
 
 local function started(s, id) return s.quests[id] ~= nil or s.completed[id] == true end
-local function rank(s, requirement)
-    if not requirement then return true end
-    local value = s.skills and s.skills[requirement[1]]
-    if value == nil then return nil end
-    return value >= requirement[2]
+-- requiredRanks refers to trained tiers, not skill points. Positive entries
+-- are alternatives. A negative entry excludes that exact tier.
+local function ranksMatch(s,requirements,marker)
+    local positive,met,unknown=false,false,false
+    for _,r in ipairs(requirements) do
+        local tier=s.ranks and s.ranks[r[1]]
+        if r[2]<0 then
+            if tier==-r[2] then return false end
+        else
+            positive=true
+            if tier and tier>=r[2] then met=true end
+            if not tier and (not s.skills or s.skills[r[1]]~=0) then unknown=true end
+        end
+    end
+    return not positive or met or (marker and unknown)
 end
 
 function E.Prerequisite(id, s, data)
@@ -42,21 +52,13 @@ for _,id in ipairs({
     81855,81856,81857,81858,81859,81860,81861,81863,81864,81865,81866,81867,81868,81870,81871,81872,81873,81874,
 }) do incursions[id]=true end
 
-local function offered(id,s)
+function E.Offered(id,s)
+    if s.offeredIds then return s.offeredIds[id]==true end
     if not s.questOffers then return false end
     for _,offers in pairs(s.questOffers) do
         if offers[id] then return true end
     end
     return false
-end
-
--- Map offers can outlive the route. Only suppress a known mismatch, never
--- an unknown skill, a partial dialog or a different possible starter.
-function E.OfferBlocked(q,s,data)
-    if not q or s.quests[q.id] then return false end
-    local mismatch=rank(s,q.requiredSkill)==false
-    local refused=s.questOffers and data and data.GiversUnavailable and data:GiversUnavailable(q,s)
-    return (mismatch or refused) and not offered(q.id,s)
 end
 
 function E.ConfirmedAt(id,s,point)
@@ -65,7 +67,7 @@ function E.ConfirmedAt(id,s,point)
 end
 
 function E.UnconfirmedIncursion(id,s)
-    return incursions[id]==true and not s.quests[id] and not offered(id,s)
+    return incursions[id]==true and not s.quests[id] and not E.Offered(id,s)
 end
 
 -- Keep the geographic catalog cached across unrelated quest progress updates.
@@ -78,7 +80,7 @@ function E.IncursionKey(s)
 end
 
 function E.Closed(q,s)
-    if s.quests[q.id] then return end
+    if s.quests[q.id] or E.Offered(q.id,s) then return end
     if E.UnconfirmedIncursion(q.id,s) then return "梦魇入侵任务尚未在游戏内确认" end
     if q.id==81944 then
         local materials=s.quests[81790]
@@ -95,29 +97,24 @@ function E.Closed(q,s)
     if (q.availableUntilCompleted or 0) > 0 and s.completed[q.availableUntilCompleted] then return "可接窗口结束" end
 end
 
-function E.Check(q, s, data, ignorePrerequisites)
-    if s.skipped and s.skipped[q.id] then return false,s.skipped[q.id]=="ignored" and "已忽略" or "已暂缓" end
-    if s.chainDeferred and s.chainDeferred[q.id] then return false,"整链已暂缓（起点 #"..s.chainDeferred[q.id].."）" end
-    if s.quests[q.id] then return true end
+local repKeys={"requiredMinRep","requiredMaxRep"}
+
+-- Native pins survive unknown eligibility. The explicit region catalog can
+-- also preview later levels and locked steps, with their reason in the tooltip.
+local function available(q,s,data,ignorePrerequisites,marker)
     if q.taskFacts and q.taskFacts.hidden=="retired" then return false,"无限版已停用" end
-    if s.completionKnown == false then return false, "已交付任务记录加载中" end
-    if s.completed[q.id] and not q.repeatable then return false, "已交付" end
-    if s.level < (q.requiredLevel or 0) then return false, "等级不足" end
-    if (q.requiredMaxLevel or 0) > 0 and s.level > q.requiredMaxLevel then return false, "超过可接等级" end
-    if E.InMask(q.requiredRaces, s.raceMask) ~= true then return false, "种族条件不满足或未知" end
-    if E.InMask(q.requiredClasses, s.classMask) ~= true then return false, "职业条件不满足或未知" end
-    local campOffer=(q.campPrerequisite or q.campSkill) and offered(q.id,s)
-    if campOffer and q.campPrerequisite then ignorePrerequisites=true end
-    if q.id==96601 and not offered(q.id,s) then
-        return false,"先对野鸡多次使用 /chicken，等它变为友善"
-    end
+    if q.id==96601 then return false,"先对野鸡多次使用 /chicken，等它变为友善" end
+    if marker~="preview" and s.level and s.level < (q.requiredLevel or 0) then return false, "等级不足" end
+    if (q.requiredMaxLevel or 0)>0 and s.level and s.level>q.requiredMaxLevel then return false, "超过可接等级" end
+    local race,class=E.InMask(q.requiredRaces,s.raceMask),E.InMask(q.requiredClasses,s.classMask)
+    if race==false or not marker and not race then return false, "种族条件不满足或未知" end
+    if class==false or not marker and not class then return false, "职业条件不满足或未知" end
     -- Camp quests also prove the player reached Elderwild without the breadcrumb.
-    -- Never hide an actual offer behind this inferred route prerequisite.
     if q.westernPost and not ignorePrerequisites then
         local horde=s.faction=="Horde"
         local post=horde and 94782 or 91881
         if not s.completed[post] and not started(s,horde and 95026 or 92449)
-            and not started(s,horde and 92592 or 92591) and not offered(q.id,s) then
+            and not started(s,horde and 92592 or 92591) then
             return false,"先到长者之野营地报到",post
         end
         ignorePrerequisites=true
@@ -125,14 +122,21 @@ function E.Check(q, s, data, ignorePrerequisites)
     -- A real offer or the actual starter letter supersedes a missing historical turn-in.
     if q.aeonasLink and not ignorePrerequisites then
         local item=q.startedBy and q.startedBy[3] and q.startedBy[3][1]
-        ignorePrerequisites=offered(q.id,s) or item and (s.bags and s.bags[item] or 0)>0
+        ignorePrerequisites=item and (s.bags and s.bags[item] or 0)>0
     end
+    -- Missing database rows cannot disprove an offer from the client.
+    local catalog=marker and data and data.cache
     for _, id in ipairs(not ignorePrerequisites and q.preQuestGroup or {}) do
-        if id == 0 or not E.Prerequisite(id, s, data) then return false, "前置未交付", math.abs(id) end
+        if (id==0 or not E.Prerequisite(id,s,data)) and
+            (not catalog or catalog[math.abs(id)]) then
+            return false,"前置未交付",math.abs(id)
+        end
     end
     if not ignorePrerequisites and q.preQuestSingle and #q.preQuestSingle > 0 then
         local met = false
-        for _, id in ipairs(q.preQuestSingle) do if s.completed[id] then met = true end end
+        for _,id in ipairs(q.preQuestSingle) do
+            if s.completed[id] or catalog and not catalog[id] then met=true;break end
+        end
         if not met then return false, "备选前置未交付", q.preQuestSingle[1] end
     end
     local closed=E.Closed(q,s)
@@ -140,27 +144,54 @@ function E.Check(q, s, data, ignorePrerequisites)
     if not ignorePrerequisites and (q.parentQuest or 0) > 0 and not s.quests[q.parentQuest] then return false, "父任务未进行" end
     if not ignorePrerequisites and (q.availableStartingWith or 0) > 0 and not started(s, q.availableStartingWith) then return false, "尚未开放" end
     if (q.disabledByQuest or 0) > 0 and s.quests[q.disabledByQuest] then return false, "暂时不可接" end
-    if not (campOffer and q.campSkill) and rank(s, q.requiredSkill) ~= true then return false, "专业资格不足或未知" end
-    if q.requiredRanks then
-        local met = false
-        for _, r in ipairs(q.requiredRanks) do if rank(s, r) == true then met = true end end
-        if not met then return false, "备选专业资格不足或未知" end
-    end
-    for _, key in ipairs({"requiredMinRep", "requiredMaxRep"}) do
-        local req = q[key]
-        if req then
-            local value = s.reputations and s.reputations[req[1]]
-            if value == nil then return false, "声望资格未知" end
-            if key == "requiredMinRep" and value < req[2] then return false, "声望不足" end
-            if key == "requiredMaxRep" and value >= req[2] then return false, "超过声望上限" end
+    if q.requiredSkill then
+        local value=s.skills and s.skills[q.requiredSkill[1]]
+        if value and value<math.max(1,q.requiredSkill[2]) or not marker and not value then
+            return false,"专业资格不足或未知"
         end
     end
-    if (q.requiredSpell or 0) > 0 and not (s.spells and s.spells[q.requiredSpell]) then return false, "所需技能未确认" end
-    if (q.requiredSpecialization or 0) > 0 and not (s.specializations and s.specializations[q.requiredSpecialization]) then
-        return false, "专业或专精条件未满足或未知"
+    if q.requiredRanks and not ranksMatch(s,q.requiredRanks,marker) then return false,"专业等级条件不满足或未知" end
+    for _,key in ipairs(repKeys) do
+        local req=q[key]
+        if req then
+            local value=s.reputations and s.reputations[req[1]]
+            if value==nil and not marker then return false,"声望资格未知" end
+            if value and key=="requiredMinRep" and value<req[2] then return false,"声望不足" end
+            if value and key=="requiredMaxRep" and value>=req[2] then return false,"超过声望上限" end
+        end
     end
-    if s.questOffers and data and data.GiversUnavailable and data:GiversUnavailable(q,s) and not offered(q.id,s) then
+    local spell=q.requiredSpell or 0
+    if spell~=0 then
+        local known=s.spells and s.spells[math.abs(spell)]
+        if spell<0 and known then return false,"已学会该技能" end
+        if spell>0 and (known==false or not marker and not known) then return false,"所需技能未确认" end
+    end
+    local spec=q.requiredSpecialization or 0
+    if spec>0 then
+        local specs=s.specializations
+        local known=specs and specs[spec]
+        if spec==202 and specs and (specs[20219] or specs[20222]) then return false,"已选择工程学分支" end
+        if known==false or not marker and not known then return false,"专业或专精条件未满足或未知" end
+    end
+    if s.questOffers and data and data.GiversUnavailable and data:GiversUnavailable(q,s) then
         return false,"任务发布者当前未提供"
     end
     return true
+end
+
+function E.Check(q, s, data, ignorePrerequisites)
+    if s.skipped and s.skipped[q.id] then return false,s.skipped[q.id]=="ignored" and "已忽略" or "已暂缓" end
+    if s.chainDeferred and s.chainDeferred[q.id] then return false,"整链已暂缓（起点 #"..s.chainDeferred[q.id].."）" end
+    if s.quests[q.id] then return true end
+    if s.completionKnown == false then return false, "已交付任务记录加载中" end
+    if s.completed[q.id] and not q.repeatable then return false, "已交付" end
+    if E.Offered(q.id,s) then return true end
+    return available(q,s,data,ignorePrerequisites)
+end
+
+function E.OfferBlocked(q,s,data,preview)
+    if not (q and s and s.quests and s.completed) then return false end
+    if s.quests[q.id] or s.completed[q.id] and not q.repeatable then return true end
+    if E.Offered(q.id,s) then return false end
+    return not available(q,s,data,preview or s.completionKnown~=true,preview and "preview" or "pin")
 end

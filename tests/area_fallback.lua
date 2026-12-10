@@ -190,7 +190,7 @@ test("长者之野先报到，现场接取和已接任务优先，战争精英�
     C_Map,C_QuestLog,C_Reputation,C_Spell=savedMap,savedQuest,savedReputation,savedSpell
 end)
 
-test("长者之野按营地进度和专业过滤，真实接取优先",function()
+test("超级清洁器共用前置，长者之野按营地进度、专业与实际接取过滤",function()
     local B,_,s,rows=fixture()
     local D=B.Data
     D.db.Quest.GetAll=function(id,keys)
@@ -198,6 +198,10 @@ test("长者之野按营地进度和专业过滤，真实接取优先",function(
         for i,key in ipairs(keys) do values[i]=rows[key] end
         return values
     end
+    rows.preQuestSingle={2955,4605,4606}
+    s.level=30;s.completed[2952]=true
+    assert(A.Eligibility.Check(D:GetQuest(4604),s,D));eq(rows.preQuestSingle[1],2955)
+    rows.preQuestSingle=nil;s.completed[2952]=nil
     s.level,s.quests,s.skills=58,{},{}
     local function check(id) return A.Eligibility.Check(D:GetQuest(id),s,D) end
     for _,id in ipairs({92433,97119}) do

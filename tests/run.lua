@@ -191,12 +191,14 @@ test("状态重建不修改正在计算的旧快照且走动不递增版本",fun
     prior=A.state;weapon.rank=81;A.State:Refresh();eq(A.state.revision,prior.revision);eq(A.state.weaponSkills[43].rank,81)
     weapon.rank=82;A.State:Refresh();eq(A.state.revision,prior.revision+1)
     prior=A.state
-    A.State.questOffers={[11]={}}
+    A.State.questOffers={[11]={[2]=true,[3]=false}}
     A.State.questOffersRevision=1
     A.State:Refresh();eq(A.state.questOffers[11][1],nil);eq(A.state.revision,prior.revision+1)
     local offers=A.state
+    assert(A.Eligibility.Offered(2,offers) and not A.Eligibility.Offered(3,offers))
     A.State:QuestOffersEvent("QUEST_TURNED_IN");A.State:Refresh()
     eq(A.state.questOffers[11],nil);assert(offers.questOffers[11]);eq(A.state.revision,offers.revision+1)
+    assert(not A.Eligibility.Offered(2,A.state) and A.Eligibility.Offered(2,offers))
     A.State.questOffers,A.State.questOffersRevision=nil,nil
     local history=A.state;A.char.turnIns[88]=1;A.State.confirmed={};A.State:Refresh()
     eq(A.state.completed[88],true);eq(history.completed[88],nil);eq(A.state.revision,history.revision+1)
@@ -264,6 +266,32 @@ test("专业与声望资格直接按 ID 读取且支持多个已学专精",funct
     local q=F.Quest(1);q.requiredSpecialization=17040
     eq(A.Eligibility.Check(q,s),true)
     q.requiredSpell=999;eq(A.Eligibility.Check(q,s),false)
+end)
+test("专业等级、工程分支与正负技能条件按实际学习状态切换",function()
+    local s,q=F.State(),F.Quest(1)
+    local info,book,player=C_SkillInfo,C_SpellBook,IsPlayerSpell
+    C_SkillInfo={GetSkillLineInfoByID=function(id)
+        if id==164 then return {rank=225,maxRank=300} end
+        if id==202 then return {rank=200,maxRank=225} end
+    end}
+    C_SpellBook={IsSpellKnown=function(id) if id~=33388 then return id==20219 end end}
+    IsPlayerSpell=function(id) return id==1230171 end
+    A.State:Qualifications(s,{skills={[164]=true},ranks={[164]=true},
+        spells={[1230171]=true,[33388]=true},specializations={[202]=true,[20219]=true,[20222]=true}})
+    C_SkillInfo,C_SpellBook,IsPlayerSpell=info,book,player
+    local function check(allowed,hidden)
+        eq(A.Eligibility.Check(q,s),allowed)
+        eq(A.Eligibility.OfferBlocked(q,s),hidden)
+    end
+    q.requiredRanks={{164,-4},{165,-4}};check(false,true)
+    s.ranks[164]=3;check(true,false)
+    q.requiredRanks=nil;q.requiredSpecialization=202;check(false,true)
+    q.requiredSpecialization=20219;check(true,false)
+    q.requiredSpecialization=nil;q.requiredSpell=-1230171;check(false,true)
+    s.spells[1230171]=false;check(true,false)
+    q.requiredSpell=33388;check(false,false)
+    s.spells[33388]=false;check(false,true)
+    s.spells[33388]=true;check(true,false)
 end)
 test("任务完成历史未就绪时不放行新前置",function()
     local s,q=F.State(),F.Quest(1);s.completionKnown=false

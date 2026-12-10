@@ -143,7 +143,7 @@ end
 
 function D:BuildIndex()
     self.byArea, self.count = {}, 0
-    self.requirements = {skills = {}, reputations = {}, spells = {}, specializations = {}, startItems = {}, pickupItems = {}}
+    self.requirements = {ranks = {}, skills = {}, reputations = {}, spells = {}, specializations = {}, startItems = {}, pickupItems = {}}
     for _,ids in pairs(skinSources) do
         for _,id in ipairs(ids) do indexThreshold(self.requirements.skills,{393,skinRank(self,id)}) end
     end
@@ -165,7 +165,10 @@ function D:BuildIndex()
         self.count = self.count + 1
         local function get(key) return q and q[key] end
         indexThreshold(self.requirements.skills,get("requiredSkill"))
-        for _,r in ipairs(get("requiredRanks") or {}) do indexThreshold(self.requirements.skills,r) end
+        for _,r in ipairs(get("requiredRanks") or {}) do
+            self.requirements.ranks[r[1]]=true
+            indexThreshold(self.requirements.skills,{r[1],1})
+        end
         for _,key in ipairs({"requiredMinRep","requiredMaxRep"}) do indexThreshold(self.requirements.reputations,get(key)) end
         local objectives=self.db.Quest.Get(id,"objectives") or {}
         indexThreshold(self.requirements.reputations,objectives[4])
@@ -187,11 +190,14 @@ function D:BuildIndex()
             end
         end
         local spell, spec = get("requiredSpell"), get("requiredSpecialization")
-        if spell and spell > 0 then self.requirements.spells[spell] = true end
+        if spell and spell ~= 0 then self.requirements.spells[math.abs(spell)] = true end
         for _,reward in ipairs(q and q.taskFacts and q.taskFacts.learnedSpells or {}) do self.requirements.spells[reward]=true end
         local mount=q and q.taskFacts and q.taskFacts.mountReward
         if mount then self.requirements.spells[mount]=true end
         if spec and spec > 0 then self.requirements.specializations[spec] = true end
+        if spec==202 then -- Engineering branch selection requires neither specialization.
+            self.requirements.specializations[20219],self.requirements.specializations[20222]=true,true
+        end
         A.Chains.IndexQuest(chainIndex,q,self)
         if i % 25 == 0 then coroutine.yield() end
     end
@@ -452,7 +458,6 @@ function D:GetQuest(id,state)
     end
     if campPrerequisites[id] and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup=campPrerequisites[id]
-        q.campPrerequisite=true
     end
     if campSkills[id] and not q.requiredSkill and not next(q.requiredRanks or {}) then
         q.requiredSkill=campSkills[id]
@@ -463,6 +468,12 @@ function D:GetQuest(id,state)
     if (id==90865 or id==92100) and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestSingle={91881,94782}
         q.westernPost=true
+    end
+    -- All three Sparklematics accept the same three first cleanings.
+    -- The third machine references absent 2955 instead of 2952 in 1.1.12.
+    if id==4604 and q.preQuestSingle and q.preQuestSingle[1]==2955 then
+        q.preQuestSingle={unpack(q.preQuestSingle)}
+        q.preQuestSingle[1]=2952
     end
     -- Both versions of Praise converge at the broken cannon.
     if id==93567 and q.preQuestSingle and #q.preQuestSingle==1 and q.preQuestSingle[1]==92102 then

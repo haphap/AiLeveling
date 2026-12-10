@@ -817,8 +817,8 @@ local function regionProgress(zone,state)
     for _,q in ipairs(zone.quests) do
         local live=state.quests[q.id]
         local key
-        if state.completed[q.id] then key="done" -- Count each quest once, including repeatables.
-        elseif live then key=live.ready and "ready" or "active"
+        if live then key=live.ready and "ready" or "active"
+        elseif state.completed[q.id] and not (q.repeatable and A.Eligibility.Offered(q.id,state)) then key="done"
         elseif A.Eligibility.Closed(q,state) or ((q.requiredMaxLevel or 0)>0 and state.level>q.requiredMaxLevel) then key="closed"
         else key="open" end
         local group=stats[key];group[#group+1]=q

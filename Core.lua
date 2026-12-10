@@ -583,7 +583,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             end
         end
         if event=="PLAYER_ENTERING_WORLD" then A.Instances:Request();A.Transport:World() end
-        if (event=="SKILL_LINES_CHANGED" or event=="UPDATE_FACTION") and A.UI.Browser then
+        if (event=="SKILL_LINES_CHANGED" or event=="UPDATE_FACTION" or event=="SPELLS_CHANGED") and A.UI.Browser then
             A.UI.Browser.entriesRevision=nil
         end
         A:RequestRefresh(event=="BAG_UPDATE_DELAYED" or event=="SKILL_LINES_CHANGED" or event=="UPDATE_FACTION")
