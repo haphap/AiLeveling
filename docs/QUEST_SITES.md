@@ -114,3 +114,14 @@
 - 10 个合成或解译结果从客户端 1.60.1.70862 的 SpellEffect 创建物品、ItemEffect 使用效果和 ItemXItemEffect 输入物品关联得到。两阵营的货运标签另由任务原文确认。任务奖励匹配物品编号，未根据任务名推断掉落。检查了 482 个原近似位置，141 个在 75 码内有对应样本、37 个样本更远、303 个无匹配样本，另有 1 个仅缓存点。保留近似标识。
 
 复核脚本为 `tools/audit_quest_positions.py`。依次传入 `check_quest_markers.lua` 自动和手动的 TSV 目录、按客户端构建分目录的观察记录、地图比例表和输出 CSV 路径。同一步在不同配置返回不同坐标时，CSV 分行保留。
+
+## Wowhead 无限版逐项核对（0.1.376-dev）
+
+按 QuestieDB 1.1.12 与客户端缓存的并集核对 6,231 个任务编号。Wowhead Forever 返回 6,176 个同编号条目、50 个明确未收录和 5 个超出接口范围。全库任务编号、所有步骤、原有 521 条来源疑问、482 个近似点及长者之野的 4 项专业任务均可在[分项核对表](https://github.com/haphap/AiLeveling/releases/download/v0.1.376-dev/quest-wowhead-0.1.376.zip)中按任务编号筛选。
+
+- 521 条来源疑问中，242 条对应测试、占位或停用内容，13 条对应可核实的旧任务编号，22 条补明了触发方式、联络人或本内地点。另有 63 条涉及旧活动、战场或旧版占位，保留游戏内确认；9 条仅查到人名或触发物品；172 条尚缺相应阶段的可靠来源。阶段和目标序号独立保留。老编号「船长的箱子」与 8551 正文相同，领取记录对应 8551。「戈多克食人魔的事务」的副本攻略直接指向 7703。[船长的箱子](https://www.wowhead.com/forever/quest=8551/the-captains-chest) · [厄运之槌北区任务指南](https://www.wowhead.com/forever/guide/dire-maul-gordoks-commons-north-dungeon-overview-location-rewards)
+- 洛丹伦废墟「记住我爱你」在拉斯玛尔墓地从遗体旁取得信件，已有信件可在背包使用。「憎恶生物」的接取与交付在入口左侧的特鲁曼上尉。黑喉要塞「喂食时间！」在副本后段池塘旁找食肉鞭笞者。「迷惑闪光」94825、94826 的交付统一匹配铁炉堡城内刷新点。[记住我爱你](https://www.wowhead.com/forever/quest=92415/remember-that-i-love-you) · [副本任务指南](https://www.wowhead.com/forever/guide/dungeons/every-dungeon-quest-location) · [喂食时间！](https://www.wowhead.com/forever/quest=92067/feeding-time) · [迷惑闪光](https://www.wowhead.com/forever/quest=94825/confounding-flash)
+- 482 个近似位置中，4 个接取或交付步骤都对应暮色森林小屋里的盲眼玛丽。插件参考点 81.99、59.09 距公开记录 81.95、59.11 约 1 码。其余 51 条有可比的公开目击或地标，283 条只对应到分布区域，144 条没有找到可对照的公开位置。巡逻路线上的目击、山洞入口、区域中心与精确交互点在表内分别标明。[仰望星空](https://www.wowhead.com/forever/quest=175/look-to-the-stars)
+- 「重返磨坊」由特里格·铁手收取致密磨刀石、致密砂轮各 2 件。无限版原文要求锻造身份，未列最低接取点数。地区目录可预览，普通地图在 NPC 对话实际提供任务后显示可接。联盟、部落的烹饪任务按各自的 NPC 核对。[重返磨坊](https://www.wowhead.com/forever/quest=92189/back-to-the-grind) · [联盟大厨上阵](https://www.wowhead.com/forever/quest=92433/now-were-cooking) · [部落大厨上阵](https://www.wowhead.com/forever/quest=97119/now-were-cooking)
+
+复查新版资料时，先运行 `tools/audit_quest_positions.py` 导出步骤，再运行 `python tools/audit_wowhead_quests.py 步骤.csv 新缓存目录 全库任务编号.csv`。后者区分有效记录、明确未收录、超出编号范围与请求失败。接口收录只验证编号；坐标、接取条件与副本内阶段另行核对。

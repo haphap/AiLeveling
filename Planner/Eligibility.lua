@@ -59,6 +59,22 @@ for _,range in ipairs({{8905,8920},{8926,8927},{8931,8944},{8951,8959},{8999,901
     for id=range[1],range[2] do needsConfirmation[id]="旧版套装任务，等待游戏内确认" end
 end
 
+-- The remaining test-only rows exist only in the client cache and already lack a provider offer.
+for _,id in ipairs({
+    636,5669,5670,5671,5686,5687,5691,5692,5693,5704,5705,5706,
+    5707,5708,5709,95056,98338,98426,
+}) do needsConfirmation[id]="测试、停用或占位任务，等待游戏内确认" end
+
+-- Classic battleground trophy quests have no Forever listing or observed offer.
+for _,id in ipairs({7361,7362,7363,7364,7365,7366,7381,7382,7421,7422,7423,7424,7425,7426,7427,7428}) do
+    needsConfirmation[id]="旧战场任务，等待游戏内确认"
+end
+
+-- Identical instructions, with separate IDs used by the live quest giver.
+for _,id in ipairs({614,615,618,908,934,1318,3911,8869}) do
+    needsConfirmation[id]="旧任务编号，等待游戏内确认"
+end
+
 function E.Offered(id,s)
     if s.offeredIds then return s.offeredIds[id]==true end
     if not s.questOffers then return false end

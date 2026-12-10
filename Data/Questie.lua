@@ -26,8 +26,11 @@ local clothSources={
     [14047]={7440,7439,7438,1784,8532,7158,6199,249228},
 }
 
+-- Forever quest text and item sources identify the creatures carrying these starters.
+local questStarterDrops={[263930]={257079},[271612]={263141}}
 function D:NpcDrops(item)
     local ids=self.db.Item.Get(item,"npcDrops") or {}
+    if #ids==0 and questStarterDrops[item] then return questStarterDrops[item] end
     if clothSources[item] and #ids==0 then return clothSources[item] end
     -- Forever's Mature Paletusk drops the same boar meat as the starter-zone boars.
     if item~=769 or not self.db.Npc.Get(255851,"spawns") then return ids end
@@ -421,6 +424,19 @@ local letters={
 -- Some contacts are missing or include a different step's NPC in the provider.
 local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}}}
 local correctedRecipients={[79358]={{259023}},[8152]={{16284}},[98287]={{11026}}}
+-- Supplement an absent phase without masking newer provider evidence.
+local missingStarters={
+    [92067]={{249717}},
+    [79098]={[3]={211813}},[87451]={[3]={280390}},[90813]={[3]={243203}},
+    [91607]={[3]={246888}},[93971]={[3]={263930}},[95599]={[3]={221497}},
+    [95935]={[3]={271612}},[95250]={{265701}},
+    [98910]={{263570}},[98912]={{263570}},[98913]={{263569}},[99367]={{2357}},
+}
+local missingRecipients={
+    [92067]={{249717}},[94825]={{258785}},[94826]={{258785}},[98685]={{14368}},
+    [94343]={{257425}},[95250]={{265701}},[98910]={{263570}},[98912]={{263570}},
+    [98913]={{263569}},[99367]={{2357}},
+}
 -- The profession is documented for these Elderwild offers. The skill points
 -- required to accept them are unknown. A live NPC offer can confirm access.
 local campSkills={[91564]=202,[92189]=164,[92433]=185,[97119]=185}
@@ -434,9 +450,19 @@ local conditionalOffers={
     [8193]=true,[8194]=true,[8221]=true,[8224]=true,[8225]=true,
     [97065]=true,[97066]=true,[97067]=true,
 }
+local function resolvedContacts(id,group,provider)
+    local starts=group=="startedBy"
+    local override=(starts and correctedStarters or correctedRecipients)[id]
+    if override then return override end
+    local missing=(starts and missingStarters or missingRecipients)[id]
+    if not missing then return provider end
+    for kind=1,3 do
+        if provider and provider[kind] and #provider[kind]>0 then return provider end
+    end
+    return missing
+end
 local function contactSources(self,id,group)
-    local corrected=group=="startedBy" and correctedStarters or correctedRecipients
-    return corrected[id] or self.db.Quest.Get(id,group)
+    return resolvedContacts(id,group,self.db.Quest.Get(id,group))
 end
 
 function D:GetQuest(id,state)
@@ -450,7 +476,7 @@ function D:GetQuest(id,state)
     end
     local q = { id = id }
     for i, key in ipairs(fields) do q[key] = values and values[i] end
-    q.startedBy=correctedStarters[id] or q.startedBy
+    q.startedBy=resolvedContacts(id,"startedBy",q.startedBy)
     -- Ends Meet gives the scabbard at pickup. It is not a second outdoor errand.
     if id==93567 and (q.sourceItemId or 0)==0 then q.sourceItemId=274795 end
     q.taskFacts=self:CacheQuest(q,A)
@@ -876,9 +902,29 @@ local function npcPatrols(self,id)
     return paths
 end
 
+-- Short movements within speaking distance of the listed contact use the same
+-- meeting point. Compare the whole path; a near first waypoint can lead far away.
+local function localContactMovement(point,paths,maps)
+    if type(paths)~="table" then return false end
+    local measured=false
+    for area,segments in pairs(paths) do
+        if maps[area]~=point.map or type(segments)~="table" then return false end
+        for _,segment in ipairs(segments) do
+            if type(segment)~="table" then return false end
+            for _,node in ipairs(segment) do
+                if type(node)~="table" or not usableSpawn(node) then return false end
+                local d=A.Navigation:Distance(point,{map=point.map,x=node[1]/100,y=node[2]/100})
+                if not d or d>18 then return false end
+                measured=true
+            end
+        end
+    end
+    return measured
+end
+
 -- Use a recorded passing point when the target patrols the player's current zone.
 local function patrolTarget(point,paths,origin,maps,phase,pin)
-    if type(paths)~="table" then return end
+    if type(paths)~="table" or (phase~="objective" and localContactMovement(point,paths,maps)) then return end
     local nearest
     for area,segments in pairs(paths) do
         local hasPath=(phase~="objective" or area==point.sourceAreaId) and type(segments)=="table" and type(segments[1])=="table" and type(segments[1][1])=="table"
@@ -974,6 +1020,7 @@ local function contactArea(sources,id,faction,turnin)
     local npcs,objects=sources[1],sources[2]
     local npc,obj=npcs and npcs[1],objects and objects[1]
     if npc and not npcs[2] and not obj then
+        if npc==258785 and turnin and (id==94825 or id==94826) then return 1537 end
         if npc==5891 then return earthAreas[id] end
         if npc==5895 and (id==94503 or id==94505) then return 40 end
         if npc==258043 and id==94505 and turnin then return 38 end
@@ -990,6 +1037,9 @@ local function contactArea(sources,id,faction,turnin)
 end
 
 local function contactHint(point,spawn,turnin,questId)
+    if point.entityKind=="npc" and point.entityId==302 and point.map==1431 then
+        point.travelHint="到暮色森林东部的小屋内找盲眼玛丽。"
+    end
     -- Forever quests 657 and 660 share Kinelory, who leaves Quae during the escort.
     if point.entityKind=="npc" and point.entityId==2713 and not point.travelHint then
         point.travelHint="若只看到奎艾，可在奎艾处等基恩洛护送结束后返回。"
@@ -1132,8 +1182,20 @@ end
 
 -- A container or an earlier quest reward is a way to obtain a starter,
 -- not a guaranteed offer at a location. Do not invent a map pin for it.
+local welcomeVoucher={[14646]=true,[14647]=true,[14648]=true,[14649]=true,[14650]=true,[14651]=true,[251900]=true}
+D.graveyardPaperHint="到洛丹伦废墟的拉斯玛尔墓地，在爱德华·织心的遗体旁拾取揉皱的纸，再使用背包中的信件接取任务。"
 local function starterHint(data,q,state,item)
     local db=data.db
+    if welcomeVoucher[item.id] then
+        item.text="持有典藏版礼品券时，在背包中右键「"..item.name.."」接取。"
+        return
+    elseif item.id==22723 then
+        item.text="在邮箱查收名单登记员的来信，取出后在背包中使用。"
+        return
+    elseif q.id==92415 then
+        item.areaId,item.text=16611,D.graveyardPaperHint
+        return
+    end
     if starterPreparation[item.id] then
         item.text=starterPreparation[item.id].."使用「"..item.name.."」接取任务。"
         return

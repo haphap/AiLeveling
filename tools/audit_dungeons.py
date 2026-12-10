@@ -53,7 +53,7 @@ ANNOUNCED = [
      'identitySource':'https://wowforevertalents.com/dungeons/blackmaw-hold/','lfgId':3268,'areaId':16554,'entryArea':16,
      'entryHint':'前往艾萨拉北部的熊怪城门，沿隧道进入黑喉要塞。','objectiveQuestIds':[97173],
      'objectiveAreas':{**{str(q):{'objective':16554} for q in (92065,92066,92343,97198,97327)},
-                       '92070':{'accept':16554}},
+                       '92067':{'accept':16554,'turnin':16554}, '92070':{'accept':16554}},
      # The return to Lagroar requires all three field assignments.
      'prerequisites':{'92065':86814,'86814':87346,'87346':86798,'86798':86797,
                       '86797':[86777,86792,86796],'86777':86752,'86752':86746}},
@@ -73,7 +73,7 @@ EXTRA_PHASES = {
     329: {9257:{'objective':2017}},
     429: {5526:{'objective':2557},7463:{'accept':2557},7581:{'objective':2557},
           7631:{'objective':2557,'turnin':2557}},
-    2999: {97288:{'accept':16611}},
+    2999: {92415:{'accept':16611}, 95250:{'accept':16611,'turnin':16611}, 97288:{'accept':16611}},
 }
 
 def digest(path):

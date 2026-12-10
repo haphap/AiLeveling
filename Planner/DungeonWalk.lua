@@ -229,7 +229,7 @@ function D.WalkCue(d,state,step)
     end
     local source=p.entityKind=="npc" and p.entityId
     local exact=bossFor(path,db,source) or p.entityKind=="npc" and path.name[p.entityName]
-    local wing,detail,along,lootEncounter,lootText,lootPending,count
+    local wing,detail,along,lootEncounter,lootText,lootPending,count,contactAction
     if step.kind=="objective" then
         wing=A.DungeonCatalog.questWings[d.instanceId..":"..qid]
         local item=kind=="item" and id
@@ -274,6 +274,19 @@ function D.WalkCue(d,state,step)
             count=goal.numFulfilled.."/"..goal.numRequired
             if detail and not detail:find(count,1,true) then detail=detail.." · "..count end
         end
+    elseif d.instanceId==2974 and qid==92067 and (step.kind=="accept" or step.kind=="turnin") then
+        contactAction=true
+        detail="到黑喉要塞后段的池塘边，找食肉鞭笞者"..(step.kind=="accept" and "接取任务。" or "交付「沾染邪能的肉」。")
+    elseif d.instanceId==429 and qid==98685 and step.kind=="turnin" then
+        contactAction=true
+        detail="到厄运之槌的图书馆，向博学者莱德罗斯交付圣典和材料。"
+    elseif d.instanceId==2999 and step.kind=="accept" and qid==92415 then
+        contactAction=true
+        exact=path.byId[3354]
+        detail=A.Data.graveyardPaperHint
+    elseif d.instanceId==2999 and qid==95250 and (step.kind=="accept" or step.kind=="turnin") then
+        contactAction=true
+        detail="进本后在入口左侧找特鲁曼上尉"..(step.kind=="accept" and "接取任务。" or "交付任务。")
     elseif (step.kind=="accept" or step.kind=="turnin") and p.entityName then
         detail="向「"..p.entityName.."」"..(step.kind=="accept" and "接取任务。" or "交付任务。")
     else return end
@@ -283,7 +296,7 @@ function D.WalkCue(d,state,step)
     if not (detail or wing or stop) then return end
     local rank=stop and stop.rank or wing and (wingOrder[wing]-1)*1000+1
     return {rank=rank,text=detail,door=D.wingLabels[wing],atlas=wing,encounter=stop and stop.id,along=along,count=count,
-        lootEncounter=lootEncounter,lootText=lootText,lootPending=lootPending,interaction=step.kind=="objective" and interactions[qid]~=nil}
+        lootEncounter=lootEncounter,lootText=lootText,lootPending=lootPending,interaction=contactAction or step.kind=="objective" and interactions[qid]~=nil}
 end
 
 local function journalGate(d,map,confirmedZone)

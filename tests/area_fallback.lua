@@ -20,6 +20,17 @@ local function fixture()
     s.quests={[1]={objectives={{text="日志中无法对应的目标",type="monster",numRequired=3,numFulfilled=1}}}}
     return B,q,s,rows,npcs
 end
+test("缺少任务联系人时补上已核实的触发物品，保留任务库的新来源",function()
+    local B,q,s,rows,npcs=fixture()
+    q.id=93971;s.quests={};s.bags={[263930]=1}
+    rows.startedBy={{},{},{}}
+    local point,_,item=B.Data:Target(q,s)
+    eq(item.id,263930);eq(item.held,true);eq(point.startItemId,263930)
+    rows.startedBy={{8}}
+    npcs[8].spawns={[12]={{36,41}}}
+    point,_,item=B.Data:Target(q,s)
+    eq(point.entityId,8);eq(item,nil)
+end)
 test("物品触发任务仅在指定查找时指向掉落来源，已持有时就地接取",function()
     local B,q,s,rows,npcs=fixture()
     local d=B.Data
@@ -755,6 +766,9 @@ test("缺交付坐标或目标对应时使用任务区域中心且精确位置�
     p=d:Target(q,s);eq(p.x,0.85);eq(p.entityId,9)
     active.mapPin.x=0.65;C_QuestLog.GetNextWaypoint=nil
     p=d:Target(q,s);eq(p.sourceKind,"patrol");eq(p.approximate,true)
+    npcs[9].waypoints[12]={{{20,30},{20.2,30.1}}}
+    active.mapPin=nil
+    p=d:Target(q,s);eq(p.x,.2);eq(p.entityId,9);eq(p.approximate,nil)
     s.quests={};eq(d:Target(q,s),nil)
     npcs[8].spawns={[12]={{36,41}}};p=d:Target(q,s);eq(p.x,0.36);eq(p.entityId,8)
     q.zoneOrSort=-12;eq(d:AreaTarget(q),nil)

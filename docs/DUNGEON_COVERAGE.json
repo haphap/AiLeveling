@@ -3446,6 +3446,13 @@
       "clientVerified": false,
       "itineraryReady": false,
       "objectiveAreas": {
+        "92415": {
+          "accept": 16611
+        },
+        "95250": {
+          "accept": 16611,
+          "turnin": 16611
+        },
         "97288": {
           "accept": 16611
         }
@@ -4300,6 +4307,10 @@
         "97327": {
           "objective": 16554
         },
+        "92067": {
+          "accept": 16554,
+          "turnin": 16554
+        },
         "92070": {
           "accept": 16554
         },
@@ -4590,6 +4601,10 @@
           },
           "97327": {
             "objective": 16554
+          },
+          "92067": {
+            "accept": 16554,
+            "turnin": 16554
           },
           "92070": {
             "accept": 16554
