@@ -126,6 +126,7 @@ end
 -- These Forever quests have client objectives but no Questie quest row.
 -- The provider takes precedence as soon as it includes its own record.
 local catalogDetails={
+    [96917]={60,440,"荣誉之地：第6周"},
     [93163]={40,51,"湮灭者之心"},[96087]={60,33,"悬赏：瘟疫记录"},
     [96265]={60,618,"深穴的秘密"},[98830]={52,2557,"破碎的战刃"},
 }
@@ -441,21 +442,32 @@ local letters={
 }
 
 -- Some contacts are missing or include a different step's NPC in the provider.
-local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}}}
-local correctedRecipients={[79358]={{259023}},[8152]={{16284}},[98287]={{11026}}}
+local correctedStarters={
+    [1962]={{4576}},[5542]={{1855}},[5543]={{1855}},[5544]={{1855}},[6121]={{4217}},
+    [79360]={{5905}},[79361]={{5905}},[79366]={{5905}},[93226]={{5396}},
+    [94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}},
+}
+local correctedRecipients={
+    [5944]={{12126}},[8152]={{16284}},[79358]={{259023}},[79360]={{4722}},[79361]={{5905}},
+    [97287]={{269127}},[98287]={{11026}},
+}
 -- Supplement an absent phase without masking newer provider evidence.
+-- The seven dwarf priest letters all end with Rohan in Ironforge.
+for id=5634,5640 do correctedRecipients[id]={{11406}} end
 local missingStarters={
     [8259]={{13417}},[9032]={{16012}},[98685]={{14368}},
     [84124]={{208841}},[86747]={{235903}},[98919]={{275276}},
     [93163]={[3]={257126}},[96087]={{227853}},[96265]={[3]={277154}},
     [97270]={[3]={277556}},[99233]={[3]={277557}},[99234]={[3]={277558}},
-    [92067]={{249717}},
+    [96917]={{267525}},[92067]={{249717}},[97183]={{14566}},
+    [7367]={{13598}},[7368]={{13597}},[7873]={{14733}},[7876]={{14781}},[8080]={{14984}},[8123]={{15022}},
     [79098]={[3]={211813}},[87451]={[3]={280390}},[90813]={[3]={243203}},
     [91607]={[3]={246888}},[93971]={[3]={263930}},[95599]={[3]={221497}},
     [95935]={[3]={271612}},[95250]={{265701}},
     [98910]={{263570}},[98912]={{263570}},[98913]={{263569}},[99367]={{2357}},
 }
 local missingRecipients={
+    [96917]={{267525}},[97182]={{14566}},[97185]={{14568}},
     [98918]={{275273}},[98919]={{275276}},[94357]={{258908}},[96087]={{227853}},[96265]={{268606}},[98830]={{14358}},
     [97270]={{14395}},[99233]={{14395}},[99234]={{14395}},[97271]={{14395}},
     [92067]={{249717}},[94825]={{258785}},[94826]={{258785}},[98685]={{14368}},
@@ -464,6 +476,16 @@ local missingRecipients={
 }
 -- The profession is documented for these Elderwild offers. The skill points
 -- required to accept them are unknown. A live NPC offer can confirm access.
+-- Conflicting profession minima remain visible in manual lookup. The eight
+-- Imperial Plate offers were recorded at Blacksmithing 243 on build 70959.
+local professionPreviewRank={
+    [1580]=1,[1582]=70,[2848]=200,[2849]=200,[2850]=200,[2851]=200,[2852]=200,[2853]=200,
+    [2855]=200,[2856]=200,[2857]=200,[2858]=200,[2859]=200,[2860]=200,[3402]=1,[4104]=1,
+    [4105]=1,[4106]=1,[4107]=1,[4109]=1,[4110]=1,[4111]=1,[4112]=1,[5883]=1,
+    [5884]=1,[5885]=1,[5886]=1,[5888]=1,[5889]=1,[5890]=1,[5891]=1,[7652]=240,
+    [7653]=240,[7654]=240,[7655]=240,[7656]=240,[7657]=240,[7658]=240,[7659]=240,[8228]=150,
+    [8229]=150,[8798]=1,
+}
 local campSkills={[91564]=202,[92189]=164,[92433]=185,[97119]=185}
 local campPrerequisites={
     [91564]={92449},[92189]={92449},[95769]={95026},[96674]={92449,92591},
@@ -471,7 +493,7 @@ local campPrerequisites={
 -- Account rewards and fishing contest exchanges have regular levels but
 -- no reliable availability window in the database. Keep manual lookup.
 local conditionalOffers={
-    [8259]=true,[60860]=true,[60870]=true,[96087]=true,[98830]=true,
+    [96917]=true,[8259]=true,[60860]=true,[60870]=true,[96087]=true,[98830]=true,
     [8193]=true,[8194]=true,[8221]=true,[8224]=true,[8225]=true,
     [97065]=true,[97066]=true,[97067]=true,
 }
@@ -505,7 +527,8 @@ function D:GetQuest(id,state)
                 local title=state and state.quests and state.quests[id] and state.quests[id].title
                 return {id=id,title=self:QuestTitle(id,title) or (details and details[3]) or (item and self.db.Item.Get(item,"name")) or ("任务 #"..id),
                     questLevel=facts and facts.level,requiredLevel=facts and facts.requiredLevel or details and details[1],
-                    zoneOrSort=details and details[2],sourceItemId=id==98830 and 284660 or nil,taskFacts=facts,startedBy=item and {[3]={item}} or missingStarters[id]}
+                    zoneOrSort=details and details[2],sourceItemId=id==98830 and 284660 or nil,taskFacts=facts,startedBy=item and {[3]={item}} or missingStarters[id],
+                    finishedBy=missingRecipients[id]}
             end
         end
         return nil
@@ -513,8 +536,10 @@ function D:GetQuest(id,state)
     local q = { id = id }
     for i, key in ipairs(fields) do q[key] = values and values[i] end
     q.startedBy=resolvedContacts(id,"startedBy",q.startedBy)
+    if id>=5634 and id<=5640 then q.requiredRaces=4 end
     -- Ends Meet gives the scabbard at pickup. It is not a second outdoor errand.
     if id==93567 and (q.sourceItemId or 0)==0 then q.sourceItemId=274795 end
+    if (id==7644 or id==97183) and (q.sourceItemId or 0)==0 then q.sourceItemId=18792 end
     q.taskFacts=self:CacheQuest(q,A)
     -- Rapid Escape is a level-zero stub in QuestieDB 1.1.5. The clue is provided
     -- at pickup. Forever's quest log and QuestXP traces agree on level and XP.
@@ -530,8 +555,19 @@ function D:GetQuest(id,state)
     if campPrerequisites[id] and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup=campPrerequisites[id]
     end
+    if id==97183 and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
+        q.preQuestGroup={97182}
+    end
     if id==9032 and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestSingle={84187,84188,84189,84190,84191,84192,84193,84194,97413}
+    end
+    local preview=professionPreviewRank[id]
+    if preview and q.requiredSkill and preview<q.requiredSkill[2] then
+        if id>=7652 and id<=7659 and q.requiredSkill[1]==164 and q.requiredSkill[2]>243 then
+            q.requiredSkill={164,243}
+            q.observedSkillRank=243
+        end
+        q.previewSkillRank=preview
     end
     if campSkills[id] and not q.requiredSkill and not next(q.requiredRanks or {}) then
         q.requiredSkill={campSkills[id],1}
@@ -654,6 +690,13 @@ local function useHuntPatch(cells,cellId,minimum)
     return nearby>=3
 end
 
+D.summonedContacts={
+    [14566]={instance=429,boss=11489,area=10024,room="厄运之槌西区庭院",entrance={357,60.3,30.2},
+        hint="清理厄运之槌西区庭院，击败特迪斯·扭木，再与出现的上古圣马之魂交谈。"},
+    [14568]={instance=289,boss=11622,area=2057,room="通灵学院尸骨储藏所",
+        hint="在通灵学院尸骨储藏所完成审判事件，击败死亡骑士达克雷尔，拾取失落的灵魂并对战马使用，然后交付。"},
+}
+
 function D:EntityPoints(entity, id, allowArea, spawns, huntCount)
     spawns=spawns or entity.Get(id,"spawns")
     local points=self:SpawnPoints(spawns,allowArea,huntCount)
@@ -663,6 +706,18 @@ function D:EntityPoints(entity, id, allowArea, spawns, huntCount)
     end
     if entity==self.db.Npc and id==14395 and #points==0 and self.maps[357] then
         return {{map=self.maps[357],x=.619,y=.301,sourceAreaId=357,siteName="厄运之槌竞技场上方"}}
+    end
+    -- These spirits appear after a boss encounter. The guide's outdoor pin is
+    -- the instance door. Use the encounter room when the provider has no pin.
+    local encounter=entity==self.db.Npc and self.summonedContacts[id]
+    if encounter and (#points==0 or #points==1 and points[1].areaOnly) then
+        local stops=A.DungeonCatalog and A.DungeonCatalog.routeStops
+        for _,stop in ipairs(stops and stops[encounter.instance] or {}) do
+            if stop.npc==encounter.boss and stop.map and C_Map.GetMapInfo(stop.map) then
+                return {{map=stop.map,x=stop.x,y=stop.y,sourceAreaId=encounter.area,approximate=true,
+                    sourceKind="encounter",label=encounter.room,siteName=encounter.room,travelHint=encounter.hint}}
+            end
+        end
     end
     -- The same spirit is a quest giver, an event target and a recipient.
     if entity==self.db.Npc and id==11957 and #points==1 and points[1].sourceAreaId==493 then
@@ -689,6 +744,10 @@ function D:EntityPoints(entity, id, allowArea, spawns, huntCount)
         for _,p in ipairs(points) do
             if p.map==2548 and math.abs(p.x-.3071)<.00001 and math.abs(p.y-.4906)<.00001 then p.z=165.76 end
         end
+    end
+    if entity==self.db.Npc and id==12126 and self.maps[28] and (#points==0 or #points==1 and points[1].areaOnly) then
+        return {{map=self.maps[28],x=.539,y=.245,sourceAreaId=28,approximate=true,sourceKind="encounter",
+            siteName="壁炉谷护送终点",label="护送终点附近",travelHint="随泰兰离开壁炉谷，在塔楼旁等剧情结束，再与出现的提里奥交谈。"}}
     end
     -- Pyron's synthetic continent pin misses the quarry. Forever kill credit locates
     -- the search area near the BRD portal, not a fixed spawn for this patrol.
@@ -807,7 +866,7 @@ local creditSites={
         entityKind="npc",entityId=255038},
     [96322]={264707,2482,616,felflick[1]/100,felflick[2]/100,"南侧牢笼","留在南侧牢笼旁，再与邪击交谈并作出选择。",
         entityKind="npc",entityId=263757},
-    [96435]={266513,2482,616,.407,.802,"骸骨堆","在软泥池旁的骸骨堆前使用背包里的术士骸骨袋，再点击骨堆交付。",
+    [96435]={266513,2482,616,.407,.802,"骸骨堆","在软泥池旁的骨堆前使用术士骸骨袋。准备好迎战 58 级精英后再点击骨堆交付。",
         273296,entityKind="object",entityId=652449},
     [96302]={264528,2482,616,.7063,.4039,"巨型遗骸","到山顶巨大骸骨的头骨前使用熏香。",273801},
     [96449]={273097,1437,11,.0965,.6216,"旧小艇","从米奈希尔港接任务处往南走，点击岸边的旧小艇前往避难所。"},
@@ -1116,8 +1175,8 @@ local function contactHint(point,spawn,turnin,questId)
         point.travelHint="去南侧牢笼找邪击。若在空笼旁，继续往南走。"
     elseif point.entityKind=="object" and point.entityId==652449 then
         point.siteName="骸骨堆"
-        point.travelHint=turnin and "向软泥池旁的骸骨堆交付。接取后续任务时会立即召出精英软泥怪。"
-            or "先清理骸骨堆周围的小怪。点击骨堆接取任务后，精英软泥怪会立即出现。"
+        point.travelHint=turnin and "先清理周围小怪，再向骨堆交付。交付时可能立即出现 58 级精英软泥怪。"
+            or "点击骨堆接「融合的骨髓」，留意前一步交付时已经出现的精英软泥怪。"
     elseif point.entityKind=="npc" and point.entityId==228216 then
         point.siteName="永望镇"
         point.travelHint=turnin and "去冬泉谷永望镇找努米交付任务。" or "在冬泉谷永望镇向努米接取任务。"
@@ -1380,8 +1439,9 @@ function D:Target(q, state, pickupMap)
     local area=contactArea(sources,q.id,state.faction,active)
     local contactMap=area and self.maps[area]
     -- A delivery may have a departure waypoint before the quest log reports ready.
-    local direct=area and status=="active" and (q.id==92008 or q.id==84138 or q.id==94503 or q.id==95320 or
-        q.id==94505 and ((state.bags or {})[7813] or 0)>0 or self:DeliveryOnly(q,state))
+    local carriedBarding=(q.id==7644 or q.id==97183) and ((state.bags or {})[18792] or 0)>0
+    local direct=status=="active" and (carriedBarding or area and (q.id==92008 or q.id==84138 or q.id==94503 or q.id==95320 or
+        q.id==94505 and ((state.bags or {})[7813] or 0)>0 or self:DeliveryOnly(q,state)))
     if status=="active" and not direct then
         local target=self:ObjectiveTarget(q,state)
         if not target or target.approximate then
@@ -1573,6 +1633,7 @@ function D:Target(q, state, pickupMap)
 end
 
 function D:QuestContact(id,group,state)
+    if not self.db then return end
     local point=soleContact(self,contactSources(self,id,group))
     if point and point.entityKind=="npc" and group=="startedBy" and state and not state.quests[id] and
         state.questOffers and A.State.OfferMissing(state.questOffers[point.entityId],id) then return end
@@ -1599,6 +1660,10 @@ function D:CacheQuest(q,state)
     if not cache or (state.clientVersion or A.clientVersion)~=cache.version or
         (state.interface or A.interface)~=cache.interface then return end
     local facts=cache.quests[q.id]
+    -- Week six postdates the shipped quest cache. It grants PvP currency.
+    if not facts and q.id==96917 then
+        return {level=60,requiredLevel=60,complex=true,objectives={},xp={}}
+    end
     -- The audited Forever directory supplies both level fields by quest ID.
     if facts and (facts.requiredLevel~=nil or facts.hidden=="retired" or facts.level==q.questLevel or q.questLevel==-1) and
         (not facts.sourceItemId or facts.sourceItemId==(q.sourceItemId or 0)) then return facts end
@@ -1607,6 +1672,7 @@ end
 -- Aeonas has no world spawn in the Cathedral wing of Scarlet Monastery.
 D.cathedralSteps={[79946]={objective=796,turnin=796},[79963]={accept=796,objective=796,turnin=796},[79970]={accept=796}}
 local function dungeonAreas(q,state)
+    if q.id==96917 then return {objective=16606} end
     if D.cathedralSteps[q.id] then return D.cathedralSteps[q.id] end
     local catalog=A.DungeonCatalog
     return catalog and (state.clientVersion or A.clientVersion)==catalog.version and
@@ -1930,10 +1996,20 @@ function D.DungeonStepItem(id,quests)
 end
 
 function D:DungeonObjectiveStep(id,state)
-    if id~=7067 and id~=7029 and id~=7041 then return end
+    if id~=7067 and id~=7029 and id~=7041 and id~=7647 and id~=97185 then return end
     local active=state.quests and state.quests[id]
     if not active or active.ready then return end
     local bags=state.bags or {}
+    if id==7647 or id==97185 then
+        local soul=id==7647 and 18799 or 276783
+        for index,objective in ipairs(active.objectives or {}) do
+            if objective.targetId==soul and not objective.finished then
+                return {index=index,area=2057,sources={{npc=14568}},
+                    text="清理通灵学院尸骨储藏所，在房间中央使用预言水晶球。击败达克雷尔，拾取失落的灵魂，对战马使用。"}
+            end
+        end
+        return
+    end
     local inside=state.inInstance==true and state.instanceId==349
     if id==7067 then
         local index
@@ -2266,7 +2342,11 @@ function D:ObjectiveTargets(q,state,liveNpc)
             if paths and paths[points[1].sourceAreaId] then
                 points[1].entityName=entity.Get(id,"name")
                 patrolTarget(points[1],paths,state.position,self.maps,"objective")
-                if paths==ghostmawRiver then points[1].travelHint="沿洛格玛北侧瀑布至南部农场的河道寻找幽魂之颚。金线为巡逻参考河段。" end
+                if id==2611 then
+                    points[1].travelHint="弗兹鲁克在阿拉希的禁锢法阵之间巡逻。可先到东部法阵西北侧等候，或沿法阵之间的道路寻找。"
+                elseif id==7847 then
+                    points[1].travelHint="从塔纳利斯东部（61.8，38.2）附近开始，沿废土强盗营地的水塔寻找卡利夫。"
+                elseif paths==ghostmawRiver then points[1].travelHint="沿洛格玛北侧瀑布至南部农场的河道寻找幽魂之颚。金线为巡逻参考河段。" end
             end
         end
         local area=identity.kind=="item" and itemAreas[q.id] and itemAreas[q.id][identity.id]
@@ -2429,7 +2509,7 @@ function D:ObjectiveTargets(q,state,liveNpc)
                 end
                 if q.id==96255 and point.entityKind=="npc" and point.entityId==264306 then
                     point.siteName="骸骨堆"
-                    point.travelHint="击败接任务时在骸骨堆旁召出的精英软泥怪。若已消失，可放弃此任务后在骨堆重新接取。"
+                    point.travelHint="在骨堆旁击败已被唤醒的精英软泥怪，再回南侧牢笼找邪击。"
                 end
                 if outdoor and point.entityKind=="object" and point.targetKind=="item" and not gathering[point.targetId] and not point.sourceKind
                     and not point.approximate and not point.travelHint then
@@ -2690,6 +2770,10 @@ function D:ReferenceObjectiveTargets(q,state)
         description[criteria and "criteriaTreeId" or "areaTriggerId"]=fact.id
         if order.eventObjectiveFirst and order.eventObjectiveFirst[q.id] then table.insert(descriptions,1,description)
         else descriptions[#descriptions+1]=description end
+    end
+    if q.id==96917 and #descriptions==0 then
+        descriptions[1]={text="完成 3 场暗矛群岛战斗",type="event",numRequired=3,finished=false}
+        complex=false
     end
     -- The provider's single event point locates the cached event; do not add it twice.
     if (trigger or q.id==84213 and rifts[state.faction]) and #events==0 and not creditLocated then

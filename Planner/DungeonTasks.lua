@@ -134,9 +134,17 @@ function D.TaskApproach(action,state,data)
     end
     local pvp=D.TaskPvP(action.position,state,data,action.areaId)
     if pvp then
-        if state.inInstance and state.instanceId==pvp.instanceId then return action end
+        local weekly=action.questId==96917 and action.kind=="objective"
+        if state.inInstance and state.instanceId==pvp.instanceId then
+            if weekly then
+                local battle={};for key,value in pairs(action) do battle[key]=value end
+                battle.text="完成 3 场暗矛群岛战斗，进度以任务日志为准。"
+                return battle
+            end
+            return action
+        end
         return {kind="pvpEnter",questAction=questAction,questId=action.questId,title=action.title,
-            text=(state.inInstance and "离开当前实例后，" or "").."通过游戏战场界面或战场军官排队进入「"..pvp.title.."」，进入后继续任务。"}
+            text=(state.inInstance and "离开当前实例后，" or "").."通过游戏战场界面或战场军官排队进入「"..pvp.title.."」，"..(weekly and "完成 3 场战斗。" or "进入后继续任务。")}
     end
     local currentPvP=state.inInstance and pvpFor(state) and pvpFor(state)[state.instanceId]
     local knownOutdoor=point and (not point.areaOnly or point.sourceAreaId)
@@ -153,7 +161,20 @@ function D.TaskApproach(action,state,data)
             text="离开当前副本后，前往"..destination..(action.kind=="turnin" and "交付任务。" or "继续任务。")}
     end
     if not instance then return action end
+    local contact,encounter
+    if action.questId and data.QuestContact and (action.kind=="accept" or action.kind=="turnin") then
+        contact=data:QuestContact(action.questId,action.kind=="accept" and "startedBy" or "finishedBy",state)
+        encounter=contact and contact.entityKind=="npc" and data.summonedContacts and data.summonedContacts[contact.entityId]
+        if encounter and encounter.instance~=instance.instanceId then encounter=nil end
+    end
     if state.inInstance and state.instanceId==instance.instanceId then
+        if encounter and (not action.position or action.position.sourceKind=="encounter") then
+            local inside={};for key,value in pairs(action) do inside[key]=value end
+            inside.targetKind,inside.targetId=contact.entityKind,contact.entityId
+            inside.siteName,inside.roomName=encounter.room,encounter.room
+            inside.text=encounter.hint..(action.kind=="accept" and "在此接取任务。" or "在此交付任务。")
+            return inside
+        end
         if action.position then return action end
         local inside={};for k,v in pairs(action) do inside[k]=v end
         if instance.instanceId==189 and (action.questId==79946 or action.questId==79963 or action.questId==79970) then
@@ -164,20 +185,16 @@ function D.TaskApproach(action,state,data)
         end
         inside.siteName=instance.title
         inside.text="在"..instance.title.."内，"..(action.text or "按任务日志继续任务。")
-        if action.questId and data.QuestContact and (action.kind=="accept" or action.kind=="turnin") then
-            local group=action.kind=="accept" and "startedBy" or "finishedBy"
-            local contact=data:QuestContact(action.questId,group,state)
-            if contact and contact.entityName then
-                inside.targetKind,inside.targetId=contact.entityKind,contact.entityId
-                local object=contact.entityKind=="object"
-                local room=object and sparklematicObjects[contact.entityId] and "清洁区" or "内"
-                inside.text="在"..instance.title..room.."，"..(object and "使用" or "找到").."「"..contact.entityName.."」"..
-                    (action.kind=="accept" and "接取任务。" or "交付任务。")
-                if room=="清洁区" then
-                    inside.roomName=room
-                    if action.sameMachine then inside.text="继续使用清洁区的同一台「"..contact.entityName.."」接取后续任务。"
-                    else inside.text=inside.text.."从齿轮大厅上层走西南通道，岔路向北下楼。" end
-                end
+        if contact and contact.entityName then
+            inside.targetKind,inside.targetId=contact.entityKind,contact.entityId
+            local object=contact.entityKind=="object"
+            local room=object and sparklematicObjects[contact.entityId] and "清洁区" or "内"
+            inside.text="在"..instance.title..room.."，"..(object and "使用" or "找到").."「"..contact.entityName.."」"..
+                (action.kind=="accept" and "接取任务。" or "交付任务。")
+            if room=="清洁区" then
+                inside.roomName=room
+                if action.sameMachine then inside.text="继续使用清洁区的同一台「"..contact.entityName.."」接取后续任务。"
+                else inside.text=inside.text.."从齿轮大厅上层走西南通道，岔路向北下楼。" end
             end
         end
         return inside
@@ -205,7 +222,13 @@ function D.TaskApproach(action,state,data)
         end
     end
     local hint,door
-    if D.RunEntrance then hint,door=D.RunEntrance(instance,state,action,data) end
+    if encounter and encounter.entrance and data.maps[encounter.entrance[1]] then
+        local entry=encounter.entrance
+        door={map=data.maps[entry[1]],x=entry[2]/100,y=entry[3]/100,label="厄运之槌西区入口附近",approximate=true}
+        hint="从菲拉斯的厄运之槌西区入口进入，前往庭院找特迪斯·扭木。"
+    elseif D.RunEntrance then
+        hint,door=D.RunEntrance(instance,state,action,data)
+    end
     nearest=door or fastest or nearest
     return {kind="dungeonEnter",questAction=questAction,questId=action.questId,title=action.title,position=nearest,siteName=instance.title,
         text=hint or instance.entryHint or "前往"..instance.title.."入口，进入副本后继续任务。"}

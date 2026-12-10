@@ -298,10 +298,11 @@ test("邪击的南侧牢笼、骸骨堆召唤及后续交谈分开导航",functi
     s.quests[q.id]={objectives={{type="monster",text="掷出骸骨"}}}
     eq(D:Target(q,s).useItem,273296)
     eq(D:InteractionSite(q.id,{type="object",targetId=652449}).entityId,652449)
-    s.quests[q.id].ready=true;eq(D:Target(q,s).entityId,652449)
+    s.quests[q.id].ready=true
+    eq(D:Target(q,s).entityId,652449);assert(D:Target(q,s).travelHint:find("交付时"))
     q.id,s.quests=96255,{}
     rows.startedBy,rows.finishedBy,rows.objectives=pile,cage,{{{264306}}}
-    assert(D:Target(q,s).travelHint:find("立即出现"))
+    assert(D:Target(q,s).travelHint:find("前一步交付"))
     s.quests[q.id]={objectives={{type="monster",numRequired=1}}}
     local target=D:Target(q,s)
     eq(target.entityId,264306);assert(target.travelHint:find("精英软泥怪"))
@@ -1325,6 +1326,30 @@ test("发布者区域兜底覆盖参考阶段但不覆盖已知缺图目标或�
     C_QuestLog.ReadyForTurnIn=function() return true end
     local p=d:Target(q,s);eq(p.x,0.8);eq(p.y,0.9);eq(p.entityId,nil)
     eq(s.completed[1],nil)
+end)
+test("锻造门槛冲突时目录可预览，现场接取优先",function()
+    local q={id=7653,requiredSkill={164,243},previewSkillRank=240}
+    local state={level=60,skills={},quests={},completed={},completionKnown=true}
+    for _,rank in ipairs({239,240,242,243,265}) do
+        state.skills[164]=rank
+        eq(A.Eligibility.Qualifications(q,state,"preview"),rank>=240)
+        eq(A.Eligibility.Qualifications(q,state,"pin"),rank>=243)
+    end
+    state.skills[164]=241
+    state.questOffers={[14624]={[7653]=true}}
+    eq(A.Eligibility.Check(q,state),true)
+end)
+test("两阵营的战马审判在通灵学院做，完成后释放目标",function()
+    local B=fixture()
+    for _,step in ipairs({{7647,18799},{97185,276783}}) do
+        local objective={type="item",targetId=step[2],finished=false}
+        local state={quests={[step[1]]={objectives={objective}}}}
+        local action=B.Data:DungeonObjectiveStep(step[1],state)
+        eq(action.area,2057);eq(action.index,1)
+        assert(action.text:find("水晶球"))
+        objective.finished=true
+        eq(B.Data:DungeonObjectiveStep(step[1],state),nil)
+    end
 end)
 C_Map,C_QuestLog=savedMap,savedQuest
 C_Reputation,C_Spell=savedReputation,savedSpell

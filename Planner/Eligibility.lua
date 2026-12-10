@@ -81,8 +81,14 @@ for _,id in ipairs({620,909,7908,94779,99366}) do
 end
 -- Forever source records for these IDs only establish a historical, staged or
 -- unimplemented variant. A real item, offer or journal entry takes precedence.
-for _,id in ipairs({3381,8856,92454,93689,94825,94826,94901,94902,94969,95181,96027,96028,98914,98915,99145}) do
+for _,id in ipairs({96917,3381,8856,92454,93689,94825,94826,94901,94902,94969,95181,96027,96028,98914,98915,99145}) do
     needsConfirmation[id]="此任务的开放状态需要游戏内确认"
+end
+
+-- Forever field reports record closed quest windows for the Korrak, care
+-- package and Molten Core quests. Historical PvP contacts remain searchable.
+for _,id in ipairs({2358,87318,88757,88758,9415,9416,9419,9422,95771,7181,8263,6804,6805,6821,6822,6823,6824,7486,7487,7848,7367,7368,7873,7876,8080,8123}) do
+    needsConfirmation[id]="此任务需由现场发布者确认"
 end
 
 function E.Offered(id,s)
@@ -139,7 +145,8 @@ function E.Qualifications(q,s,marker)
     if (q.requiredMaxLevel or 0)>0 and s.level and s.level>q.requiredMaxLevel then return false, "超过可接等级" end
     if q.requiredSkill then
         local value=s.skills and s.skills[q.requiredSkill[1]]
-        if value and value<math.max(1,q.requiredSkill[2]) or not marker and not value then
+        local rank=marker=="preview" and q.previewSkillRank or q.requiredSkill[2]
+        if value and value<math.max(1,rank) or not marker and not value then
             return false,"专业资格不足或未知"
         end
     end

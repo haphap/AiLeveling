@@ -23,8 +23,16 @@ for _,id in ipairs(A.Data.ids) do
     local action={kind=kind,questId=id,title=q.title,areaId=area,objectiveIndex=index}
     local outside=A.Dungeon.TaskApproach(action,s,A.Data)
     if outside.position and outside.position.approximate then
-     assert(outside.kind=="dungeonEnter" and #instance.entrances==0 and instance.entryArea)
-     assert(outside.position.map==A.Data.maps[instance.entryArea] and outside.text==instance.entryHint)
+     assert(outside.kind=="dungeonEnter")
+     local group=kind=="accept" and "startedBy" or kind=="turnin" and "finishedBy"
+     local contact=group and A.Data:QuestContact(id,group,s)
+     if instance.instanceId==429 and contact and contact.entityId==14566 then
+      assert(outside.position.map==A.Data.maps[357] and outside.position.x==60.3/100 and outside.position.y==30.2/100)
+      assert(outside.text:find("西区入口"))
+     else
+      assert(#instance.entrances==0 and instance.entryArea)
+      assert(outside.position.map==A.Data.maps[instance.entryArea] and outside.text==instance.entryHint)
+     end
     elseif outside.position then
      assert(outside.kind=="dungeonEnter")
      local matched=false

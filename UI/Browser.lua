@@ -276,7 +276,9 @@ local function questEntry(choice,q,state,focused)
     if q and q.requiredSkill then
         local skill,rank=unpack(q.requiredSkill)
         local progress=" "..(state.skills[skill] or 0).."/"..rank
-        if q.campSkill then progress=" · 接取点数待确认" end
+        if q.campSkill then progress=" · 接取点数待确认"
+        elseif q.observedSkillRank then progress=" · "..rank.." 点已有实录"
+        elseif q.previewSkillRank then progress=" · 接取点数待核" end
         meta[#meta+1]=skillName(skill)..progress
     end
     local statusKind=complete and "done" or status=="可交付" and "ready" or state.quests[id] and "active" or "accept"
@@ -1213,6 +1215,10 @@ function B:Detail()
             local skill,rank=unpack(q.requiredSkill)
             if q.campSkill then
                 lines[#lines+1]="需要"..skillName(skill).."，具体点数待确认。"
+            elseif q.observedSkillRank then
+                lines[#lines+1]=skillName(skill).." "..rank.." 点已有任务记录，更低点数需向发布者确认。"
+            elseif q.previewSkillRank then
+                lines[#lines+1]=skillName(skill).."接取点数待核。两份任务库分别记为 "..q.previewSkillRank.." 和 "..rank.."。"
             else
                 lines[#lines+1]="需要 "..skillName(skill).." "..rank
             end

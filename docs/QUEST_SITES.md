@@ -29,7 +29,7 @@
 2026-12-09，0.1.365-dev。两版任务库均把邪击（263757）标在 48.58，73.54。[71037 的交互记录](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71037/npcs.json)落在 49.27，77.27。[71091 的交互记录](https://github.com/JIVESCORP/eg-link-output-wowf/blob/4eaf5b07e0595b3db4e59725d0e56f95c4e39987/data/wowf/1.60.1.71091/npcs.json)同时记录了交付 96255 和接取 96322，位置为 49.32，77.26。结合[南侧牢笼的现场反馈](https://www.wowhead.com/forever/quest=95320/a-curious-question#comments)，用 49.30，77.27 作为寻找邪击的参考点。两次记录相距约 2 码，旧点偏离约 90 码。
 
 - [罪有应得](https://www.wowhead.com/forever/quest=96435/a-fitting-end)要先在骸骨堆旁使用物品 273296，随后向骨堆交付。旧库中的脚本计数 266513 和新版物件 652449 指同一交互。
-- [融合的骨髓](https://www.wowhead.com/forever/quest=96255/amalgamated-marrow)接取时召唤精英软泥怪。保留骨堆和召唤点，避免把击杀时玩家所在的位置误当成固定刷新点。
+- [融合的骨髓](https://www.wowhead.com/forever/quest=96255/amalgamated-marrow)的精英软泥怪可能在前一步「罪有应得」向骨堆交付时就已出现。保留骨堆和召唤点，避免把击杀时玩家所在的位置误当成固定刷新点。
 - [苦涩的复仇](https://www.wowhead.com/forever/quest=96322/a-revenge-now-bitter)接取后继续和邪击交谈。脚本计数 264707 与新版 NPC 263757 共用南侧牢笼，任务就绪再返回好奇的乌鸦。
 
 核对方法扩展到两版库一致的单点。按角色交谈位置相互接近、与库中最近点的距离、对应任务及阶段来筛选，排除巡逻、召唤和可移动目标。
@@ -138,3 +138,12 @@
 - 482 个原近似点均按原地图、实体编号重新比对。181 个参考点的 75 码内有同一实体样本，51 个只有较远的同图样本，250 个缺少同图样本。拾取位置、巡逻目击和任务进度有不同含义，报告保留样本类型、距离与构建号。进度证据要求目标定义和玩家进度来自同一构建，匹配任务编号、目标序号、类型、目标编号和数量。[EG Link 的 19 个 Forever 构建](https://github.com/JIVESCORP/eg-link-output-wowf/tree/af8630288080eb3b65c1f131ed19fe21afec1a98/data/wowf) · [All The Things 无限版逐任务来源与编辑说明](https://github.com/ATTWoWAddon/AllTheThings/tree/0b061afeaa4f30458f85018d8e51cd0a2271ed27/.contrib/.db/forever)
 
 复现时给 `tools/check_quest_markers.lua` 第九个参数传入 HereBeDragons 的地图尺寸表，再运行 `tools/audit_quest_positions.py 自动目录 指定目录 观察记录目录 地图尺寸.lua 输出.csv --recipe docs/QUEST_LOCATION_RECIPE.json`。配方会检查两种模式是否都包含全部 18 个阵营职业组合。仅在背包触发且没有固定点的步骤标为「物品接取」。
+
+## 攻略、任务库和玩家记录对照（0.1.378-dev）
+
+- 海加尔山的两步连在同一处。先清理周围、使用术士骸骨袋并准备迎战，再向骨堆交付 96435。接取 96255 后击败已出现的精英，回南侧牢笼找邪击。[Polestar 海加尔山攻略及现场备注](https://github.com/fitzforge/polestar/blob/b034219781c17ed265aca0d2a73171450a1d8124/guides/forever/50-60/mount-hyjal.guide#L257-L274)
+- 圣骑士坐骑链的上古圣马之魂在厄运之槌西区击败特迪斯·扭木后出现。部落在此交 97182、接 97183。另一只战马之魂在通灵学院尸骨储藏所的审判事件后出现。地图能标出房间时使用房间参考点。[亡灵圣骑士坐骑攻略](https://wowhandbook.com/classes/paladin/mounts/) · [ForeverCore 对应任务关系](https://github.com/Karrz1/ForeverCore/blob/23275285f8e65fe69f33774242d3228e76f9ae0c/sql/custom/world/2026_11_24_95_world_forever_everlake_catchup.sql#L774-L791)
+- 「荣誉之地：第6周」由加基森的维兹克·尘链接取及交付，要求完成 3 场暗矛群岛战斗。普通规划在实际看到任务后才显示。经典战场任务的攻略记录仅用于确定发布人，当前可接状态取自玩家日志或 NPC 对话。[任务原文](https://www.wowhead.com/forever/quest=96917/field-of-honor-week-6) · [RestedXP 无限版启用的攻略清单](https://github.com/RestedXP/RXPGuides/blob/1de98e5234f31b4c8baab99d9cb7ef9b00d26128/Guides/GuideList-forever.xml)
+- 加基森锻造 7652–7659 在无限版有 243 点交付引导、随后看到全部七项配方任务的实录。240 点能学腰带配方，240–242 点的接取条件仍待验证。其他来源冲突的专业门槛在主动查看时注明两种数值，当前发布者给出的任务始终优先。[Polestar 专业勘误](https://github.com/fitzforge/polestar/blob/b034219781c17ed265aca0d2a73171450a1d8124/forever-db/corrections/quests.json)
+- 东、西瘟疫之地的两名提里奥共用名字。三项起始任务找河边的 1855，「在梦中」等护送结束找塔楼旁的 12126。矮人牧师的七封绝望祷言引导信交给铁炉堡高阶牧师洛汉；服务器缓存的种族位均为 4。[护送事件](https://wowfwiki.com/wiki/In_Dreams) · [矮人牧师指引](https://github.com/fitzforge/polestar/blob/b034219781c17ed265aca0d2a73171450a1d8124/guides/forever/class/priest/desperate-prayer-and-chastise.guide)
+- [本版逐项核对表](https://github.com/haphap/AiLeveling/releases/download/v0.1.378-dev/quest-guides-0.1.378.zip)覆盖 6,344 个来源编号，列出 205 条上次未决来源和 482 个近似点。205 条中补明 2 条，3 条归入旧编号，200 条仍待实证。另列 Polestar 全部 1,259 项勘误，50 个接取或交付字段在库间仍有差异。
