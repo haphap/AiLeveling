@@ -472,3 +472,33 @@ do
     context.quests={};context.clientVersion="other";assert(A.Data:CacheQuest(q,context)==nil)
     print(faction..": real #78270 keeps its work-order requirement; automatic selection waits for the actual NPC offer; active and manual remain")
 end
+
+-- Reused plant names must preserve the quest's object identity. A live ready
+-- pin can resolve a disputed site even if it is far from the catalogue point.
+do
+    local context={faction=faction,quests={},completed={},bags={}}
+    for _,sample in ipairs({{996,174600,0.5754,0.200},{4465,174713,0.4013,0.4440},{4116,174597,0.5058,0.1392}}) do
+        local id,object,x,y=unpack(sample)
+        local q=assert(A.Data:GetQuest(id,context))
+        local accept=assert(A.Data:Target(q,context))
+        assert(accept.entityId==object and accept.map==1448)
+        assert(math.abs(accept.x-x)<.00001 and math.abs(accept.y-y)<.00001)
+        context.quests[id]={ready=true,mapPin={ready=true,map=1448,x=.36,y=.52}}
+        local handin=assert(A.Data:Target(q,context))
+        assert(handin.entityId==object and handin.x==.36 and handin.y==.52)
+        context.quests[id]=nil
+    end
+    local plans=assert(A.Data:Target(A.Data:GetQuest(1194,context),context))
+    assert(plans.entityId==20805 and plans.travelHint:find("引开"))
+    assert(A.Eligibility.UnconfirmedQuest(8319,context))
+    for _,id in ipairs({8318,8323,8324}) do assert(not A.Eligibility.UnconfirmedQuest(id,context)) end
+    if db.Npc.Get(247449,"spawns") then
+        for _,id in ipairs({3505,91497}) do
+            context.quests[id]={ready=true}
+            local p=assert(A.Data:Target(A.Data:GetQuest(id,context),context))
+            assert(p.entityId==247449 and p.map==1447)
+        end
+        assert(A.Data:QuestContact(91500,"startedBy",context).entityId==247449)
+    end
+    print(faction..": repeatable plant contacts, native turn-in override, silithid exchange and Azshara tome handoffs passed")
+end

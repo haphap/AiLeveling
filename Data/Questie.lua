@@ -443,18 +443,46 @@ local letters={
 
 -- Some contacts are missing or include a different step's NPC in the provider.
 local correctedStarters={
+    [311]={[2]={270,269}},[1194]={[2]={20805}},[5511]={{11057}},
     [1962]={{4576}},[5542]={{1855}},[5543]={{1855}},[5544]={{1855}},[6121]={{4217}},
     [79360]={{5905}},[79361]={{5905}},[79366]={{5905}},[93226]={{5396}},
     [94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}},
 }
 local correctedRecipients={
+    [3505]={{247449}},[5511]={{11057}},
     [5944]={{12126}},[8152]={{16284}},[79358]={{259023}},[79360]={{4722}},[79361]={{5905}},
     [97287]={{269127}},[98287]={{11026}},
 }
+-- Named plants share an interaction for pickup and hand-in. Only draw an exact
+-- static point when the quest-specific location is corroborated (see QUEST_SITES).
+local plantSites={
+    [996]={174600,57.54,20.00},
+    [998]={174599,55.80,6.96},
+    [1514]={173327,55.22,23.48},
+    [2523]={171942,48.26,75.65},
+    [4113]={164886,52.90,87.83},
+    [4114]={174596,55.80,10.44},
+    [4115]={164887,50.00,80.00},
+    [4116]={174597,50.58,13.92},
+    [4118]={174598,34.41,52.21},
+    [4221]={174604,38.99,59.13},
+    [4222]={174603,34.35,48.70},
+    [4343]={174602,38.79,21.95},
+    [4401]={171939,45.94,85.22},
+    [4464]={174712,40.18,56.62},
+    [4465]={174713,40.13,44.40},
+    [4466]={174708,36.56,61.97},
+    [4467]={174709,44.78,41.74},
+}
+for id,site in pairs(plantSites) do
+    local contact={[2]={site[1]}}
+    correctedStarters[id],correctedRecipients[id]=contact,contact
+end
 -- Supplement an absent phase without masking newer provider evidence.
 -- The seven dwarf priest letters all end with Rohan in Ironforge.
 for id=5634,5640 do correctedRecipients[id]={{11406}} end
 local missingStarters={
+    [98914]={{263569}},
     [8259]={{13417}},[9032]={{16012}},[98685]={{14368}},
     [84124]={{208841}},[86747]={{235903}},[98919]={{275276}},
     [93163]={[3]={257126}},[96087]={{227853}},[96265]={[3]={277154}},
@@ -467,6 +495,7 @@ local missingStarters={
     [98910]={{263570}},[98912]={{263570}},[98913]={{263569}},[99367]={{2357}},
 }
 local missingRecipients={
+    [95181]={{256418}},[98914]={{263569}},
     [96917]={{267525}},[97182]={{14566}},[97185]={{14568}},
     [98918]={{275273}},[98919]={{275276}},[94357]={{258908}},[96087]={{227853}},[96265]={{268606}},[98830]={{14358}},
     [97270]={{14395}},[99233]={{14395}},[99234]={{14395}},[97271]={{14395}},
@@ -536,6 +565,7 @@ function D:GetQuest(id,state)
     local q = { id = id }
     for i, key in ipairs(fields) do q[key] = values and values[i] end
     q.startedBy=resolvedContacts(id,"startedBy",q.startedBy)
+    if id==93604 and q.zoneOrSort==722 then q.zoneOrSort=16651 end
     if id>=5634 and id<=5640 then q.requiredRaces=4 end
     -- Ends Meet gives the scabbard at pickup. It is not a second outdoor errand.
     if id==93567 and (q.sourceItemId or 0)==0 then q.sourceItemId=274795 end
@@ -1148,7 +1178,11 @@ local function contactArea(sources,id,faction,turnin)
 end
 
 local function contactHint(point,spawn,turnin,questId)
-    if point.entityKind=="npc" and point.entityId==302 and point.map==1431 then
+    if questId==311 and not turnin and (point.entityId==269 or point.entityId==270) then
+        point.travelHint="给地下室的守卫一杯雷霆麦酒，趁他走开时点击酒桶接取后续。"
+    elseif questId==1194 and not turnin and point.entityId==20805 then
+        point.travelHint="先找扎米克引开瑞兹尔，再进小屋点击无人看守的图表。"
+    elseif point.entityKind=="npc" and point.entityId==302 and point.map==1431 then
         point.travelHint="到暮色森林东部的小屋内找盲眼玛丽。"
     end
     -- Forever quests 657 and 660 share Kinelory, who leaves Quae during the escort.
@@ -1483,6 +1517,18 @@ function D:Target(q, state, pickupMap)
     -- Localized 81944 text can describe 79970. A live hand-in pin takes priority over either static source.
     if q.id==81944 and active and active.ready and not pin and C_QuestLog and C_QuestLog.ReadyForTurnIn and
         C_QuestLog.ReadyForTurnIn(q.id) then pin=nativeWaypoint(q.id) end
+    local plant=plantSites[q.id]
+    if plant then
+        local map=self.maps[361]
+        if active and active.ready and not pin and C_QuestLog and C_QuestLog.ReadyForTurnIn and C_QuestLog.ReadyForTurnIn(q.id) then
+            pin=nativeWaypoint(q.id)
+        end
+        if not map then return end
+        local point={map=map,x=plant[2]/100,y=plant[3]/100,label="植物位置",
+            entityKind="object",entityId=plant[1],entityName=contactName(self,self.db.Object,plant[1])}
+        if pin and pin.map==map then point.x,point.y,point.label=pin.x,pin.y,"客户端任务交付点" end
+        return point
+    end
     local bestPriority=0
     local function nearer(point,priority)
         if priority<bestPriority or area and point.map~=contactMap then return false end
@@ -2506,6 +2552,9 @@ function D:ObjectiveTargets(q,state,liveNpc)
                 end
                 if q.id==90865 and point.entityId==249237 then
                     point.travelHint="靠近石像鬼雕像，击败苏醒的永恒哨兵，拾取 8 只观察者之眼。"
+                end
+                if q.id==93604 and (point.entityId==614524 or point.entityId==255669) then
+                    point.travelHint="沿剃刀高地入口外的山路上坡，使用锅炉，击败召出的精英并拾取鲜血。"
                 end
                 if q.id==96255 and point.entityKind=="npc" and point.entityId==264306 then
                     point.siteName="骸骨堆"

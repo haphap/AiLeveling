@@ -42,7 +42,7 @@ end
 -- QuestieDB carries Season of Discovery Nightmare Incursions in ordinary
 -- Forever zones. Only a quest log entry or an observed NPC offer confirms one.
 -- Field reports, event quests, then missions in Duskwood, Ashenvale, Hinterlands and Feralas.
-local needsConfirmation={}
+local needsConfirmation={[8319]="此重复任务已停用"}
 for _,id in ipairs({
     81716,81727,81728,81729,81986,82068,
     84011,84012,84013,84014,84015,84016, -- Repeatable gathering missions

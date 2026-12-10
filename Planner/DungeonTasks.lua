@@ -421,6 +421,12 @@ local function currentSteps(rows,state,data)
     return result
 end
 
+-- This encounter moved outside Razorfen Downs. Older logs and saved runs
+-- can still list it under the instance.
+local function outsideInstance(d,id)
+    return d.instanceId==129 and id==93604
+end
+
 function D.Tasks(d,state,data,targets,deferGear,withSteps)
     targets=targets or {}
     local refs={}
@@ -480,7 +486,7 @@ function D.Tasks(d,state,data,targets,deferGear,withSteps)
     end
     local rows={}
     for id,relation in pairs(refs) do
-        local row=taskRow(id,relation,state,data,localObjectives,deferGear)
+        local row=not outsideInstance(d,id) and taskRow(id,relation,state,data,localObjectives,deferGear)
         if row then rows[#rows+1]=row end
     end
     table.sort(rows,taskOrder)
@@ -830,7 +836,7 @@ end
 
 local function visitHandin(d,id,state,data,point)
     local active=state.quests[id]
-    if not (active and active.ready) then return end
+    if not (active and active.ready) or outsideInstance(d,id) then return end
     local q=data:GetQuest(id,state)
     if not q or not A.Eligibility.Check(q,state,data) then return end
     local relation=(d.quests[state.faction] or {})[id] or (active.header==d.title and "category")
