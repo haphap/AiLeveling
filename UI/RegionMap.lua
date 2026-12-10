@@ -35,7 +35,7 @@ local function regionLocations(entry,home,stats,filter,hints)
             local ok,reason=A.Eligibility.Check(q,state,data)
             if not ok then
                 blocked=reason or "暂不可接"
-                if not filter then notes[1]=blocked;return end
+                if not filter or A.Eligibility.OfferBlocked(q,state,data) then notes[1]=blocked;return end
             end
         end
         local function record(p,hint)

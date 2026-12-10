@@ -211,6 +211,9 @@ test("长者之野按营地进度和专业过滤，真实接取优先",function(
     for id,skill in pairs({[91564]=202,[92189]=164}) do
         s.skills[skill]=300;assert(not check(id))
         s.completed[92449]=true;assert(check(id))
+        for _,rank in ipairs({1,54,224,225}) do
+            s.skills[skill]=rank;eq(check(id),rank>=225)
+        end
         s.skills[skill]=nil;assert(not check(id))
         s.completed[92449]=nil
     end

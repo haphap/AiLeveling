@@ -406,9 +406,9 @@ local letters={
 -- Some contacts are missing or include a different step's NPC in the provider.
 local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}}}
 local correctedRecipients={[79358]={{259023}},[8152]={{16284}},[98287]={{11026}}}
--- Missing Elderwild conditions in QuestieDB 1.1.11. Rank 1 only tests whether
--- the profession is learned; the NPC's real offer takes precedence.
-local campSkills={[91564]={202,1},[92189]={164,1},[92433]={185,225},[97119]={185,225}}
+-- Estimate missing Elderwild ranks from the local leatherworking and tailoring
+-- quests (90854, 95769). A real offer overrides these estimates.
+local campSkills={[91564]={202,225},[92189]={164,225},[92433]={185,225},[97119]={185,225}}
 local campPrerequisites={
     [91564]={92449},[92189]={92449},[95769]={95026},[96674]={92449,92591},
 }

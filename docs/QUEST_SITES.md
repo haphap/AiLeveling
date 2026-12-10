@@ -46,7 +46,8 @@
 
 2026-12-09，0.1.369-dev。按 QuestieDB 1.1.11 的接取点核对海加尔山地图 2482 西部（10.9–18.1，47.0–58.0），共 9 个发布者、25 项不同任务。以下条件仅用于补库中缺少的字段。已接任务沿用日志进度，NPC 现场提供任务时以对话为准。
 
-- 联盟的[修理成瘾](https://db.icy-veins.com/wow-forever/quests/91564)与[重返磨坊](https://db.icy-veins.com/wow-forever/quests/92189)排在「终结枯萎」92449 后。根据[工程学](https://www.wowhead.com/forever/quest=91564/itching-for-a-fixing#comments)和[锻造](https://www.wowhead.com/forever/quest=92189/back-to-the-grind#comments)的接取反馈，先检查是否学过对应专业，具体点数待确认。部落的[穿针引线的解决之道](https://db.icy-veins.com/wow-forever/quests/95769)沿用库内裁缝要求，补上部落的「终结枯萎」95026。
+- 联盟的[修理成瘾](https://db.icy-veins.com/wow-forever/quests/91564)与[重返磨坊](https://db.icy-veins.com/wow-forever/quests/92189)排在「终结枯萎」92449 后。根据[工程学](https://www.wowhead.com/forever/quest=91564/itching-for-a-fixing#comments)和[锻造](https://www.wowhead.com/forever/quest=92189/back-to-the-grind#comments)的接取反馈，从 0.1.373-dev 起参照同营地制皮 90854、裁缝 95769 的 225 点估算推荐条件。两项实际接取点数仍待确认。部落的[穿针引线的解决之道](https://db.icy-veins.com/wow-forever/quests/95769)沿用库内裁缝要求，补上部落的「终结枯萎」95026。
+- 「重返磨坊」的发布者是特里格·铁手（265866，15.75，50.73）。旧逻辑在锻造 54 点时已显示可接。技能低于推荐值时，行程、区域页「未接取」筛选和世界地图接取标记同步收起。NPC 实际提供任务时解除估计限制。已接任务仍按日志指引，交付地点不变。
 - 「大厨上阵」的[联盟](https://www.wowhead.com/forever/quest=92433/now-were-cooking#comments)和[部落](https://www.wowhead.com/forever/quest=97119/now-were-cooking#comments)反馈未确定精确点数，暂用烹饪 225 估计。根据[任务链](https://db.icy-veins.com/wow-forever/quests/96674)和[玩家报到顺序](https://www.wowhead.com/forever/quest=96674/ewe-wandered-off#comments)，「迷途的羔羊」暂排在「最终之死」和「终结枯萎」均交付后。
 - [野鸡](https://www.wowhead.com/forever/quest=96601/cluck-cluck#comments)需要先用 /chicken 触发，看到真实任务后才标可接。「远离此地」在战争精英出现前标注击败士兵的触发区。
 - NPC 的普通对话与纯任务列表都可更新接取点。完整空列表只撤销该发布者的接取点，任务详情单独补入，读取中途失败保留上次完整列表。

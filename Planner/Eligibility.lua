@@ -50,6 +50,15 @@ local function offered(id,s)
     return false
 end
 
+-- Map offers can outlive the route. Only suppress a known mismatch, never
+-- an unknown skill, a partial dialog or a different possible starter.
+function E.OfferBlocked(q,s,data)
+    if not q or s.quests[q.id] then return false end
+    local mismatch=rank(s,q.requiredSkill)==false
+    local refused=s.questOffers and data and data.GiversUnavailable and data:GiversUnavailable(q,s)
+    return (mismatch or refused) and not offered(q.id,s)
+end
+
 function E.ConfirmedAt(id,s,point)
     local list=point and point.entityKind=="npc" and s.questOffers and s.questOffers[point.entityId]
     return list and list[id]

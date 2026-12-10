@@ -108,6 +108,35 @@ test("点任务标记聚焦原生地图范围，保留导航和原生选择",fun
     OpenWorldMap,QuestMapFrame_GetDetailQuestID,GameTooltip=oldOpen,oldDetail,oldTooltip
     B.finish()
 end)
+test("专业任务的原生接取标记跟随技能和对话，复用图钉与暂停时恢复",function()
+    local map,hook=WorldMapFrame,hooksecurefunc
+    local B=engine()
+    local id,npc=92189,265866
+    B.Eligibility,B.State,B.indexReady,B.settings.pins=A.Eligibility,A.State,true,true
+    assert(loadfile("Data/Questie.lua"))("AiLeveling",B)
+    B.Data.cache[id]={id=id,requiredSkill={164,225},campSkill=true,startedBy={{npc}}}
+    local s=F.State();B.state=s;s.skills[164]=54
+    local pin={pinTemplate="QuestOfferPinTemplate",questID=id,shown=true}
+    function pin:IsShown() return self.shown end
+    function pin:Show() self.shown=true end
+    function pin:Hide() self.shown=false end
+    WorldMapFrame={RegisterPin=function() end,EnumeratePinsByTemplate=function() return next,{[pin]=true} end}
+    hooksecurefunc=function(obj,k,fn) obj[k]=fn end
+    local function draw(visible)
+        s.revision=s.revision+1;B.Navigation:DrawPins();eq(pin.shown,visible)
+    end
+    draw(false)
+    B.char.paused=true;draw(true)
+    B.char.paused=false;draw(false)
+    s.questOffers={[npc]={[id]=true}};draw(true)
+    s.skills[164]=300;s.questOffers={[npc]={}};draw(false)
+    s.questOffers={[npc]={partial=true}};draw(true)
+    s.skills[164]=nil;draw(true)
+    s.skills[164]=54;draw(false)
+    pin.questID=12;pin:Show();WorldMapFrame:RegisterPin(pin);draw(true)
+    pin:Hide();draw(false)
+    WorldMapFrame,hooksecurefunc=map,hook
+end)
 test("无限副本手册的世界任务图钉仅在地图缩放失配时重绘",function()
     local oldDF,oldMap,oldHook,oldTimer=DF_NS,WorldMapFrame,hooksecurefunc,C_Timer
     local B=engine()

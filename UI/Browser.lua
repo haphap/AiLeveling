@@ -276,7 +276,7 @@ local function questEntry(choice,q,state,focused)
     if q and q.requiredSkill then
         local skill,rank=unpack(q.requiredSkill)
         local progress=" "..(state.skills[skill] or 0).."/"..rank
-        if q.campSkill then progress=rank==1 and " · 接取条件待确认" or progress.."（估计）" end
+        if q.campSkill then progress=progress.."（估计）" end
         meta[#meta+1]=skillName(skill)..progress
     end
     local statusKind=complete and "done" or status=="可交付" and "ready" or state.quests[id] and "active" or "accept"
@@ -1212,7 +1212,7 @@ function B:Detail()
         if q and q.requiredSkill then
             local skill,rank=unpack(q.requiredSkill)
             if q.campSkill then
-                lines[#lines+1]=skillName(skill)..(rank==1 and "相关任务" or "约 "..rank.." 点").."，接取条件以现场为准。"
+                lines[#lines+1]=skillName(skill).."约 "..rank.." 点，接取条件以现场为准。"
             else
                 lines[#lines+1]="需要 "..skillName(skill).." "..rank
             end

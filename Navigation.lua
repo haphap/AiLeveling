@@ -2,6 +2,11 @@ local _, A = ...
 A.Navigation = { pins = {}, index = 1 }
 local N = A.Navigation
 
+local function blockedOffer(id,state)
+    local q=A.indexReady and A.Data and A.Data.cache and A.Data.cache[id]
+    return q and A.Eligibility.OfferBlocked(q,state,A.Data)
+end
+
 function N.StaleAction(action,state,plan)
     state,plan=state or A.state,plan or N.plan
     if action and action.kind=="transit" and action.mode=="flight" and action.fromTaxi and action.toTaxi and
@@ -25,6 +30,7 @@ function N.StaleAction(action,state,plan)
         active and active.ready and action.kind=="objective" then return true end
     if action.kind=="turnin" and A.State and A.State.confirmed and A.State.confirmed[action.questId] then return true end
     if action.kind=="accept" then
+        if blockedOffer(action.questId,state) then return true end
         local pos=action.position
         local npc=pos and pos.entityKind=="npc" and pos.entityId or action.targetKind=="npc" and action.targetId
         local offers=npc and state.questOffers and state.questOffers[npc]
@@ -922,9 +928,25 @@ end
 
 -- Native offers reset desaturation for their floor on every acquisition, including pooled pins.
 local lowOffers=setmetatable({},{__mode="k"})
+local hiddenOffers=setmetatable({},{__mode="k"})
+local function updateOfferVisibility(pin)
+    local id=pin.questID
+    if canaccessvalue and not canaccessvalue(id) then return end
+    if N.nativeOffersEnabled and type(id)=="number" and blockedOffer(id,A.state) then
+        if pin:IsShown() then
+            hiddenOffers[pin]=id
+            pin:Hide()
+        end
+    elseif hiddenOffers[pin] then
+        if hiddenOffers[pin]==id and not (pin.IsSuppressed and pin:IsSuppressed()) then pin:Show() end
+        hiddenOffers[pin]=nil
+    end
+end
+
 local function styleNativeOffer(_,pin)
     if pin.pinTemplate~="QuestOfferPinTemplate" then return end
-    lowOffers[pin]=nil
+    lowOffers[pin],hiddenOffers[pin]=nil,nil
+    updateOfferVisibility(pin)
     if N.nativeOffersEnabled and pin.questIcon=="QuestNormal" and
         (pin.isHidden or C_QuestLog and C_QuestLog.IsQuestTrivial and C_QuestLog.IsQuestTrivial(pin.questID)) and
         not pin.Texture:IsDesaturated() then
@@ -937,17 +959,23 @@ local function syncNativeOffers()
     local map=WorldMapFrame
     if not (map and map.RegisterPin and map.EnumeratePinsByTemplate and hooksecurefunc) then return end
     local enabled=A.settings.pins and A.settings.mapTaskScope~="off" and not A.char.paused
-    if N.nativeOffersEnabled==enabled then return end
-    N.nativeOffersEnabled=enabled
+    local changed=N.nativeOffersEnabled~=enabled
+    local revision=A.indexReady and A.state.revision
+    if not changed and (not enabled or N.nativeOfferRevision==revision) then return end
+    N.nativeOffersEnabled,N.nativeOfferRevision=enabled,revision
     if enabled and not N.nativeOfferHook then
         hooksecurefunc(map,"RegisterPin",styleNativeOffer)
         N.nativeOfferHook=true
     end
     for pin in map:EnumeratePinsByTemplate("QuestOfferPinTemplate") do
-        if enabled then styleNativeOffer(map,pin)
-        elseif lowOffers[pin] then
-            pin.Texture:SetDesaturated(false)
-            lowOffers[pin]=nil
+        if changed and enabled then
+            styleNativeOffer(map,pin)
+        else
+            updateOfferVisibility(pin)
+            if not enabled and lowOffers[pin] then
+                pin.Texture:SetDesaturated(false)
+                lowOffers[pin]=nil
+            end
         end
     end
 end
