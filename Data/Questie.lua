@@ -27,7 +27,13 @@ local clothSources={
 }
 
 -- Forever quest text and item sources identify the creatures carrying these starters.
-local questStarterDrops={[263930]={257079},[271612]={263141}}
+local arenaRares={[11497]=true,[11447]=true}
+local cliffs={6146,6147,6148}
+local questStarterDrops={
+    [243203]=cliffs,[246888]=cliffs,[280390]={5974,5975,5976,5977,5978},
+    [257126]={222546},[263930]={257079},[271612]={263141},
+    [277556]={11497},[277557]={11498},[277558]={11447},
+}
 function D:NpcDrops(item)
     local ids=self.db.Item.Get(item,"npcDrops") or {}
     if #ids==0 and questStarterDrops[item] then return questStarterDrops[item] end
@@ -85,6 +91,7 @@ local function eachItemDrop(self,item,state,visit)
             if source[3]=="object" and (randomContainerLoot[item] or clothSources[item]) then ids=nil end
             for _,id in ipairs(ids or {}) do
                 local spawns=(source[3]~="object" or materialNode(item,id,state)) and source[1].Get(id,"spawns")
+                if not spawns and source[3]=="npc" and arenaRares[id] then spawns={} end
                 if insideOnly then
                     local localSpawns={}
                     for _,area in ipairs(current.areas) do
@@ -116,6 +123,13 @@ function D.ParseMap(source)
     return result
 end
 
+-- These Forever quests have client objectives but no Questie quest row.
+-- The provider takes precedence as soon as it includes its own record.
+local catalogDetails={
+    [93163]={40,51,"湮灭者之心"},[96087]={60,33,"悬赏：瘟疫记录"},
+    [96265]={60,618,"深穴的秘密"},[98830]={52,2557,"破碎的战刃"},
+}
+
 function D:Connect(db)
     if not db or type(db.RequireContract) ~= "function" then return false, "请安装 QuestieDB v1.1.5 无限版或兼容版本。" end
     local ok, message = db.RequireContract(4)
@@ -128,6 +142,11 @@ function D:Connect(db)
     self.innkeepers,self.bindLookup=nil,nil
     self.ids={}
     for _,id in ipairs(db.Quest.GetAllIds()) do self.ids[#self.ids+1]=id end
+    for id in pairs(catalogDetails) do
+        if self:CacheQuest({id=id,questLevel=-1},A) and not db.Quest.GetAll(id,fields) then
+            self.ids[#self.ids+1]=id
+        end
+    end
     table.sort(self.ids)
     local zones = db.Support.Get("ZoneDB")
     self.maps = D.ParseMap(zones and zones.private and zones.private.areaIdToUiMapId)
@@ -426,6 +445,10 @@ local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={27480
 local correctedRecipients={[79358]={{259023}},[8152]={{16284}},[98287]={{11026}}}
 -- Supplement an absent phase without masking newer provider evidence.
 local missingStarters={
+    [8259]={{13417}},[9032]={{16012}},[98685]={{14368}},
+    [84124]={{208841}},[86747]={{235903}},[98919]={{275276}},
+    [93163]={[3]={257126}},[96087]={{227853}},[96265]={[3]={277154}},
+    [97270]={[3]={277556}},[99233]={[3]={277557}},[99234]={[3]={277558}},
     [92067]={{249717}},
     [79098]={[3]={211813}},[87451]={[3]={280390}},[90813]={[3]={243203}},
     [91607]={[3]={246888}},[93971]={[3]={263930}},[95599]={[3]={221497}},
@@ -433,8 +456,10 @@ local missingStarters={
     [98910]={{263570}},[98912]={{263570}},[98913]={{263569}},[99367]={{2357}},
 }
 local missingRecipients={
+    [98918]={{275273}},[98919]={{275276}},[94357]={{258908}},[96087]={{227853}},[96265]={{268606}},[98830]={{14358}},
+    [97270]={{14395}},[99233]={{14395}},[99234]={{14395}},[97271]={{14395}},
     [92067]={{249717}},[94825]={{258785}},[94826]={{258785}},[98685]={{14368}},
-    [94343]={{257425}},[95250]={{265701}},[98910]={{263570}},[98912]={{263570}},
+    [94330]={{14348}},[94343]={{257425}},[95250]={{265701}},[98910]={{263570}},[98912]={{263570}},
     [98913]={{263569}},[99367]={{2357}},
 }
 -- The profession is documented for these Elderwild offers. The skill points
@@ -446,7 +471,7 @@ local campPrerequisites={
 -- Account rewards and fishing contest exchanges have regular levels but
 -- no reliable availability window in the database. Keep manual lookup.
 local conditionalOffers={
-    [60860]=true,[60870]=true,
+    [8259]=true,[60860]=true,[60870]=true,[96087]=true,[98830]=true,
     [8193]=true,[8194]=true,[8221]=true,[8224]=true,[8225]=true,
     [97065]=true,[97066]=true,[97067]=true,
 }
@@ -472,6 +497,17 @@ function D:GetQuest(id,state)
         for _,offers in pairs(state and state.questOffers or {}) do
             if type(offers[id])=="table" then return offers[id] end
         end
+        local item=state and state.itemOffers and state.itemOffers[id]
+        local details=catalogDetails[id]
+        if item or details then
+            local facts=self:CacheQuest({id=id,questLevel=-1},state or A)
+            if facts or item then
+                local title=state and state.quests and state.quests[id] and state.quests[id].title
+                return {id=id,title=self:QuestTitle(id,title) or (details and details[3]) or (item and self.db.Item.Get(item,"name")) or ("任务 #"..id),
+                    questLevel=facts and facts.level,requiredLevel=facts and facts.requiredLevel or details and details[1],
+                    zoneOrSort=details and details[2],sourceItemId=id==98830 and 284660 or nil,taskFacts=facts,startedBy=item and {[3]={item}} or missingStarters[id]}
+            end
+        end
         return nil
     end
     local q = { id = id }
@@ -486,13 +522,16 @@ function D:GetQuest(id,state)
         q.taskFacts={level=57,requiredLevel=53,complex=false,objectives={},xp={{1,3000}}}
     end
     local catalog=A.DungeonCatalog
-    local parent=q.taskFacts and q.taskFacts.prerequisite or
+    local parent=id==86747 and 86746 or q.taskFacts and q.taskFacts.prerequisite or
         catalog and catalog.version==A.clientVersion and catalog.prerequisites and catalog.prerequisites[id]
     if parent and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup=type(parent)=="table" and parent or {parent}
     end
     if campPrerequisites[id] and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
         q.preQuestGroup=campPrerequisites[id]
+    end
+    if id==9032 and not next(q.preQuestGroup or {}) and not next(q.preQuestSingle or {}) then
+        q.preQuestSingle={84187,84188,84189,84190,84191,84192,84193,84194,97413}
     end
     if campSkills[id] and not q.requiredSkill and not next(q.requiredRanks or {}) then
         q.requiredSkill={campSkills[id],1}
@@ -540,6 +579,7 @@ function D:Candidates(snapshot)
     local ids, seen = {}, {}
     local function add(id) if not seen[id] then ids[#ids + 1], seen[id] = id, true end end
     for id in pairs(snapshot.quests) do add(id) end
+    for id in pairs(snapshot.itemOffers or {}) do add(id) end
     for _,offers in pairs(snapshot.questOffers or {}) do
         for id,available in pairs(offers) do if type(id)=="number" and available then add(id) end end
     end
@@ -617,6 +657,13 @@ end
 function D:EntityPoints(entity, id, allowArea, spawns, huntCount)
     spawns=spawns or entity.Get(id,"spawns")
     local points=self:SpawnPoints(spawns,allowArea,huntCount)
+    if entity==self.db.Npc and arenaRares[id] and #points==0 and self.maps[357] then
+        return {{map=self.maps[357],x=.625,y=.3037,sourceAreaId=357,spawnArea=true,approximate=true,
+            siteName="厄运之槌露天竞技场",label="竞技场稀有首领活动区域"}}
+    end
+    if entity==self.db.Npc and id==14395 and #points==0 and self.maps[357] then
+        return {{map=self.maps[357],x=.619,y=.301,sourceAreaId=357,siteName="厄运之槌竞技场上方"}}
+    end
     -- The same spirit is a quest giver, an event target and a recipient.
     if entity==self.db.Npc and id==11957 and #points==1 and points[1].sourceAreaId==493 then
         points[1].x,points[1].y=.5463,.7509
@@ -922,25 +969,26 @@ local function localContactMovement(point,paths,maps)
     return measured
 end
 
--- Use a recorded passing point when the target patrols the player's current zone.
+-- Prefer a node on the player's map; when planning from elsewhere, use the
+-- patrol node closest to the selected spawn on its own map.
 local function patrolTarget(point,paths,origin,maps,phase,pin)
     if type(paths)~="table" or (phase~="objective" and localContactMovement(point,paths,maps)) then return end
-    local nearest
+    local best,bestMap,bestArea,bestRank,nearest
     for area,segments in pairs(paths) do
-        local hasPath=(phase~="objective" or area==point.sourceAreaId) and type(segments)=="table" and type(segments[1])=="table" and type(segments[1][1])=="table"
-        if hasPath then point.sourceKind="patrol" end
         local map=maps[area]
-        if hasPath and (origin and map==origin.map or pin and map==pin.map) then
+        local reference=origin and origin.map==map and origin or point
+        if map and type(segments)=="table" and (phase~="objective" or area==point.sourceAreaId) then
             for _,path in ipairs(segments) do
-                for _,p in ipairs(path) do
-                    if usableSpawn(p) then
-                        local x,y=p[1]/100,p[2]/100
-                        if pin and map==pin.map and A.Navigation:Near(pin,{map=map,x=x,y=y},30) then return true end
-                        if origin and map==origin.map then
-                            local distance=((x-origin.x)*1.5)^2+(y-origin.y)^2
-                            if not nearest or distance<nearest then
-                                nearest=distance
-                                point.map,point.x,point.y,point.sourceAreaId=map,x,y,area
+                for _,node in ipairs(type(path)=="table" and path or {}) do
+                    if type(node)=="table" and usableSpawn(node) then
+                        local x,y=node[1]/100,node[2]/100
+                        if pin and pin.map==map and A.Navigation:Near(pin,{map=map,x=x,y=y},30) then return true end
+                        if reference.map==map then
+                            local rank=reference==origin and 2 or 1
+                            local d=((x-reference.x)*1.5)^2+(y-reference.y)^2
+                            if not best or rank>bestRank or rank==bestRank and (d<nearest or
+                                d==nearest and area<bestArea) then
+                                best,bestMap,bestArea,bestRank,nearest=node,map,area,rank,d
                             end
                         end
                     end
@@ -948,7 +996,9 @@ local function patrolTarget(point,paths,origin,maps,phase,pin)
             end
         end
     end
-    if point.sourceKind~="patrol" then return end
+    if not best then return end
+    point.map,point.x,point.y,point.sourceAreaId,point.z=bestMap,best[1]/100,best[2]/100,bestArea,nil
+    point.sourceKind="patrol"
     point.approximate,point.label=true,"巡逻路线参考点"
     point.travelHint="沿巡逻路线寻找「"..(point.entityName or "任务目标").."」"..
         (phase=="objective" and "。" or phase=="turnin" and "交付任务。" or "接取任务。")
@@ -1013,6 +1063,7 @@ local namedHunts={
 local itemAreas={
     [1525]={[5026]=17,[6652]=14}, [94466]={[5026]=38,[6652]=38},
     [1526]={[6655]=14}, [94467]={[6655]=38},
+    [96087]={[272023]=2057,[272024]=2017,[272025]=2017},
     [92014]={[274586]=616}, [93833]={[262816]=616},
     [92609]={[253341]=616}, [95027]={[253341]=616},
 }
@@ -1020,6 +1071,7 @@ local function contactArea(sources,id,faction,turnin)
     local npcs,objects=sources[1],sources[2]
     local npc,obj=npcs and npcs[1],objects and objects[1]
     if npc and not npcs[2] and not obj then
+        if npc==275276 and id==98919 or npc==275273 and id==98918 then return 17 end
         if npc==258785 and turnin and (id==94825 or id==94826) then return 1537 end
         if npc==5891 then return earthAreas[id] end
         if npc==5895 and (id==94503 or id==94505) then return 40 end
@@ -1052,6 +1104,11 @@ local function contactHint(point,spawn,turnin,questId)
         point.spawnArea,point.label,point.travelHint=true,"工具箱出没区域","先在湖岸 48.1，39.7 寻找废弃的钓鱼工具箱。若未找到，再看 45.7，43.3。"
     elseif turnin and questId==98252 then
         point.spawnArea,point.label,point.travelHint=true,"道路交付区","在灰谷大道上寻找刚引导回来的基尔罗格之眼。"
+    elseif not turnin and questId==84124 and point.entityId==208841 then
+        point.approximate,point.spawnArea,point.offerTrigger=true,true,"召唤后接取"
+        point.travelHint="先在燃烧平原黑石要塞击败兽人，获得战争节奏效果后，到北侧祭坛输入 /salute。击败现身的勇士接取任务。"
+    elseif turnin and point.entityId==14395 then
+        point.travelHint="在菲拉斯厄运之槌露天竞技场上方找格林比克斯交付。"
     elseif turnin and questId==96558 then
         point.travelHint="在废墟上方的战斗储物箱交付，随后在背包中使用「钓鱼之旅」接取后续。"
     elseif point.entityKind=="npc" and point.entityId==263757 then
@@ -1167,6 +1224,7 @@ end
 
 -- Client on-use spells that produce quest starters (1.60.1.70862).
 local starterPreparation={
+    [277154]="集齐深穴的腐化碎片，在背包中使用碎片合成宝石。",
     [9254]="集齐上、中、下三块地图碎片，在背包中右键合成藏宝图。",
     [18769]="集齐《高级铸甲技术》第一卷的上、下半部，在背包中合订。",
     [18770]="集齐《高级铸甲技术》第二卷的上、下半部，在背包中合订。",
@@ -1186,7 +1244,10 @@ local welcomeVoucher={[14646]=true,[14647]=true,[14648]=true,[14649]=true,[14650
 D.graveyardPaperHint="到洛丹伦废墟的拉斯玛尔墓地，在爱德华·织心的遗体旁拾取揉皱的纸，再使用背包中的信件接取任务。"
 local function starterHint(data,q,state,item)
     local db=data.db
-    if welcomeVoucher[item.id] then
+    if item.id==274800 then
+        item.text="在海加尔山完成「士兵的慰藉」，从战斗储物箱领取「"..item.name.."」，再在背包中使用。"
+        return
+    elseif welcomeVoucher[item.id] then
         item.text="持有典藏版礼品券时，在背包中右键「"..item.name.."」接取。"
         return
     elseif item.id==22723 then
@@ -1295,6 +1356,7 @@ local function starterSource(data,state,item,pickupMap)
     if npc then patrolTarget(best,npcPatrols(data,best.entityId),state.position,data.maps,"objective") end
     local source=best.entityName or (npc and "目标生物" or "任务物件")
     local action=npc and (best.sourceKind=="patrol" and "沿巡逻路线寻找并击败" or "击败") or "查看"
+    if npc and (arenaRares[best.entityId] or best.entityId==11498) then action="在露天竞技场寻找并击败" end
     item.text=action.."「"..source.."」，拾取「"..item.name.."」后在背包中使用。"
     best.starterDrop=true
     best.offerTrigger,best.travelHint,best.label="物品触发",item.text,source
@@ -1313,6 +1375,8 @@ function D:Target(q, state, pickupMap)
         if type(veteran)=="table" and veteran.nativeOffer then return veteran.nativeOffer end
     end
     local sources=contactSources(self,q.id,active and "finishedBy" or "startedBy") or {}
+    local carriedOffer=not active and state.itemOffers and state.itemOffers[q.id]
+    if carriedOffer then sources={[3]={carriedOffer}} end
     local area=contactArea(sources,q.id,state.faction,active)
     local contactMap=area and self.maps[area]
     -- A delivery may have a departure waypoint before the quest log reports ready.
@@ -1387,6 +1451,9 @@ function D:Target(q, state, pickupMap)
                 unavailable=unavailable+1
             else
                 local spawns=kind==1 and contactSpawns[id] or nil
+                if kind==1 and id==16012 and q.id==9032 and not entity.Get(id,"spawns") then
+                    spawns={[1637]={{34.95,38.29}}}
+                end
                 if kind==2 and id==665289 and q.id==86614 then
                     local known=(entity.Get(id,"spawns") or {})[38]
                     if known and #known==1 then spawns={[38]={{48.12,39.72}}} end
@@ -1448,6 +1515,16 @@ function D:Target(q, state, pickupMap)
                 return point,nil,pickupItem
             end
         end
+        -- The fishing invitation is a reward from the soldier's cache.
+        if pickupItem and pickupItem.id==274800 and (state.locked==q.id or state.preparingQuest) and
+            not (state.completed and state.completed[96558]) then
+            local point=self:EntityPoints(self.db.Object,613848,false)[1]
+            if point then
+                point.entityKind,point.entityId,point.travelHint="object",613848,pickupItem.text
+                point.siteName="战斗储物箱"
+                return point,nil,pickupItem
+            end
+        end
         -- The Hall of Thanes prerequisite starts with a field drop, not a quest giver.
         if pickupItem and pickupItem.id==274268 then
             for _,npc in ipairs(self.db.Item.Get(pickupItem.id,"npcDrops") or {}) do
@@ -1486,6 +1563,7 @@ function D:Target(q, state, pickupMap)
     if self:UnmappedTargetArea(q,state) then return end
     local point=self:QuestAreaTarget(q,state)
     if point then
+        if active and q.id==93163 then point.travelHint="把湮灭者之心带到灼热峡谷的瑟银哨塔。到达后查看当地 NPC 的交付问号。" end
         local contact=soleContact(self,sources)
         if contact then
             point.entityKind,point.entityId,point.entityName=contact.entityKind,contact.entityId,contact.entityName
@@ -2385,6 +2463,7 @@ end
 -- The same item drops in different instances. Use the quest-specific source,
 -- not whichever instance happens to be first in the drop table.
 local instanceDrops={
+    [96087]={[272023]=2057,[272024]=2017,[272025]=2017},
     [6569]={[16786]=1583}, -- Blackrock Spire, not the raid.
     [8966]={[21984]=1583}, [8967]={[21984]=10027},
     [8968]={[21984]=2017}, [8969]={[21984]=2057},

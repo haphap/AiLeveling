@@ -75,6 +75,16 @@ for _,id in ipairs({614,615,618,908,934,1318,3911,8869}) do
     needsConfirmation[id]="旧任务编号，等待游戏内确认"
 end
 
+-- These completion flags are awarded alongside playable quests.
+for _,id in ipairs({620,909,7908,94779,99366}) do
+    needsConfirmation[id]="关联任务的完成标记"
+end
+-- Forever source records for these IDs only establish a historical, staged or
+-- unimplemented variant. A real item, offer or journal entry takes precedence.
+for _,id in ipairs({3381,8856,92454,93689,94825,94826,94901,94902,94969,95181,96027,96028,98914,98915,99145}) do
+    needsConfirmation[id]="此任务的开放状态需要游戏内确认"
+end
+
 function E.Offered(id,s)
     if s.offeredIds then return s.offeredIds[id]==true end
     if not s.questOffers then return false end
@@ -85,12 +95,13 @@ function E.Offered(id,s)
 end
 
 function E.ConfirmedAt(id,s,point)
+    if point and point.startItemId and s.itemOffers and s.itemOffers[id]==point.startItemId then return true end
     local list=point and point.entityKind=="npc" and s.questOffers and s.questOffers[point.entityId]
     return list and list[id]
 end
 
 function E.UnconfirmedQuest(id,s)
-    if needsConfirmation[id] and not s.quests[id] and not E.Offered(id,s) then return needsConfirmation[id] end
+    if needsConfirmation[id] and not s.quests[id] and not (s.itemOffers and s.itemOffers[id]) and not E.Offered(id,s) then return needsConfirmation[id] end
 end
 
 -- Keep the geographic catalog cached across unrelated quest progress updates.
@@ -203,7 +214,7 @@ local function available(q,s,data,ignorePrerequisites,marker)
     if not ignorePrerequisites and (q.parentQuest or 0) > 0 and not s.quests[q.parentQuest] then return false, "父任务未进行" end
     if not ignorePrerequisites and (q.availableStartingWith or 0) > 0 and not started(s, q.availableStartingWith) then return false, "尚未开放" end
     if (q.disabledByQuest or 0) > 0 and s.quests[q.disabledByQuest] then return false, "暂时不可接" end
-    if s.questOffers and data and data.GiversUnavailable and data:GiversUnavailable(q,s) then
+    if s.questOffers and not (s.itemOffers and s.itemOffers[q.id]) and data and data.GiversUnavailable and data:GiversUnavailable(q,s) then
         return false,"任务发布者当前未提供"
     end
     if q.campSkill and marker~="preview" then return false,"专业接取点数待核，需向发布者确认" end

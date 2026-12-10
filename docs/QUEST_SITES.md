@@ -125,3 +125,16 @@
 - 「重返磨坊」由特里格·铁手收取致密磨刀石、致密砂轮各 2 件。无限版原文要求锻造身份，未列最低接取点数。地区目录可预览，普通地图在 NPC 对话实际提供任务后显示可接。联盟、部落的烹饪任务按各自的 NPC 核对。[重返磨坊](https://www.wowhead.com/forever/quest=92189/back-to-the-grind) · [联盟大厨上阵](https://www.wowhead.com/forever/quest=92433/now-were-cooking) · [部落大厨上阵](https://www.wowhead.com/forever/quest=97119/now-were-cooking)
 
 复查新版资料时，先运行 `tools/audit_quest_positions.py` 导出步骤，再运行 `python tools/audit_wowhead_quests.py 步骤.csv 新缓存目录 全库任务编号.csv`。后者区分有效记录、明确未收录、超出编号范围与请求失败。接口收录只验证编号；坐标、接取条件与副本内阶段另行核对。
+
+## v0.1.377-dev 全库复核
+
+以 QuestieDB 1.1.12 和客户端任务缓存的并集为清单。6,231 个编号在联盟、部落各九个职业的自动推荐与指定查找中回放，共 20,176 个接取、目标、交付或未拆分步骤。每个编号都保留在导出表里，包括隐藏标志、旧任务以及客户端给了任务正文但没有给坐标的记录。
+
+上版 244 条待查来源涉及 160 个任务编号。本版核明 27 条操作来源，10 条是随其他任务写入的完成标记，2 条属已移除的旧任务。剩余 205 条涉及 136 个编号。其中 149 条涉及历史活动、存档条目、旧前置或当前开放条件，56 条仍缺接取者、掉落或其他步骤证据。逐条证据和缺少的字段见发布附件《来源复核.csv》。这组数字仅统计原来源疑点；全库每种定位的证据等级另见《全库步骤.csv》。
+
+- 三个「槌场激斗」编号分别对应拉扎尔、斯卡尔、姆斯高格。到竞技场找对应稀有首领，拾取后在背包接取，再带到竞技场上方交付。活动区域保留近似标记。[拉扎尔之心](https://www.wowhead.com/forever/item=277556) · [斯卡尔的破碎护手](https://www.wowhead.com/forever/item=277557) · [姆斯高格的荆棘王冠](https://www.wowhead.com/forever/item=277558)
+- 菲拉斯「旧钥匙」在 76.58、47.98 拾取，开箱在 79.21、49.41。海加尔山的钓鱼之旅来自前序「士兵的慰藉」的储物箱。背包中有可开启任务的物品时，按客户端报告的物品及任务编号就地提示。[旧钥匙](https://www.wowhead.com/forever/quest=95599) · [士兵的慰藉](https://www.wowhead.com/forever/quest=96558)
+- 部落「征服海岛」获胜后回贫瘠之地商旅海岸 65.0、34.9。瘟疫记录的三个掉落目标分属通灵学院和斯坦索姆，藏宝海湾只接交这项任务。[征服海岛](https://db.icy-veins.com/wow-forever/quests/98919) · [瘟疫记录](https://www.wowhead.com/forever/quest=96087)
+- 482 个原近似点均按原地图、实体编号重新比对。181 个参考点的 75 码内有同一实体样本，51 个只有较远的同图样本，250 个缺少同图样本。拾取位置、巡逻目击和任务进度有不同含义，报告保留样本类型、距离与构建号。进度证据要求目标定义和玩家进度来自同一构建，匹配任务编号、目标序号、类型、目标编号和数量。[EG Link 的 19 个 Forever 构建](https://github.com/JIVESCORP/eg-link-output-wowf/tree/af8630288080eb3b65c1f131ed19fe21afec1a98/data/wowf) · [All The Things 无限版逐任务来源与编辑说明](https://github.com/ATTWoWAddon/AllTheThings/tree/0b061afeaa4f30458f85018d8e51cd0a2271ed27/.contrib/.db/forever)
+
+复现时给 `tools/check_quest_markers.lua` 第九个参数传入 HereBeDragons 的地图尺寸表，再运行 `tools/audit_quest_positions.py 自动目录 指定目录 观察记录目录 地图尺寸.lua 输出.csv --recipe docs/QUEST_LOCATION_RECIPE.json`。配方会检查两种模式是否都包含全部 18 个阵营职业组合。仅在背包触发且没有固定点的步骤标为「物品接取」。

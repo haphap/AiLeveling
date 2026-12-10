@@ -347,7 +347,7 @@ function State:TurnedIn(id)
 end
 
 function State:SnapshotBags(s,fingerprint)
-    s.bags,s.bagEntries,s.freeSlots={},{},0
+    s.bags,s.bagEntries,s.freeSlots,s.itemOffers={},{},0,{}
     s.inventory={bags={},slots={}}
     local indexed=A.Data and A.Data.requirements and A.Data.requirements.startItems
     local function read(bag,special)
@@ -361,8 +361,19 @@ function State:SnapshotBags(s,fingerprint)
             local item = C_Container.GetContainerItemInfo(bag, slot)
             if item then
                 local id = item.itemID
+                -- The native bag exclamation identifies a quest offered by this item.
+                local info=C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag,slot)
+                if canaccessvalue and (not canaccessvalue(info) or info and
+                    (not canaccessvalue(info.questID) or not canaccessvalue(info.isActive) or not canaccessvalue(info.isQuestItem))) then info=nil end
+                if info then
+                    local quest=info.questID
+                    if type(quest)=="number" and quest>0 and not info.isActive then
+                        s.itemOffers[quest]=math.min(s.itemOffers[quest] or id,id)
+                    end
+                end
                 s.bags[id] = (s.bags[id] or 0) + item.stackCount
-                s.bagEntries[#s.bagEntries+1]={id=id,link=item.hyperlink,key=bag..":"..slot,bag=bag,slot=slot,count=item.stackCount,locked=item.isLocked}
+                s.bagEntries[#s.bagEntries+1]={id=id,link=item.hyperlink,key=bag..":"..slot,bag=bag,slot=slot,count=item.stackCount,locked=item.isLocked,
+                    questKnown=info~=nil,questItem=info and (info.isQuestItem or info.questID~=nil)}
             end
         end
     end
@@ -375,6 +386,7 @@ function State:SnapshotBags(s,fingerprint)
         C_ActionBar and C_ActionBar.ShouldShowKeyring and C_ActionBar.ShouldShowKeyring() then
         read(KEYRING_CONTAINER,true)
     end
+    for quest,item in pairs(s.itemOffers) do fingerprint[#fingerprint+1]="itemOffer:"..quest..":"..item end
     local pickupItems=A.Data and A.Data.requirements and A.Data.requirements.pickupItems
     for id,count in pairs(s.bags) do
         if id==6948 or indexed and indexed[id] or A.Data and A.Data.DungeonStepItem and A.Data.DungeonStepItem(id,s.quests) then fingerprint[#fingerprint+1]="has:"..id end

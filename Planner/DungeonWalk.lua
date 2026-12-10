@@ -277,6 +277,9 @@ function D.WalkCue(d,state,step)
     elseif d.instanceId==2974 and qid==92067 and (step.kind=="accept" or step.kind=="turnin") then
         contactAction=true
         detail="到黑喉要塞后段的池塘边，找食肉鞭笞者"..(step.kind=="accept" and "接取任务。" or "交付「沾染邪能的肉」。")
+    elseif d.instanceId==429 and qid==98830 and (step.kind=="accept" or step.kind=="turnin") then
+        contactAction=true
+        detail=step.kind=="accept" and "击败托塞德林王子后检查遗体旁的断刃，接取任务。" or "将断刃交给厄运之槌内的辛德拉古灵。"
     elseif d.instanceId==429 and qid==98685 and step.kind=="turnin" then
         contactAction=true
         detail="到厄运之槌的图书馆，向博学者莱德罗斯交付圣典和材料。"

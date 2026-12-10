@@ -31,6 +31,22 @@ test("缺少任务联系人时补上已核实的触发物品，保留任务库�
     point,_,item=B.Data:Target(q,s)
     eq(point.entityId,8);eq(item,nil)
 end)
+test("当前背包接取标记只确认对应物品，保留资格与交付状态",function()
+    local B,q,s,rows=fixture()
+    q.id=81768;s.quests={};s.bags={[100]=1};s.itemOffers={[q.id]=100}
+    B.Data.db.Quest.GetAll=function() return nil end
+    B.Data.db.Item.Get=function(_,key) if key=="name" then return "背包信件" end end
+    rows.startedBy={{8}}
+    local found=B.Data:GetQuest(q.id,s)
+    eq(found.startedBy[3][1],100);eq(B.Data:Candidates(s)[1],q.id)
+    local point,_,item=B.Data:Target(found,s);eq(item.held,true);eq(point.startItemId,100)
+    eq(A.Eligibility.ConfirmedAt(q.id,s,point),true)
+    assert(not A.Eligibility.ConfirmedAt(q.id,s,{entityKind="npc",entityId=8}))
+    eq(A.Eligibility.Check(found,s,B.Data),true)
+    found.requiredLevel=s.level+1;eq(A.Eligibility.Check(found,s,B.Data),false);found.requiredLevel=nil
+    s.completed[q.id]=true;eq(A.Eligibility.Check(found,s,B.Data),false)
+    s.itemOffers={};eq(B.Data:GetQuest(q.id,s),nil);assert(A.Eligibility.UnconfirmedQuest(q.id,s))
+end)
 test("物品触发任务仅在指定查找时指向掉落来源，已持有时就地接取",function()
     local B,q,s,rows,npcs=fixture()
     local d=B.Data
@@ -766,6 +782,11 @@ test("缺交付坐标或目标对应时使用任务区域中心且精确位置�
     p=d:Target(q,s);eq(p.x,0.85);eq(p.entityId,9)
     active.mapPin.x=0.65;C_QuestLog.GetNextWaypoint=nil
     p=d:Target(q,s);eq(p.sourceKind,"patrol");eq(p.approximate,true)
+    local origin=s.position
+    active.mapPin=nil;s.position={map=2,x=.1,y=.1}
+    npcs[9].waypoints[12]={{{38,42},{84,95}}}
+    p=d:Target(q,s);eq(p.x,.38);eq(p.y,.42);eq(p.sourceKind,"patrol")
+    s.position=origin
     npcs[9].waypoints[12]={{{20,30},{20.2,30.1}}}
     active.mapPin=nil
     p=d:Target(q,s);eq(p.x,.2);eq(p.entityId,9);eq(p.approximate,nil)

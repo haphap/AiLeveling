@@ -57,6 +57,21 @@ test("专业包与隐藏钥匙链计数进入任务缺失判断且不读取银�
     eq(hearth.bags[6948],1)
 end)
 
+test("背包感叹号按任务编号加入指引并在接取或移除道具后消失",function()
+    local _,bags,snapshot=fixture()
+    local idle,oldKey=snapshot()
+    local active=false
+    C_Container.GetContainerItemQuestInfo=function(bag)
+        return bag==0 and {questID=81768,isActive=active} or {isQuestItem=true}
+    end
+    local offered,newKey=snapshot();eq(offered.itemOffers[81768],100);assert(newKey~=oldKey)
+    eq(next(idle.itemOffers),nil)
+    active=true
+    local accepted,acceptedKey=snapshot();eq(next(accepted.itemOffers),nil);eq(acceptedKey,oldKey)
+    active=false;bags[0].items={}
+    local removed,key=snapshot();eq(next(removed.itemOffers),nil);eq(key,oldKey)
+end)
+
 test("玛拉顿中间物品只在对应任务已接时触发刷新",function()
     local B,c,snapshot=fixture()
     local real={}

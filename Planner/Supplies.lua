@@ -78,9 +78,13 @@ function S:Snapshot(state)
         end
     end
     for _,entry in ipairs(state.bagEntries or {}) do
-        local info=C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(entry.bag,entry.slot)
+        local known,questItem=entry.questKnown,entry.questItem
+        if known==nil then
+            local info=C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(entry.bag,entry.slot)
+            known,questItem=info~=nil,info and (info.isQuestItem or info.questID~=nil)
+        end
         state.inventory.slots[#state.inventory.slots+1]={id=entry.id,count=entry.count,bag=entry.bag,
-            questKnown=info~=nil,questItem=info and (info.isQuestItem or info.questID~=nil),locked=entry.locked}
+            questKnown=known,questItem=questItem,locked=entry.locked}
     end
     local durabilityKnown
     if GetInventoryItemDurability then

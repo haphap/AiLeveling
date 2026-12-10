@@ -19,12 +19,16 @@ class QuestPositionEvidence(unittest.TestCase):
             put("npcs", {"npcs": {"42": {"offers": {"17": {}}, "positions": [spot]}}})
             put("objectives", {"quests": {"17": {str(i): {"gains": 1, "sources": 1, "positions": [spot],
                                                        "type": "item", "required": 1} for i in (1, 2)}}})
-            put("quests.enUS", {"quests": {"17": {"objectives": [{"objectId": 9, "type": "item", "amount": 1}] * 2}}})
+            other = build.parent / "another-build"
+            other.mkdir()
+            (other / "objectives.json").write_text(json.dumps({"quests": {"17": {"3": {
+                "gains": 1, "sources": 1, "positions": [spot], "type": "item", "required": 1}}}}))
+            put("quests.enUS", {"quests": {"17": {"objectives": [{"objectId": 9, "type": "item", "amount": 1}] * 3}}})
             (root / "maps.lua").write_text("return {[1]={0,0,0,1000,1000}}")
             mode = root / "export"
             mode.mkdir()
             rows = [("accept", 0, "-", 0, "located", 0), ("objective", 1, "item", 9, "located", 1),
-                    ("objective", 2, "item", 8, "located", 1), ("turnin", 0, "-", 0, "zone", 0)]
+                    ("objective", 2, "item", 8, "located", 1), ("objective", 3, "item", 9, "located", 1), ("turnin", 0, "-", 0, "zone", 0)]
             with (mode / "Alliance-WARRIOR.tsv").open("w") as f:
                 for phase,idx,kind,target,location,count in rows:
                     print(17, "任务", phase, idx, kind, target, location, 1, .1, .2, "npc", 42,
@@ -37,4 +41,12 @@ class QuestPositionEvidence(unittest.TestCase):
             self.assertEqual(results["accept","0"]["证据分类"], "已交叉验证")
             self.assertEqual(results["objective","1"]["证据分类"], "已实证")
             self.assertEqual(results["objective","2"]["证据分类"], "推测或单一来源")
+            self.assertEqual(results["objective","3"]["证据分类"], "推测或单一来源")
             self.assertEqual(results["turnin","0"]["X百分比"], "")
+            recipe = root / "recipe.json"
+            recipe.write_text(json.dumps({"exports": [{"persona": ["Alliance", "WARRIOR"]},
+                                                       {"persona": ["Horde", "WARRIOR"]}]}))
+            missing = subprocess.run([sys.executable, tool, mode, mode, build.parent, root/"maps.lua",
+                                      output, "--recipe", recipe], capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("完整配置", missing.stderr)

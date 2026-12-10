@@ -35,30 +35,40 @@ def references(root):
             for quest, goals in data["quests"].items():
                 for idx, goal in goals.items():
                     if goal.get("gains") and goal.get("sources"):
-                        gains[quest, idx, goal.get("type"), str(goal.get("required"))].update(positions(goal))
+                        gains[path.parent.name, quest, idx, goal.get("type"), str(goal.get("required"))].update(positions(goal))
         else:
             for quest, desc in data["quests"].items():
                 for idx, goal in enumerate(desc.get("objectives", []), 1):
-                    definitions[quest, str(idx)].add((goal.get("type"), str(goal.get("objectId")), str(goal.get("amount"))))
+                    definitions[path.parent.name, quest, str(idx)].add((goal.get("type"), str(goal.get("objectId")), str(goal.get("amount"))))
     if not all((contacts, gains, definitions)):
         raise ValueError("缺少 NPC、目标进度或任务目标定义资料")
-    return contacts, gains, definitions
+    matched = defaultdict(set)
+    for (build, quest, idx, kind, count), pts in gains.items():
+        for goal_kind, target, amount in definitions.get((build, quest, idx), ()):
+            if (goal_kind, amount) == (kind, count):
+                matched[quest, idx, kind, target, count].update(pts)
+    return contacts, matched
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("automatic", "manual", "observations", "geometry", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--recipe", type=Path, help="验证所需的完整阵营和职业配置")
     args = parser.parse_args()
     scales = {int(i): list(map(float, v.split(",")))[3:5] for i, v in
               re.findall(r"\[(\d+)\]\s*=\s*\{([^}]+)\}", args.geometry.read_text())}
     if not scales:
         parser.error("无法读取地图比例")
-    offers, gains, defs = references(args.observations)
+    offers, gains = references(args.observations)
     variants = defaultdict(lambda: defaultdict(list))
     files = sorted(p.name for p in args.automatic.glob("*.tsv"))
     if not files or files != sorted(p.name for p in args.manual.glob("*.tsv")):
         parser.error("自动和指定查找需要成对的配置导出")
+    if args.recipe:
+        expected = sorted("-".join(row["persona"]) + ".tsv" for row in json.loads(args.recipe.read_text())["exports"])
+        if files != expected:
+            parser.error("导出与配方中的完整配置不符")
     stages = None
     for mode, directory in (("自动", args.automatic), ("指定查找", args.manual)):
         for name in files:
@@ -71,6 +81,9 @@ def main():
                         raise ValueError(f"重复步骤 {name} {key}")
                     seen.add(key)
                     variants[key][title, mode, loc, m, x, y, ek, eid, origin, count].append(name[:-4])
+            quests = {key[0] for key in seen}
+            if not quests or any({key[0] for key in seen if key[1] == phase} != quests for phase in ("accept", "turnin")):
+                raise ValueError(f"缺少接取或交付步骤 {name}")
             if stages is not None and seen != stages:
                 raise ValueError(f"配置覆盖不完整 {name}")
             stages = seen
@@ -84,11 +97,13 @@ def main():
                 m, x, y = int(m), float(x), float(y)
                 tp = {"npc": "monster", "item": "item", "object": "object"}.get(kind)
                 if phase == "objective":
-                    pts = gains.get((q,idx,tp,count), ()) if defs.get((q,idx)) == {(tp,target,count)} else ()
+                    pts = gains.get((q,idx,tp,target,count), ())
                 else:
                     pts = offers.get((q,phase,ek,eid), ())
                 dist = None
-                if loc in ("zone", "areaId", "unknown"):
+                if loc == "itemStart":
+                    tier, why = "物品接取", "取得道具后在背包中使用，取得来源需单独核对"
+                elif loc in ("zone", "areaId", "unknown"):
                     tier, why = "缺失或冲突", "此步骤没有独立导航点"
                 elif not pts or m not in scales:
                     tier, why = "推测或单一来源", "无匹配位置样本" if not pts else "缺地图比例"

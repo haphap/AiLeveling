@@ -202,6 +202,7 @@ A.DungeonCatalog.objectiveAreas={
     [9257]={["objective"]=2017},
     [5526]={["objective"]=2557},
     [7463]={["accept"]=2557},
+    [98830]={["accept"]=2557,["turnin"]=2557},
     [7581]={["objective"]=2557},
     [7631]={["objective"]=2557,["turnin"]=2557},
     [92459]={["objective"]=16544},
