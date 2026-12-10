@@ -196,6 +196,18 @@ test("状态重建不修改正在计算的旧快照且走动不递增版本",fun
     A.State:Refresh();eq(A.state.questOffers[11][1],nil);eq(A.state.revision,prior.revision+1)
     local offers=A.state
     assert(A.Eligibility.Offered(2,offers) and not A.Eligibility.Offered(3,offers))
+    local oldGivers=A.Data.byGiver
+    A.Data.byGiver={[11]={{id=2},{id=4,requiredSkill={43,82}},{id=5,requiredSkill={43,82}}}}
+    A.State.questOffers={[11]={[2]=true,[4]=true}}
+    A.State:Refresh()
+    local originalOffers=A.state.questOffers
+    weapon.rank=81;A.State:Refresh()
+    assert(A.Eligibility.Offered(2,A.state) and not A.Eligibility.Offered(4,A.state))
+    assert(A.State.OfferMissing(A.state.questOffers[11],5) and originalOffers[11][4])
+    weapon.rank=82;A.State:Refresh()
+    eq(A.state.questOffers[11][5],false);assert(A.Eligibility.Offered(2,A.state))
+    A.Data.byGiver=oldGivers
+    offers=A.state
     A.State:QuestOffersEvent("QUEST_TURNED_IN");A.State:Refresh()
     eq(A.state.questOffers[11],nil);assert(offers.questOffers[11]);eq(A.state.revision,offers.revision+1)
     assert(not A.Eligibility.Offered(2,A.state) and A.Eligibility.Offered(2,offers))

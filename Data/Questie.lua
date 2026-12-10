@@ -142,7 +142,7 @@ local function indexThreshold(group,requirement)
 end
 
 function D:BuildIndex()
-    self.byArea, self.count = {}, 0
+    self.byArea, self.byGiver, self.count = {}, {}, 0
     self.requirements = {ranks = {}, skills = {}, reputations = {}, spells = {}, specializations = {}, startItems = {}, pickupItems = {}}
     for _,ids in pairs(skinSources) do
         for _,id in ipairs(ids) do indexThreshold(self.requirements.skills,{393,skinRank(self,id)}) end
@@ -172,9 +172,18 @@ function D:BuildIndex()
         for _,key in ipairs({"requiredMinRep","requiredMaxRep"}) do indexThreshold(self.requirements.reputations,get(key)) end
         local objectives=self.db.Quest.Get(id,"objectives") or {}
         indexThreshold(self.requirements.reputations,objectives[4])
-        for _,item in ipairs(q and q.startedBy and q.startedBy[3] or {}) do self.requirements.startItems[item]=true end
+        for _,item in ipairs(q and q.startedBy and q.startedBy[3] or {}) do
+            self.requirements.startItems[item]=true
+            for _,container in ipairs(self.db.Item.Get(item,"itemDrops") or {}) do
+                indexThreshold(self.requirements.pickupItems,{container,1})
+            end
+        end
         -- Some quest markers point at the loot itself. The NPC can still offer the quest after pickup.
         local starters=q and q.startedBy or {}
+        for _,npc in ipairs(starters[1] or {}) do
+            self.byGiver[npc]=self.byGiver[npc] or {}
+            table.insert(self.byGiver[npc],q)
+        end
         local objectives=q and q.taskFacts and q.taskFacts.objectives or {}
         local item=objectives[1]
         if next(starters[1] or {}) and next(starters[2] or {}) and #objectives==1 and
@@ -412,9 +421,9 @@ local letters={
 -- Some contacts are missing or include a different step's NPC in the provider.
 local correctedStarters={[94375]={{5891}},[94912]={{270459}},[96561]={[3]={274800}}}
 local correctedRecipients={[79358]={{259023}},[8152]={{16284}},[98287]={{11026}}}
--- Estimate missing Elderwild ranks from the local leatherworking and tailoring
--- quests (90854, 95769). A real offer overrides these estimates.
-local campSkills={[91564]={202,225},[92189]={164,225},[92433]={185,225},[97119]={185,225}}
+-- The profession is documented for these Elderwild offers. The skill points
+-- required to accept them are unknown. A live NPC offer can confirm access.
+local campSkills={[91564]=202,[92189]=164,[92433]=185,[97119]=185}
 local campPrerequisites={
     [91564]={92449},[92189]={92449},[95769]={95026},[96674]={92449,92591},
 }
@@ -460,7 +469,7 @@ function D:GetQuest(id,state)
         q.preQuestGroup=campPrerequisites[id]
     end
     if campSkills[id] and not q.requiredSkill and not next(q.requiredRanks or {}) then
-        q.requiredSkill=campSkills[id]
+        q.requiredSkill={campSkills[id],1}
         q.campSkill=true
     end
     -- The western camp introduces both encounters. Keep the two faction
@@ -1106,6 +1115,88 @@ local function scriptedLandmark(self,id,state,o,index)
     end
 end
 
+-- Client on-use spells that produce quest starters (1.60.1.70862).
+local starterPreparation={
+    [9254]="集齐上、中、下三块地图碎片，在背包中右键合成藏宝图。",
+    [18769]="集齐《高级铸甲技术》第一卷的上、下半部，在背包中合订。",
+    [18770]="集齐《高级铸甲技术》第二卷的上、下半部，在背包中合订。",
+    [18771]="集齐《高级铸甲技术》第三卷的上、下半部，在背包中合订。",
+    [22727]="收集 40 块埃提耶什的碎片，右键合成杖柄。",
+    [216880]="先解译神秘的巨魔卷轴。",
+    [280179]="按货物箱上的清单补齐物资，封箱后检查背包中的货运标签。",
+    [280180]="按货物箱上的清单补齐物资，封箱后检查背包中的货运标签。",
+}
+for item,suit in pairs({[19228]="野兽",[19257]="督军",[19267]="元素",[19277]="入口"}) do
+    starterPreparation[item]="集齐"..suit.."之一至八，在背包中右键合成套牌。"
+end
+
+-- A container or an earlier quest reward is a way to obtain a starter,
+-- not a guaranteed offer at a location. Do not invent a map pin for it.
+local function starterHint(data,q,state,item)
+    local db=data.db
+    if starterPreparation[item.id] then
+        item.text=starterPreparation[item.id].."使用「"..item.name.."」接取任务。"
+        return
+    end
+    local names,carried={},{}
+    for _,id in ipairs(db.Item.Get(item.id,"itemDrops") or {}) do
+        local name=contactName(data,db.Item,id) or ("物品 #"..id)
+        names[#names+1]=name
+        if ((state.bags or {})[id] or 0)>0 then carried[#carried+1]=name end
+    end
+    if #names>0 then
+        item.text=(#carried>0 and "打开背包中的「" or "打开「")..
+            table.concat(#carried>0 and carried or names,"」或「").."」，有机会获得「"..item.name.."」，再使用它接取任务。"
+        return
+    end
+    for _,id in ipairs(db.Item.Get(item.id,"questRewards") or {}) do
+        if id~=q.id then
+            local source=data:GetQuest(id)
+            if source and source.title then names[#names+1]=source.title end
+        end
+    end
+    if #names==0 then
+        -- The reverse item index may omit a documented reward. Match the
+        -- actual item ID in the direct prerequisite's guaranteed rewards.
+        for _,group in ipairs({q.preQuestGroup or {},q.preQuestSingle or {}}) do
+            for _,id in ipairs(group) do
+                local source=id>0 and id~=q.id and data:GetQuest(id)
+                local rewards=source and source.taskFacts and source.taskFacts.rewards
+                for _,reward in ipairs(rewards and rewards.items or {}) do
+                    if reward.id==item.id and source.title then names[#names+1]=source.title;break end
+                end
+            end
+        end
+    end
+    if #names>0 then
+        item.text="「"..item.name.."」来自任务「"..table.concat(names,"」或「").."」的奖励，取得后在背包中使用。"
+    elseif q.zoneOrSort==16941 then
+        item.text="这份工匠文书可从世界掉落或向其他玩家购买，拿到后在背包中使用。"
+    elseif q.id==708 and item.id==4613 then
+        item.text="旧资料记载荒芜之地的稀有精英扎里科特掉落「"..item.name.."」。当前版本掉落待核。"
+    elseif q.id==7508 and item.id==18513 then
+        item.text="先向厄运之槌的博学者莱德罗斯交付屠龙纲要，再检查背包中是否有「"..item.name.."」。"
+    else
+        -- Some event or summoned sources have a name but no fixed spawn.
+        -- Keep the action visible without routing to a made-up coordinate.
+        for _,key in ipairs({"objectDrops","npcDrops"}) do
+            local object=key=="objectDrops"
+            local ids=object and (db.Item.Get(item.id,key) or {}) or data:NpcDrops(item.id)
+            for _,id in ipairs(ids or {}) do
+                local name=contactName(data,object and db.Object or db.Npc,id)
+                if name then names[#names+1]=name end
+                if #names==3 then break end
+            end
+            if #names>0 then
+                local action=object and "查看" or "击败"
+                local more=#ids>#names and "等目标" or ""
+                item.text=action.."「"..table.concat(names,"」或「").."」"..more.."，有机会拾取「"..item.name.."」，再使用接取。"
+                return
+            end
+        end
+    end
+end
+
 -- Item starts have no quest giver. Resolve the drop only for an explicit lookup,
 -- so a random drop never becomes an automatic pickup or an observed NPC offer.
 local function starterSource(data,state,item,pickupMap)
@@ -1119,6 +1210,24 @@ local function starterSource(data,state,item,pickupMap)
             end
         end
     end)
+    if not best then
+        for _,id in ipairs(data.db.Item.Get(item.id,"vendors") or {}) do
+            if fixedVendor(id) and not oppositeGiver(data.db.Npc,id,state.faction) then
+                for _,p in ipairs(data:EntityPoints(data.db.Npc,id,false)) do
+                    local d=A.Navigation:Distance(state.position,p)
+                    if nearerSource(state,p,d,best,distance,pickupMap) then
+                        p.entityKind,p.entityId,p.entityName="npc",id,contactName(data,data.db.Npc,id)
+                        best,distance=p,d
+                    end
+                end
+            end
+        end
+        if best then
+            item.text="向「"..(best.entityName or "商人").."」购买「"..item.name.."」，再在背包中使用。"
+            best.offerTrigger,best.travelHint,best.label="购买任务物品",item.text,best.entityName
+            return best
+        end
+    end
     if not best then return end
     local npc=best.entityKind=="npc"
     if npc then patrolTarget(best,npcPatrols(data,best.entityId),state.position,data.maps,"objective") end
@@ -1296,8 +1405,13 @@ function D:Target(q, state, pickupMap)
                 return point,nil,pickupItem
             end
         end
-        if pickupItem and #sources[3]==1 and (state.locked==q.id or pickupMap or state.preparingQuest) then
-            return starterSource(self,state,pickupItem,pickupMap),nil,pickupItem
+        if pickupItem then starterHint(self,q,state,pickupItem) end
+        if pickupItem and (state.locked==q.id or pickupMap or state.preparingQuest) then
+            for _,id in ipairs(sources[3]) do
+                local item=id==pickupItem.id and pickupItem or {id=id,name=contactName(self,self.db.Item,id) or ("物品 #"..id)}
+                local point=starterSource(self,state,item,pickupMap)
+                if point then return point,nil,item end
+            end
         end
         return nil,nil,pickupItem
     end

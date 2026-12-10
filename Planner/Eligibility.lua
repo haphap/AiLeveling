@@ -42,7 +42,7 @@ end
 -- QuestieDB carries Season of Discovery Nightmare Incursions in ordinary
 -- Forever zones. Only a quest log entry or an observed NPC offer confirms one.
 -- Field reports, event quests, then missions in Duskwood, Ashenvale, Hinterlands and Feralas.
-local incursions={}
+local needsConfirmation={}
 for _,id in ipairs({
     81716,81727,81728,81729,81986,82068,
     84011,84012,84013,84014,84015,84016, -- Repeatable gathering missions
@@ -50,7 +50,14 @@ for _,id in ipairs({
     81768,81769,81770,81771,81772,81773,81774,81775,81776,81777,81778,81779,81780,81781,81782,81783,81784,81785,
     81786,81787,81788,81789,81817,81820,81826,81830,81832,81833,81834,81835,81837,81838,81839,81850,81851,81852,
     81855,81856,81857,81858,81859,81860,81861,81863,81864,81865,81866,81867,81868,81870,81871,81872,81873,81874,
-}) do incursions[id]=true end
+}) do needsConfirmation[id]="梦魇入侵任务尚未在游戏内确认" end
+
+-- Classic Dungeon Set 2 variants share names and prerequisites with the
+-- Forever quests (84147–84210), but reference obsolete NPCs 16012/16013.
+-- Keep live offers and log entries, including on servers using the old IDs.
+for _,range in ipairs({{8905,8920},{8926,8927},{8931,8944},{8951,8959},{8999,9014},{9016,9022}}) do
+    for id=range[1],range[2] do needsConfirmation[id]="旧版套装任务，等待游戏内确认" end
+end
 
 function E.Offered(id,s)
     if s.offeredIds then return s.offeredIds[id]==true end
@@ -66,22 +73,23 @@ function E.ConfirmedAt(id,s,point)
     return list and list[id]
 end
 
-function E.UnconfirmedIncursion(id,s)
-    return incursions[id]==true and not s.quests[id] and not E.Offered(id,s)
+function E.UnconfirmedQuest(id,s)
+    if needsConfirmation[id] and not s.quests[id] and not E.Offered(id,s) then return needsConfirmation[id] end
 end
 
 -- Keep the geographic catalog cached across unrelated quest progress updates.
-function E.IncursionKey(s)
+function E.ConfirmedQuestKey(s)
     local ids={}
-    for id in pairs(incursions) do
-        if not E.UnconfirmedIncursion(id,s) then ids[#ids+1]=id end
+    for id in pairs(needsConfirmation) do
+        if not E.UnconfirmedQuest(id,s) then ids[#ids+1]=id end
     end
     return table.concat(ids,",")
 end
 
 function E.Closed(q,s)
     if s.quests[q.id] or E.Offered(q.id,s) then return end
-    if E.UnconfirmedIncursion(q.id,s) then return "梦魇入侵任务尚未在游戏内确认" end
+    local unconfirmed=E.UnconfirmedQuest(q.id,s)
+    if unconfirmed then return unconfirmed end
     if q.id==81944 then
         local materials=s.quests[81790]
         if (s.bags and s.bags[220169] or 0)>0 or materials and materials.ready then return "已取得信仰的象征" end
@@ -99,13 +107,48 @@ end
 
 local repKeys={"requiredMinRep","requiredMaxRep"}
 
+function E.Qualifications(q,s,marker)
+    if marker~="preview" and s.level and s.level < (q.requiredLevel or 0) then return false, "等级不足" end
+    if (q.requiredMaxLevel or 0)>0 and s.level and s.level>q.requiredMaxLevel then return false, "超过可接等级" end
+    if q.requiredSkill then
+        local value=s.skills and s.skills[q.requiredSkill[1]]
+        if value and value<math.max(1,q.requiredSkill[2]) or not marker and not value then
+            return false,"专业资格不足或未知"
+        end
+    end
+    if q.requiredRanks and not ranksMatch(s,q.requiredRanks,marker) then return false,"专业等级条件不满足或未知" end
+    for _,key in ipairs(repKeys) do
+        local req=q[key]
+        if req then
+            local value=s.reputations and s.reputations[req[1]]
+            if value==nil and not marker then return false,"声望资格未知" end
+            if value and key=="requiredMinRep" and value<req[2] then return false,"声望不足" end
+            if value and key=="requiredMaxRep" and value>=req[2] then return false,"超过声望上限" end
+        end
+    end
+    local spell=q.requiredSpell or 0
+    if spell~=0 then
+        local known=s.spells and s.spells[math.abs(spell)]
+        if spell<0 and known then return false,"已学会该技能" end
+        if spell>0 and (known==false or not marker and not known) then return false,"所需技能未确认" end
+    end
+    local spec=q.requiredSpecialization or 0
+    if spec>0 then
+        local specs=s.specializations
+        local known=specs and specs[spec]
+        if spec==202 and specs and (specs[20219] or specs[20222]) then return false,"已选择工程学分支" end
+        if known==false or not marker and not known then return false,"专业或专精条件未满足或未知" end
+    end
+    return true
+end
+
 -- Native pins survive unknown eligibility. The explicit region catalog can
 -- also preview later levels and locked steps, with their reason in the tooltip.
 local function available(q,s,data,ignorePrerequisites,marker)
     if q.taskFacts and q.taskFacts.hidden=="retired" then return false,"无限版已停用" end
     if q.id==96601 then return false,"先对野鸡多次使用 /chicken，等它变为友善" end
-    if marker~="preview" and s.level and s.level < (q.requiredLevel or 0) then return false, "等级不足" end
-    if (q.requiredMaxLevel or 0)>0 and s.level and s.level>q.requiredMaxLevel then return false, "超过可接等级" end
+    local eligible,reason=E.Qualifications(q,s,marker)
+    if not eligible then return false,reason end
     local race,class=E.InMask(q.requiredRaces,s.raceMask),E.InMask(q.requiredClasses,s.classMask)
     if race==false or not marker and not race then return false, "种族条件不满足或未知" end
     if class==false or not marker and not class then return false, "职业条件不满足或未知" end
@@ -144,38 +187,10 @@ local function available(q,s,data,ignorePrerequisites,marker)
     if not ignorePrerequisites and (q.parentQuest or 0) > 0 and not s.quests[q.parentQuest] then return false, "父任务未进行" end
     if not ignorePrerequisites and (q.availableStartingWith or 0) > 0 and not started(s, q.availableStartingWith) then return false, "尚未开放" end
     if (q.disabledByQuest or 0) > 0 and s.quests[q.disabledByQuest] then return false, "暂时不可接" end
-    if q.requiredSkill then
-        local value=s.skills and s.skills[q.requiredSkill[1]]
-        if value and value<math.max(1,q.requiredSkill[2]) or not marker and not value then
-            return false,"专业资格不足或未知"
-        end
-    end
-    if q.requiredRanks and not ranksMatch(s,q.requiredRanks,marker) then return false,"专业等级条件不满足或未知" end
-    for _,key in ipairs(repKeys) do
-        local req=q[key]
-        if req then
-            local value=s.reputations and s.reputations[req[1]]
-            if value==nil and not marker then return false,"声望资格未知" end
-            if value and key=="requiredMinRep" and value<req[2] then return false,"声望不足" end
-            if value and key=="requiredMaxRep" and value>=req[2] then return false,"超过声望上限" end
-        end
-    end
-    local spell=q.requiredSpell or 0
-    if spell~=0 then
-        local known=s.spells and s.spells[math.abs(spell)]
-        if spell<0 and known then return false,"已学会该技能" end
-        if spell>0 and (known==false or not marker and not known) then return false,"所需技能未确认" end
-    end
-    local spec=q.requiredSpecialization or 0
-    if spec>0 then
-        local specs=s.specializations
-        local known=specs and specs[spec]
-        if spec==202 and specs and (specs[20219] or specs[20222]) then return false,"已选择工程学分支" end
-        if known==false or not marker and not known then return false,"专业或专精条件未满足或未知" end
-    end
     if s.questOffers and data and data.GiversUnavailable and data:GiversUnavailable(q,s) then
         return false,"任务发布者当前未提供"
     end
+    if q.campSkill and marker~="preview" then return false,"专业接取点数待核，需向发布者确认" end
     return true
 end
 

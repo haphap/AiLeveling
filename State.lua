@@ -79,6 +79,19 @@ function State.OfferMissing(offers,id)
     return offers and not offers.partial and offers[id]==nil
 end
 
+local function shallowCopy(t)
+    local result={}
+    for k,v in pairs(t) do result[k]=v end
+    return result
+end
+
+local function invalidateOffer(previous,snapshot,npc,id)
+    snapshot=snapshot or shallowCopy(previous)
+    if snapshot[npc]==previous[npc] then snapshot[npc]=shallowCopy(previous[npc]) end
+    snapshot[npc][id]=false
+    return snapshot
+end
+
 local function recheckOffers(previous,id)
     local data=A.Data
     local index=data and data.chainIndex
@@ -86,8 +99,7 @@ local function recheckOffers(previous,id)
     local affected={[id]=true}
     for _,edge in ipairs(index.outgoing[id] or {}) do affected[edge.to]=true end
     for _,edge in ipairs(index.incoming[id] or {}) do affected[edge.from]=true end
-    local snapshot={}
-    for npc,list in pairs(previous) do snapshot[npc]=list end
+    local snapshot
     for quest in pairs(affected) do
         local q=index.nodes[quest] and data:GetQuest(quest)
         local starters=q and q.startedBy and q.startedBy[1]
@@ -98,13 +110,27 @@ local function recheckOffers(previous,id)
                     if giver==npc then invalidate=true;break end
                 end
             end
-            if invalidate then
-                if snapshot[npc]==list then
-                    local copy={}
-                    for key,value in pairs(list) do copy[key]=value end
-                    snapshot[npc]=copy
+            if invalidate then snapshot=invalidateOffer(previous,snapshot,npc,quest) end
+        end
+    end
+    return snapshot or previous
+end
+
+-- Revisit only the offers whose eligibility actually changed. Do not
+-- resurrect unrelated missing quests, or overwrite a newer conversation.
+local function recheckQualifications(previous,s)
+    local byGiver=A.Data and A.Data.byGiver
+    if not byGiver or not previous.questOffers then return end
+    local snapshot
+    for npc,list in pairs(s.questOffers) do
+        if previous.questOffers[npc]==list then
+            for _,q in ipairs(byGiver[npc] or {}) do
+                local offered=list[q.id]
+                local permitted=A.Eligibility.Qualifications(q,s)
+                if ((offered and not permitted) or (State.OfferMissing(list,q.id) and permitted)) and
+                    A.Eligibility.Qualifications(q,previous)~=permitted then
+                    snapshot=invalidateOffer(s.questOffers,snapshot,npc,q.id)
                 end
-                snapshot[npc][quest]=false
             end
         end
     end
@@ -112,12 +138,16 @@ local function recheckOffers(previous,id)
 end
 
 function State:QuestOffersEvent(event,changed)
+    if event=="PLAYER_LEVEL_UP" and type(changed)=="number" and A.Data and A.Data.byGiver then return end
     if offerResetEvents[event] then
         if self.questOffers and next(self.questOffers) then
             local scoped=event~="PLAYER_ENTERING_WORLD" and event~="PLAYER_LEVEL_UP" and
                 (not canaccessvalue or canaccessvalue(changed)) and type(changed)=="number"
-            self.questOffers=scoped and recheckOffers(self.questOffers,changed) or {}
-            self.questOffersRevision=(self.questOffersRevision or 0)+1
+            local updated=scoped and recheckOffers(self.questOffers,changed) or {}
+            if updated~=self.questOffers then
+                self.questOffers=updated
+                self.questOffersRevision=(self.questOffersRevision or 0)+1
+            end
         end
         return
     end
@@ -475,9 +505,12 @@ function State:Refresh(force, manual)
     s.dead = UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") or false
     self:Qualifications(s, A.Data and A.Data.requirements)
     local qualifications=qualificationKey(s)
-    if self.qualifications and self.qualifications~=qualifications and self.questOffers and next(self.questOffers) then
-        self.questOffersRevision=(self.questOffersRevision or 0)+1
-        self.questOffers=nil;s.questOffers=nil
+    if s.questOffers and (previous.level~=s.level or self.qualifications~=qualifications) then
+        local updated=recheckQualifications(previous,s)
+        if updated then
+            self.questOffersRevision=(self.questOffersRevision or 0)+1
+            self.questOffers,s.questOffers=updated,updated
+        end
     end
     -- Offer lists are copy-on-write. Avoid scanning every visited NPC for
     -- every failed eligibility check during the next full planning pass.

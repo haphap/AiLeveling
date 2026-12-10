@@ -114,7 +114,7 @@ test("原生接取标记跟随专业、声望、前置和对话，复用图钉�
     local id,npc=92189,265866
     B.Eligibility,B.State,B.indexReady,B.settings.pins=A.Eligibility,A.State,true,true
     assert(loadfile("Data/Questie.lua"))("AiLeveling",B)
-    B.Data.cache[id]={id=id,requiredSkill={164,225},campSkill=true,startedBy={{npc}}}
+    B.Data.cache[id]={id=id,requiredSkill={164,1},campSkill=true,startedBy={{npc}}}
     local s=F.State();B.state=s;s.skills[164]=54
     local pin={pinTemplate="QuestOfferPinTemplate",questID=id,shown=true}
     function pin:IsShown() return self.shown end
@@ -130,11 +130,12 @@ test("原生接取标记跟随专业、声望、前置和对话，复用图钉�
     B.char.paused=false;draw(false)
     s.questOffers={[npc]={[id]=true}};draw(true)
     s.skills[164]=300;s.questOffers={[npc]={}};draw(false)
-    s.questOffers={[npc]={partial=true}};draw(true)
-    s.skills[164]=nil;draw(true)
+    s.questOffers={[npc]={partial=true}};draw(false)
+    s.skills[164]=nil;draw(false)
     s.skills[164]=54;draw(false)
     local q=B.Data.cache[id]
     s.skills[164]=300;s.questOffers=nil
+    q.campSkill=nil
     q.requiredMinRep={72,3000};q.requiredMaxRep={72,9000}
     s.reputations[72]=2999;draw(false)
     s.reputations[72]=3000;draw(true)

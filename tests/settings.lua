@@ -142,9 +142,9 @@ test("区域统计下的地图和列表联动，按当前任务阶段更新位�
     p.scripts.OnClick(p);B.menu["已交付 · "..q[3].title].callback();eq(chosen,"详情")
     chart.legend[4].scripts.OnClick()
     assert(view.locations[7][1]:find("等级不足",1,true) and not view.locations[3])
-    q[2].requiredSkill={164,225};q[2].campSkill=true;B.state.skills[164]=54
+    q[2].requiredSkill={164,1};q[2].campSkill=true;B.state.skills[164]=54
     B.state.revision=B.state.revision+1;browser:Detail()
-    eq(#view.maps[1],1);eq(view.maps[1][1].quest.id,7)
+    eq(#view.maps[1],2);assert(view.locations[2][1]:find("发布者确认",1,true))
     B.state.questOffers={[8]={[2]=true}}
     B.state.revision=B.state.revision+1;browser:Detail();eq(#view.maps[1],2)
     q[2].requiredSkill,q[2].campSkill,B.state.questOffers=nil,nil,nil

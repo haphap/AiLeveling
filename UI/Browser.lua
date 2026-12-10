@@ -276,7 +276,7 @@ local function questEntry(choice,q,state,focused)
     if q and q.requiredSkill then
         local skill,rank=unpack(q.requiredSkill)
         local progress=" "..(state.skills[skill] or 0).."/"..rank
-        if q.campSkill then progress=progress.."（估计）" end
+        if q.campSkill then progress=" · 接取点数待确认" end
         meta[#meta+1]=skillName(skill)..progress
     end
     local statusKind=complete and "done" or status=="可交付" and "ready" or state.quests[id] and "active" or "accept"
@@ -404,9 +404,9 @@ function B:RegionCatalog()
     local data,state=A.Data,A.state
     if not A.indexReady or not data.byArea then return {} end
     local cache=self.regionCatalog
-    local incursions=A.Eligibility.IncursionKey(state)
+    local confirmedQuests=A.Eligibility.ConfirmedQuestKey(state)
     if cache and cache.index==data.byArea and cache.race==state.raceMask and cache.class==state.classMask
-        and cache.incursions==incursions then return cache.maps end
+        and cache.confirmedQuests==confirmedQuests then return cache.maps end
     local maps={}
     for area,ids in pairs(data.byArea) do
         local map=data.maps and data.maps[area]
@@ -415,7 +415,7 @@ function B:RegionCatalog()
             and not A.Dungeon.TaskPvP(nil,state,data,area) then
             for _,id in ipairs(ids) do
                 local q=data:GetQuest(id)
-                if q and not (q.taskFacts and q.taskFacts.hidden) and not A.Eligibility.UnconfirmedIncursion(id,state)
+                if q and not (q.taskFacts and q.taskFacts.hidden) and not A.Eligibility.UnconfirmedQuest(id,state)
                     and A.Eligibility.InMask(q.requiredRaces,state.raceMask)
                     and A.Eligibility.InMask(q.requiredClasses,state.classMask) then
                     local zone=maps[map]
@@ -432,7 +432,7 @@ function B:RegionCatalog()
             return a.id<b.id
         end)
     end
-    self.regionCatalog={index=data.byArea,race=state.raceMask,class=state.classMask,incursions=incursions,maps=maps}
+    self.regionCatalog={index=data.byArea,race=state.raceMask,class=state.classMask,confirmedQuests=confirmedQuests,maps=maps}
     return maps
 end
 
@@ -1212,7 +1212,7 @@ function B:Detail()
         if q and q.requiredSkill then
             local skill,rank=unpack(q.requiredSkill)
             if q.campSkill then
-                lines[#lines+1]=skillName(skill).."约 "..rank.." 点，接取条件以现场为准。"
+                lines[#lines+1]="需要"..skillName(skill).."，具体点数待确认。"
             else
                 lines[#lines+1]="需要 "..skillName(skill).." "..rank
             end

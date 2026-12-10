@@ -46,9 +46,9 @@
 
 2026-12-09，0.1.369-dev。按 QuestieDB 1.1.11 的接取点核对海加尔山地图 2482 西部（10.9–18.1，47.0–58.0），共 9 个发布者、25 项不同任务。以下条件仅用于补库中缺少的字段。已接任务沿用日志进度，NPC 现场提供任务时以对话为准。
 
-- 联盟的[修理成瘾](https://db.icy-veins.com/wow-forever/quests/91564)与[重返磨坊](https://db.icy-veins.com/wow-forever/quests/92189)排在「终结枯萎」92449 后。根据[工程学](https://www.wowhead.com/forever/quest=91564/itching-for-a-fixing#comments)和[锻造](https://www.wowhead.com/forever/quest=92189/back-to-the-grind#comments)的接取反馈，从 0.1.373-dev 起参照同营地制皮 90854、裁缝 95769 的 225 点估算推荐条件。两项实际接取点数仍待确认。部落的[穿针引线的解决之道](https://db.icy-veins.com/wow-forever/quests/95769)沿用库内裁缝要求，补上部落的「终结枯萎」95026。
-- 「重返磨坊」的发布者是特里格·铁手（265866，15.75，50.73）。旧逻辑在锻造 54 点时已显示可接。技能低于推荐值时，行程、区域页「未接取」筛选和世界地图接取标记同步收起。NPC 实际提供任务时解除估计限制。已接任务仍按日志指引，交付地点不变。
-- 「大厨上阵」的[联盟](https://www.wowhead.com/forever/quest=92433/now-were-cooking#comments)和[部落](https://www.wowhead.com/forever/quest=97119/now-were-cooking#comments)反馈未确定精确点数，暂用烹饪 225 估计。根据[任务链](https://db.icy-veins.com/wow-forever/quests/96674)和[玩家报到顺序](https://www.wowhead.com/forever/quest=96674/ewe-wandered-off#comments)，「迷途的羔羊」暂排在「最终之死」和「终结枯萎」均交付后。
+- 联盟的[修理成瘾](https://db.icy-veins.com/wow-forever/quests/91564)与[重返磨坊](https://db.icy-veins.com/wow-forever/quests/92189)排在「终结枯萎」92449 后。根据[工程学](https://www.wowhead.com/forever/quest=91564/itching-for-a-fixing#comments)和[锻造](https://www.wowhead.com/forever/quest=92189/back-to-the-grind#comments)的接取反馈，从 0.1.373-dev 起参照同营地制皮 90854、裁缝 95769 的 225 点估算推荐条件。0.1.375-dev 已撤销这一估算门槛。两项实际接取点数仍待确认。部落的[穿针引线的解决之道](https://db.icy-veins.com/wow-forever/quests/95769)沿用库内裁缝要求，补上部落的「终结枯萎」95026。
+- 「重返磨坊」的发布者是特里格·铁手（265866，15.75，50.73）。旧逻辑在锻造 54 点时已显示可接。0.1.375-dev 起，已学锻造可在区域页主动查看发布人并看到「待确认」。NPC 明确提供后，才进入普通行程及可接标记。已接任务仍按日志指引，交付地点不变。
+- 「大厨上阵」的[联盟](https://www.wowhead.com/forever/quest=92433/now-were-cooking#comments)和[部落](https://www.wowhead.com/forever/quest=97119/now-were-cooking#comments)反馈未确定精确点数，0.1.373–0.1.374 曾用烹饪 225 估计，0.1.375-dev 起改为等待现场确认。根据[任务链](https://db.icy-veins.com/wow-forever/quests/96674)和[玩家报到顺序](https://www.wowhead.com/forever/quest=96674/ewe-wandered-off#comments)，「迷途的羔羊」暂排在「最终之死」和「终结枯萎」均交付后。
 - [野鸡](https://www.wowhead.com/forever/quest=96601/cluck-cluck#comments)需要先用 /chicken 触发，看到真实任务后才标可接。「远离此地」在战争精英出现前标注击败士兵的触发区。
 - NPC 的普通对话与纯任务列表都可更新接取点。完整空列表只撤销该发布者的接取点，任务详情单独补入，读取中途失败保留上次完整列表。
 
@@ -92,3 +92,25 @@
 - 302 种任务材料的专业对应关系均经客户端 1.60.1.70862 的 [SpellEffect](https://wago.tools/db2/SpellEffect/csv?build=1.60.1.70862&locale=zhCN) 创建物品效果与 [SkillLineAbility](https://wago.tools/db2/SkillLineAbility/csv?build=1.60.1.70862&locale=zhCN) 的法术与专业编号连接核对。另参考 DaylightRecipes 的 [ForeverDB.app](https://foreverdb.app/) 1.60.1.70888 配方快照。提示只描述专业来源，不假定角色拥有配方。
 
 复核用 `tools/check_quest_markers.lua`，沿用 `tools/quest_runtime.lua` 参数，另传第七个参数为本版本原生地图 ID 的逗号分隔列表。第八个参数传 `manual` 时依次指定每个任务，省略时检查自动定位。没有坐标时保留未定位、条件、所属区域或副本，避免将区域中心作为精确目标。现场接取仍需满足阵营、前置、角色阶段及 NPC 实际提供状态。
+
+## 0.1.375-dev 按实际操作和独立位置记录复核
+
+使用 QuestieDB 1.1.12 的 6,111 项任务和 120 项仅缓存任务，逐一导出接取、目标、交付及未拆分步骤。合计 20,179 步，按联盟和部落的九职业分别执行自动安排和指定查找。[Efficient Games 的 Forever 观察数据](https://github.com/JIVESCORP/eg-link-output-wowf/tree/af8630288080eb3b65c1f131ed19fe21afec1a98/data/wowf)覆盖 19 个客户端构建。任务定义取自 1.60.1.71309。按任务和目标编号、顺序、类型与数量匹配进度，按任务、接取或交付阶段、实体类型和编号匹配联系人。
+
+| 每步在各配置和查找模式中取得的最高位置证据 | 步数 |
+|---|---:|
+| 有对应目标的玩家进度记录，距离指引点不超过 75 码 | 1,099 |
+| 有该 NPC 或物件的发布或交付记录，同时有该实体在 75 码内的位置记录 | 4,650 |
+| 至少有一处数据库指引点，缺少匹配样本或地图比例 | 9,017 |
+| 所有导出结果均无独立导航点，或与可用样本有位置分歧 | 5,413 |
+
+3,460 步在不同模式或配置间证据等级不同。75 码用于匹配玩家记录，活动区、巡逻和触发区仍按范围解释。联系人位置和对话来自分别汇总的记录，无法推知某个角色在此时可接该任务。制作、邮件、开包和部分副本操作本身没有固定地图点。
+
+**上次的 835 条缺口**中，314 条已补明操作方式或排除默认推荐，521 条仍缺充分来源。其中 344 条属于 120 个仅缓存任务。10 份客户端任务扫描中能读取这 120 个编号的文本，现场记录中没有相应的接取、目标进度或交付。168 条属于其他来源未明的步骤，另有 9 条属于物品触发步骤。「黑盒子」的旧资料提供了掉落线索，暂不标固定点。
+
+- 「重返磨坊」的[职业、等级及发布人](https://wowfwiki.com/wiki/Back_to_the_Grind)可交叉核对。专业点数不足以确认 NPC 当前提供该任务。默认地图和行程都等现场对话，主动查看区域能看到发布人和待核原因。已接和可交付按任务日志处理。相同规则适用于缺少实证点数的工程和烹饪任务，库中已有明确专业门槛的任务沿用原值。
+- 64 个经典套装任务编号与[无限版任务链](https://www.wowhead.com/forever/guide/tier-05-dungeon-set-2-quest-locations-rewards)职业、阵营及步骤逐项匹配。旧编号无 NPC 刷新点或现场领取记录，现默认采用无限版编号。例如联盟德鲁伊的「热心的建议」采用 84147，旧编号 8905 只在真实日志或 NPC 对话确认后启用。部落的「伯德雷的不幸」9032 在其他清单仍有记载，本次保留。
+- 259 个来源不明的触发物品中，250 项已补明获取方式。包括 149 份[世界掉落或交易的工匠文书](https://www.wowhead.com/forever/guide/professions/craftsmans-writs-overview-recipes-rewards)、72 种开包结果（包括[密封的工匠文书](https://wowforever.gg/en/atlas/knowledge/items/sealed-craftsman-s-writ-i22568/)）、10 种合成或解译、2 项装箱标签、2 项商人购买、6 项与前序任务相关、8 项具名但无固定坐标的来源，以及「布莱恩·铜须的信」的多物品来源。手动查找时显示可定位的来源，持有真正的触发物品后改为就地使用。
+- 10 个合成或解译结果从客户端 1.60.1.70862 的 SpellEffect 创建物品、ItemEffect 使用效果和 ItemXItemEffect 输入物品关联得到。两阵营的货运标签另由任务原文确认。任务奖励匹配物品编号，未根据任务名推断掉落。检查了 482 个原近似位置，141 个在 75 码内有对应样本、37 个样本更远、303 个无匹配样本，另有 1 个仅缓存点。保留近似标识。
+
+复核脚本为 `tools/audit_quest_positions.py`。依次传入 `check_quest_markers.lua` 自动和手动的 TSV 目录、按客户端构建分目录的观察记录、地图比例表和输出 CSV 路径。同一步在不同配置返回不同坐标时，CSV 分行保留。

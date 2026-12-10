@@ -107,7 +107,11 @@ test("梦魇入侵只认实接和现场可接，旧区域规划不被活动任�
     for _,id in ipairs({81716,81730,81768,81786,81874,81986,82068,84011,84012,84013,84014,84015,84016}) do
         assert(not A.Eligibility.Check(F.Quest(id),s,B.Data))
     end
-    assert(not A.Eligibility.UnconfirmedIncursion(81944,s))
+    assert(A.Eligibility.UnconfirmedQuest(8905,s) and not A.Eligibility.UnconfirmedQuest(84147,s))
+    s.questOffers={[11]={[8905]=true}};assert(not A.Eligibility.UnconfirmedQuest(8905,s))
+    s.questOffers=nil;s.quests[8905]={ready=true};assert(not A.Eligibility.UnconfirmedQuest(8905,s))
+    s.quests[8905]=nil
+    assert(not A.Eligibility.UnconfirmedQuest(81944,s))
     for _,id in ipairs({81748,81818,81862,84010,84017,92698}) do
         assert(A.Eligibility.Check(F.Quest(id),s,B.Data))
     end

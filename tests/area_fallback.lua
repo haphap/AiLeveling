@@ -45,6 +45,24 @@ test("物品触发任务仅在指定查找时指向掉落来源，已持有时�
     stages=B.TaskGuide.Stages(q,s,d,{kind="objective"})
     eq(stages[1].kind,"objective");eq(stages[1].targetId,100)
 end)
+test("容器、商人和备选触发物品按来源提示，背包道具优先",function()
+    local B,q,s,rows,npcs=fixture()
+    local d=B.Data
+    s.quests,s.bags={},{}
+    rows.startedBy={[3]={101,100}}
+    npcs[6].spawns={[12]={{31,42}}}
+    local items={[101]={name="密信",itemDrops={110}},[110]={name="密封包裹"},
+        [100]={name="申请书",vendors={6}}}
+    d.db.Item.Get=function(id,k) return items[id] and items[id][k] end
+    local p,_,item=d:Target(q,s)
+    eq(p,nil);assert(item.text:find("密封包裹",1,true))
+    s.bags[110]=1
+    p,_,item=d:Target(q,s);eq(p,nil);assert(not item.held and item.text:find("打开背包中的",1,true))
+    s.locked=q.id
+    p,_,item=d:Target(q,s);eq(p.entityId,6);eq(item.id,100);assert(item.text:find("购买",1,true))
+    s.bags[100]=1
+    p,_,item=d:Target(q,s);eq(p.startItemId,100);assert(item.held)
+end)
 test("制作材料不借用副本归属或流动商人位置，剥皮技能足够才给出生物坐标",function()
     local B,q,s,rows,npcs=fixture()
     local d=B.Data
@@ -206,7 +224,7 @@ test("超级清洁器共用前置，长者之野按营地进度、专业与实�
     local function check(id) return A.Eligibility.Check(D:GetQuest(id),s,D) end
     for _,id in ipairs({92433,97119}) do
         s.skills[185]=224;assert(not check(id))
-        s.skills[185]=225;assert(check(id))
+        s.skills[185]=225;assert(not check(id));assert(not A.Eligibility.OfferBlocked(D:GetQuest(id),s,D,true))
     end
     s.skills={}
     assert(check(95027) and not check(96601) and not check(96674))
@@ -214,9 +232,11 @@ test("超级清洁器共用前置，长者之野按营地进度、专业与实�
     s.completed={}
     for id,skill in pairs({[91564]=202,[92189]=164}) do
         s.skills[skill]=300;assert(not check(id))
-        s.completed[92449]=true;assert(check(id))
-        for _,rank in ipairs({1,54,224,225}) do
-            s.skills[skill]=rank;eq(check(id),rank>=225)
+        s.completed[92449]=true;assert(not check(id))
+        for _,rank in ipairs({1,54,224,225,300}) do
+            s.skills[skill]=rank;assert(not check(id))
+            assert(A.Eligibility.OfferBlocked(D:GetQuest(id),s,D))
+            assert(not A.Eligibility.OfferBlocked(D:GetQuest(id),s,D,true))
         end
         s.skills[skill]=nil;assert(not check(id))
         s.completed[92449]=nil

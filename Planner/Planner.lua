@@ -513,7 +513,7 @@ local function regionChoices(target,state,data,options)
         local q=data:GetQuest(id,state)
         local live=state.quests[id]
         -- Old region selections may include event IDs absent in the current database.
-        if not q and not state.completed[id] and not A.Eligibility.UnconfirmedIncursion(id,state) then
+        if not q and not state.completed[id] and not A.Eligibility.UnconfirmedQuest(id,state) then
             remaining=remaining+1
             reason=reason or "任务资料待确认"
         elseif q and not state.completed[id] and not A.Eligibility.Closed(q,state) and

@@ -16,7 +16,7 @@ function S:Snapshot(state)
     state.skipped={}
     for questId,value in pairs(A.char.skipped) do state.skipped[questId]=value end
     local id=A.char.locked
-    if id and A.Eligibility and A.Eligibility.UnconfirmedIncursion(id,state) then
+    if id and A.Eligibility and A.Eligibility.UnconfirmedQuest(id,state) then
         A.char.locked,state.locked,id=nil,nil,nil
     end
     local q=id and A.Data:GetQuest(id)
