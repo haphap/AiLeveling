@@ -1193,12 +1193,22 @@ function UI:SizeDetails()
         local sw,sh=UIParent:GetWidth(),UIParent:GetHeight()
         local margin=2*metrics.guidePadding
         -- Keep the two settings columns and the sidebar usable even on small screens.
-        local scale=math.min(self:WindowScale(),sw/(960+margin),sh/(560+margin))
+        local defaultW=A.defaults and A.defaults.detailWidth or 1280
+        local defaultH=A.defaults and A.defaults.detailHeight or 800
+        local wantedW,wantedH=A.settings.detailWidth or defaultW,A.settings.detailHeight or defaultH
+        local standard=wantedW==defaultW and wantedH==defaultH
+        local minHeight=standard and 600 or 560
+        local scale=math.min(self:WindowScale(),sw/(960+margin),sh/(minHeight+margin))
         local width=math.max(960,math.floor(sw/scale)-margin)
         local height=math.max(560,math.floor(sh/scale)-margin)
         frame:SetScale(scale)
         frame:SetResizeBounds(960,560,width,height)
-        frame:SetSize(math.min(A.settings.detailWidth or 1260,width),math.min(A.settings.detailHeight or 660,height))
+        if standard then
+            local fit=math.min(1,width/wantedW,height/wantedH)
+            frame:SetSize(math.floor(wantedW*fit+.5),math.floor(wantedH*fit+.5))
+        else
+            frame:SetSize(math.min(wantedW,width),math.min(wantedH,height))
+        end
     end
     if self.sidebar then self.sidebar:SetHeight(frame:GetHeight()) end
     return frame:GetWidth()

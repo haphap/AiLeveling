@@ -216,6 +216,18 @@ test("详细面板各页共享拖动调整的尺寸，浏览内容为关闭按�
     B.State.Status,B.Eligibility=A.State.Status,A.Eligibility
     U.Chains.viewport.SetHorizontalScroll=function() end
     assert(loadfile("Planner/Chains.lua"))("AiLeveling",B)
+    local legacy={detailWidth=1260,detailHeight=660}
+    B:NormalizeSettings(legacy);eq(legacy.detailWidth,1280);eq(legacy.detailHeight,800)
+    legacy.detailWidth,legacy.detailHeight=1260,660
+    B:NormalizeSettings(legacy);eq(legacy.detailWidth,1260);eq(legacy.detailHeight,660)
+    local custom={detailWidth=1260,detailHeight=690}
+    B:NormalizeSettings(custom);eq(custom.detailWidth,1260);eq(custom.detailHeight,690)
+    for _,size in ipairs({{1920,1080},{1024,768},{1440,600},{800,480}}) do
+        UIParent:SetSize(size[1],size[2]);U:SizeDetails()
+        assert(math.abs(U.details:GetWidth()-1.6*U.details:GetHeight())<=1)
+        assert(U.details:GetWidth()*U.details.scale<=size[1] and U.details:GetHeight()*U.details.scale<=size[2])
+    end
+    UIParent:SetSize(1920,1080)
     U.details:Show();U:SelectTab(10)
     local grip=U.detailResize
     B.settings.lockWindow=true;grip.scripts.OnMouseDown(grip,"LeftButton");eq(U.details.sizing,nil)

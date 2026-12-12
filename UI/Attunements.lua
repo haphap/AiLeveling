@@ -49,6 +49,7 @@ function B:AccessDetail(e)
     local scale=A.UI:FontScale()
     local gap=A.UI.metrics.gap*scale
     if not self.accessBar then
+        self.accessSteps={}
         self.accessBar=CreateFrame("Frame",nil,self.infoChild)
         local fill=self.accessBar:CreateTexture(nil,"ARTWORK")
         fill:SetPoint("LEFT");fill:SetColorTexture(unpack(A.UI.colors.gold))
@@ -66,19 +67,35 @@ function B:AccessDetail(e)
     self.accessBar.fill:SetSize(math.max(1,self.info:GetWidth()*p.count/p.total),self.accessBar:GetHeight())
     self.accessBar.fill:SetShown(p.count>0);self.accessBar:Show()
     local lines={g.note}
-    if p.hint then lines[#lines+1]=p.hint
-    elseif p.next and not g.closed and A.state.completionKnown then
-        lines[#lines+1]="|cff"..A.UI.hex.gold.."下一步|r   "..(p.next.id and p.status.."「"..p.next.title.."」" or p.next.title)
-    end
-    for i,row in ipairs(p.rows) do
-        if showHistory or not row.done then
-            local tint=row.done and A.UI.hex.muted or row==p.next and A.UI.hex.gold or A.UI.hex.blue
-            local title=row.id and ("|Hquest:"..row.id..":0|h"..row.title.."|h") or row.title
-            lines[#lines+1]=("|cff%s%02d   %s|r   %s"):format(tint,i,title,row.status)
-        end
-    end
+    if p.hint then lines[#lines+1]=p.hint end
+    local width=self.info:GetWidth()
     top=top+self.accessBar:GetHeight()+2*gap
     self.detail:SetParent(self.infoChild);self.detail:ClearAllPoints();self.detail:SetPoint("TOPLEFT",0,-top)
-    A.UI:FlowText(self.detail,table.concat(lines,"\n\n"),self.info:GetWidth())
-    self.infoChild:SetHeight(top+self.detail:GetStringHeight()+gap)
+    A.UI:FlowText(self.detail,table.concat(lines,"\n\n"),width)
+    top=top+self.detail:GetStringHeight()+2*gap
+
+    local statusWidth=64*scale
+    local visible=0
+    for i,row in ipairs(p.rows) do
+        if showHistory or not row.done then
+            visible=visible+1
+            local line=self.accessSteps[visible]
+            if not line then
+                line={title=A.UI:Text(self.infoChild,"body"),status=A.UI:Text(self.infoChild,"guideLabel")}
+                line.status:SetJustifyH("RIGHT")
+                self.accessSteps[visible]=line
+            end
+            local tint=row.done and A.UI.colors.muted or row==p.next and A.UI.colors.gold or A.UI.colors.blue
+            local title=row.id and ("|Hquest:"..row.id..":0|h"..row.title.."|h") or row.title
+            line.title:SetTextColor(unpack(tint));line.title:SetPoint("TOPLEFT",0,-top)
+            local current=row==p.next and not p.hint and not g.closed and A.state.completionKnown
+            line.title:SetWidth(width-statusWidth-gap)
+            line.title:SetText(("%02d   %s%s"):format(i,current and "下一步 · " or "",title))
+            line.status:SetTextColor(unpack(row==p.next and tint or A.UI.colors.muted))
+            line.status:SetPoint("TOPRIGHT",0,-top);line.status:SetWidth(statusWidth);line.status:SetText(current and p.status or row.status)
+            line.title:Show();line.status:Show()
+            top=top+math.max(A.UI.metrics.hit*scale,line.title:GetStringHeight(),line.status:GetStringHeight())+1.5*gap
+        end
+    end
+    self.infoChild:SetHeight(top+gap)
 end

@@ -574,12 +574,13 @@ function B:Refresh(mode,reuse,opening)
         summary="没有匹配的"..(({[4]="地下城",[10]="练级区域"})[mode] or "任务")
     end
     self.summary:SetText(summary)
+    local frameWidth=A.UI.details:GetWidth()-metrics.detailInset-metrics.guidePadding
     local listWidth=mode==4 and math.min(184,math.max(156,156*scale)) or 256
+    if mode==12 then listWidth=math.max(210,math.min(320,math.floor(frameWidth*.29))) end
     self.directoryFill:SetWidth(listWidth+2*metrics.guidePadding)
     self.summary:SetWidth(listWidth)
     local headingHeight=A.UI.detailHeading:GetStringHeight()
     A.UI:LayoutDetailRule(listWidth,headingHeight)
-    local frameWidth=A.UI.details:GetWidth()-metrics.detailInset-metrics.guidePadding
     local frameHeight=A.UI.details:GetHeight()-metrics.guidePadding-metrics.bottom
     if modeChanged or self.layoutScale~=scale or self.layoutHeadingHeight~=headingHeight or
         self.frame:GetWidth()~=frameWidth or self.frame:GetHeight()~=frameHeight then
@@ -1049,7 +1050,10 @@ function B:Detail()
     for _,box in ipairs(self.questKPIs or {}) do box:Hide() end
     local e=self.selected
     self.hero:Hide()
-    if self.accessBar then self.accessBar:Hide();self.accessCaption:Hide() end
+    if self.accessBar then
+        self.accessBar:Hide();self.accessCaption:Hide()
+        for _,line in ipairs(self.accessSteps) do line.title:Hide();line.status:Hide() end
+    end
     if self.closeDivider then self.closeDivider:Hide() end
     self.title=e and e.dungeon and self.dungeonTitle or self.pageTitle
     self.dungeonTitle:SetShown(self.title==self.dungeonTitle)

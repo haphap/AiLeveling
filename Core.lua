@@ -5,13 +5,17 @@ A.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata
 A.defaults = { minutes = 60, dungeons = true, role = "DAMAGER",
     scale = 1, alpha = 0.94, arrow = true, pins = true, items = true, highlight = true, worldHighlight = true, scanRares = true,
     combatFold = true, learn = true, waitMinutes = 10, damageStyle = "auto",
-    fontScale=1,density="normal",lockWindow=false,trackerDocked=true,trackerWidth=0,trackerHeight=0,detailWidth=1260,detailHeight=660,routes=true,minimapPins=true,mapTaskScope="all",waypointUI=true,maxSoulShards=100,
+    fontScale=1,density="normal",lockWindow=false,trackerDocked=true,trackerWidth=0,trackerHeight=0,detailWidth=1280,detailHeight=800,detailSizeVersion=2,routes=true,minimapPins=true,mapTaskScope="all",waypointUI=true,maxSoulShards=100,
     backgroundStyle="default",trackerTransparency=6,hudTransparency=6,detailTransparency=20,
     partySync=true,autoShareQuests=false,partyAnnouncements=false,dangerMap=true,emergency=true,markTargets=true,
     distanceUnits="yards",transportHints=true,quantity=true,missingChecks=true,rewardAdvice=true,sound=false,gearPreference="nearby",autoAccept=true,autoTurnIn=true,autoGossip=true,autoTaxi=true,autoTrain=true,autoBind=true,autoSellJunk=false,targets=true,levelingStats=true }
 A.jobs, A.dirty, A.requestedItems = {}, false, {}
 
 function A:NormalizeSettings(settings)
+    if settings.detailSizeVersion~=2 and settings.detailWidth==1260 and settings.detailHeight==660 then
+        settings.detailWidth,settings.detailHeight=nil,nil
+    end
+    settings.detailSizeVersion=2
     settings.accent=nil
     if settings.mode=="fast" then settings.gearPreference="xp" end
     settings.mode=nil

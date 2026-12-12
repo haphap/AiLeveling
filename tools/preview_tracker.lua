@@ -637,6 +637,13 @@ if A.previewTab then
     if accessPreview then
         local b=A.UI.Browser
         assert(b.accessBar:IsShown() and b.selected.progress.next.step.item==11446)
+        local first=b.accessSteps[1]
+        assert(first.title:GetText():find("10   下一步",1,true) and first.status:GetText()=="待取得")
+        assert(first.title:GetWidth()+first.status:GetWidth()<b.info:GetWidth())
+        b.buttons[3].run()
+        assert(first.title:GetText():find("01   ",1,true) and b.accessSteps[17].status:IsShown())
+        b.buttons[3].run()
+        assert(not b.accessSteps[9].title:IsShown() and not b.accessSteps[9].status:IsShown())
     elseif dungeonPreview then
         local browser=A.UI.Browser
         local view=browser.dungeonDetail
