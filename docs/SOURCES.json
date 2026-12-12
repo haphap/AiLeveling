@@ -1,4 +1,11 @@
 {
+  "attunements": {
+    "edition": "World of Warcraft: Forever",
+    "catalog": "https://github.com/Polestar-Guides/polestar/blob/0201ee75f0564ed2a24792799c2e3c151cdb4b44/data/codex/attunements.json",
+    "raid_launch": "https://wow.blizzard.cn/news/24303009/index.html",
+    "mallet": "https://wowbocho.com/forever/dungeon/zulfarrak/",
+    "scope": "20 faction-specific access, shortcut and summon records. Quest, NPC and item identifiers checked against QuestieDB. Chinese instructions and UI implemented independently."
+  },
   "research_date": "2026-11-08",
   "target": {
     "product": "Forever",

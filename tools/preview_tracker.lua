@@ -111,7 +111,8 @@ local function widget(kind,parent)
         "SetFrameStrata","SetVerticalScroll","SetFontObject","SetMultiLine","SetAutoFocus","SetTextInsets","SetNumeric","SetMaxLetters","ClearFocus","SetFocus","HighlightText","RegisterForClicks","SetAttribute","SetScale","SetDesaturated","SetCooldown","ClearModel","SetCreature","Clear"}) do w[name]=function() end end
     return w
 end
-local dungeonPreview=arg[1]=="dungeon"
+local accessPreview=arg[1]=="attunements"
+local dungeonPreview=arg[1]=="dungeon" or accessPreview
 local planPreview=arg[1]=="plan"
 local regionDetail=arg[1]=="region-detail"
 local dungeonHUD=arg[1]=="dungeon-hud"
@@ -614,8 +615,29 @@ if A.previewTab then
     if dungeonPreview then assert(loadfile("UI/DungeonMap.lua"))("AiLeveling",A) end
     A.UI.Dungeon.selected=A.previewSelected
     if A.previewRegion then A.UI.Browser.selection[10]=A.previewRegion end
+    if accessPreview then
+        for _,file in ipairs({"Data/Attunements.lua","Planner/Attunements.lua","UI/Attunements.lua"}) do
+            assert(loadfile(file))("AiLeveling",A)
+        end
+        A.state.level,A.state.completionKnown=58,true
+        A.state.completed={[4182]=true,[4183]=true,[4184]=true,[4185]=true,[4186]=true,
+            [4223]=true,[4224]=true,[4241]=true,[4242]=true}
+        local names={[4182]="黑龙的威胁",[4241]="温德索尔元帅",[4242]="被遗弃的希望",
+            [4264]="弄皱的便笺",[4282]="一丝希望",[4322]="冲破牢笼！",[6402]="集合在暴风城",
+            [6403]="潜藏者",[6501]="巨龙之眼",[6502]="龙火护符"}
+        for _,id in ipairs({4183,4184,4185,4186,4223,4224}) do names[id]="真正的主人" end
+        local previous=A.Data.GetQuest
+        function A.Data:GetQuest(id,...)
+            if names[id] then return {id=id,title=names[id],requiredLevel=50} end
+            return previous(self,id,...)
+        end
+        A.UI.Browser.selection[12]="onyxia-a";A.previewTab=12
+    end
     if A.previewTab=="quest" then A.UI:QuestClick(12,"LeftButton") else A.UI:SelectTab(A.previewTab) end
-    if dungeonPreview then
+    if accessPreview then
+        local b=A.UI.Browser
+        assert(b.accessBar:IsShown() and b.selected.progress.next.step.item==11446)
+    elseif dungeonPreview then
         local browser=A.UI.Browser
         local view=browser.dungeonDetail
         assert(view:IsShown() and not browser.detail:IsShown())

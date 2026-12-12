@@ -432,10 +432,10 @@ function State.Group(s)
 end
 
 function State.RouteFocus(s,stop)
-    if s.locked or s.taskBatch or s.regionTarget or s.gearTarget or stop or s.inInstance or s.dead then
+    if s.attunement or s.locked or s.taskBatch or s.regionTarget or s.gearTarget or stop or s.inInstance or s.dead then
         return table.concat({s.locked or "",s.taskBatch and s.taskBatch.id or "",s.gearTarget or "",
             stop and stop.kind or "",stop and stop.npcId or "",stop and stop.taxiId or "",stop and stop.learnKey or "",
-            s.inInstance and (s.instanceId or "instance") or "",s.dead and "dead" or "",s.regionTarget and s.regionTarget.map or ""},":")
+            s.inInstance and (s.instanceId or "instance") or "",s.dead and "dead" or "",s.regionTarget and s.regionTarget.map or "",s.attunement or ""},":")
     end
 end
 
@@ -683,6 +683,7 @@ function State:Refresh(force, manual)
         fingerprint[#fingerprint+1]=A.CombatXP.Snapshot(s)
     end
     if A.Services then fingerprint[#fingerprint+1]=A.Services:Snapshot(s) end
+    if A.Attunements then fingerprint[#fingerprint+1]=A.Attunements.Snapshot(s) end
     s.routeFocus=State.RouteFocus(s,s.serviceStop)
     s.objectiveGains=gains or s.routeFocus==previous.routeFocus and previous.objectiveGains or nil
     for kind, sample in pairs(A.char.samples) do

@@ -1028,7 +1028,7 @@ function UI:Create()
     brandRule:SetSize(side:GetWidth()-24,1)
     brandRule:SetColorTexture(unpack(colors.line))
     local pages={
-        {10,"练级区域","location"}, {4,"地下城","entry"}, {9,"职业任务","class"},
+        {10,"练级区域","location"}, {4,"地下城","entry"}, {12,"开门任务","chain"}, {9,"职业任务","class"},
         {8,"专业任务","profession"}, {11,"坐骑任务","mount"},
         {2,"任务链","chain"}, {7,"附近服务","talk","附近服务"}, {5,"设置","settings"}, {6,"运行数据","xp","运行数据"},
     }

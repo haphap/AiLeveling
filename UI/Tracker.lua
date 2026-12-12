@@ -1004,7 +1004,7 @@ function UI:TrackerMenu(owner)
         local label,change,canIgnore=self.QuestDeferral(id)
         if label then menu:CreateButton(label,function() change(A.Selection,id) end) end
         if canIgnore then menu:CreateButton("忽略此任务",function() A.Selection:Skip(id,true) end) end
-        if A.char.taskBatch or A.char.regionTarget or A.char.locked or A.char.gearTarget then
+        if A.char.attunement or A.char.taskBatch or A.char.regionTarget or A.char.locked or A.char.gearTarget then
             menu:CreateButton(A.char.taskBatch and "返回正常练级" or "恢复自动安排",function()
                 local ok,why=A.Selection:Automatic();if not ok then A:Message(why) end
             end)
@@ -2109,7 +2109,7 @@ function UI:RenderTracker(along)
     local goal=plan.fallback
     local outside=region and goal and goal.questId and goal.position and goal.position.map~=region.map
     local label=outside and (plan.preparingQuest and "跨区前置" or goal.kind=="turnin" and "跨区交付" or "跨区任务") or "区域规划"
-    local focusLabel=region and (label.." · "..region.title) or plan.taskBatch and plan.preparingQuest and "副本前置" or "当前追踪"
+    local focusLabel=state.attunement and "开门指引" or region and (label.." · "..region.title) or plan.taskBatch and plan.preparingQuest and "副本前置" or "当前追踪"
     local prerequisite=self.DungeonPrerequisite(model.questId,state)
     if prerequisite and not A.char.paused then
         focusLabel=region and not A.Navigation.manual and (focusLabel.."\n"..prerequisite) or prerequisite
@@ -3324,7 +3324,7 @@ end
 function UI:DungeonTrackerModel(state,action)
     local tracker=self.tracker
     local dungeon=state.inInstance and A.DungeonCatalog and A.DungeonCatalog.entries["reference:"..tostring(state.instanceId)]
-    if not state.inInstance or not (dungeon or state.instanceType=="party" or state.instanceType=="raid") then
+    if state.attunement or not state.inInstance or not (dungeon or state.instanceType=="party" or state.instanceType=="raid") then
         if tracker.instanceRoster then
             tracker.currentScroll:SetVerticalScroll(tracker.instanceRoster.outdoorScroll)
             tracker.instanceRoster=nil

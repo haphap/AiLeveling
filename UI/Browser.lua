@@ -496,7 +496,7 @@ function B:Refresh(mode,reuse,opening)
     self.searchHint:SetShown(not focused and (not self.query or self.query==""))
     self.directoryFill:SetShown(mode==4)
     self.list:SetShown(not focused);self.divider:SetShown(not focused)
-    local hasStatusFilters=not focused and mode~=4 and mode~=10
+    local hasStatusFilters=not focused and mode~=4 and mode~=10 and mode~=12
     for _,btn in ipairs(self.statusFilters) do
         if hasStatusFilters then A.UI:MarkChoice(btn,self.statusFilter==btn.filterKey) end
     end
@@ -532,6 +532,7 @@ function B:Refresh(mode,reuse,opening)
     if reuse then rows=self.entries
     elseif mode==4 then rows=self:DungeonRows()
     elseif mode==10 then rows=self:RegionRows()
+    elseif mode==12 then rows=self:AccessRows()
     else
         if mode==11 then self:IndexMounts() end
         rows=self:TaskRows(mode)
@@ -542,7 +543,7 @@ function B:Refresh(mode,reuse,opening)
         local filtered={}
         for _,row in ipairs(rows) do
             local id=row.questId
-            if row.title:lower():find(self.query,1,true) or id and tostring(id):find(self.query,1,true) then filtered[#filtered+1]=row end
+            if (row.title.." "..(row.searchText or "")):lower():find(self.query,1,true) or id and tostring(id):find(self.query,1,true) then filtered[#filtered+1]=row end
         end
         rows=filtered
     end
@@ -566,7 +567,7 @@ function B:Refresh(mode,reuse,opening)
     for i,row in ipairs(rows) do if row.key==key then selectedIndex=i;break end end
     local previousKey=self.selected and self.selected.key
     self.selected=rows[selectedIndex]
-    local summary=#rows..(mode==10 and " 个练级区域" or mode==4 and " 个地下城" or " 项任务")
+    local summary=#rows..(mode==10 and " 个练级区域" or mode==4 and " 个地下城" or mode==12 and " 项门禁与钥匙" or " 项任务")
     if mode==10 and #rows==0 and #self.entries==0 then
         summary=A.error and "区域资料不可用" or not A.indexReady and "正在载入区域目录…" or "暂无区域资料"
     elseif #rows==0 and self.query and self.query~="" then
@@ -589,7 +590,7 @@ function B:Refresh(mode,reuse,opening)
         local searchHeight=math.max(metrics.button,math.ceil(metrics.hit*scale))
         self.search:ClearAllPoints();self.search:SetPoint("TOPLEFT",0,-searchY);self.search:SetSize(listWidth,searchHeight)
         self.searchHint:ClearAllPoints();self.searchHint:SetPoint("LEFT",self.search,"LEFT",A.UI.daylight and 26 or 10,0)
-        self.searchHint:SetText(({[4]="搜索地下城名称",[10]="搜索区域名称"})[mode] or "搜索任务名称或编号")
+        self.searchHint:SetText(({[4]="搜索地下城名称",[10]="搜索区域名称",[12]="搜索副本、钥匙或用途"})[mode] or "搜索任务名称或编号")
         local filterY=searchY+searchHeight+metrics.gap
         local filterH=math.ceil(22*scale)
         local chipW=math.floor((listWidth-3*4)/4)
@@ -715,7 +716,7 @@ function B:DrawRows(offset)
                 row.pillBg:Hide();row.pill:Hide()
             end
             row.text:SetWidth(math.max(1,width-inset-pad-(pillW>0 and pillW+6*scale or 0)))
-            row.text:SetText(entry.questId and A.UI.QuestName(entry.title,entry.dimmed) or entry.title)
+            row.text:SetText(entry.questId and A.UI.QuestName(entry.title,entry.dimmed) or entry.dimmed and color(muted,entry.title) or entry.title)
             local choice=entry.choice
             local level=entry.questId and ((A.state.quests[entry.questId] or {}).level or (entry.q or {}).questLevel or choice and choice.level)
             row.levelBg:SetShown(level~=nil and level>0)
@@ -1048,13 +1049,14 @@ function B:Detail()
     for _,box in ipairs(self.questKPIs or {}) do box:Hide() end
     local e=self.selected
     self.hero:Hide()
+    if self.accessBar then self.accessBar:Hide();self.accessCaption:Hide() end
     if self.closeDivider then self.closeDivider:Hide() end
     self.title=e and e.dungeon and self.dungeonTitle or self.pageTitle
     self.dungeonTitle:SetShown(self.title==self.dungeonTitle)
     self.pageTitle:SetShown(self.title==self.pageTitle)
     local quest=e and e.choice
     local regionPage=e and self.mode==10
-    local headerActions=e and (e.dungeon or regionPage)
+    local headerActions=e and (e.dungeon or regionPage or e.guide)
     local actionParent=quest and self.questFooter or headerActions and self.questHeader or self.infoChild
     for _,button in ipairs(self.buttons) do
         if button:GetParent()~=actionParent then button:SetParent(actionParent) end
@@ -1124,6 +1126,11 @@ function B:Detail()
     if not e and self.mode==10 and #self.entries==0 then
         lines[1]=A.error
     elseif not e then lines[1]=self.query and self.query~="" and "清空搜索或换一个关键词。" or "角色状态更新后，相关内容会显示在这里。"
+    elseif e.accessNote then
+        lines={color(gold,e.accessNote.kind),e.accessNote.note}
+    elseif e.guide then
+        self:AccessDetail(e)
+        return
     elseif e.choice then
         local q=e.q or A.Data:GetQuest(e.questId,A.state)
         self.title:SetText(A.UI.QuestName("|Hquest:"..e.questId..":0|h"..e.title.."|h",e.dimmed))
@@ -1351,6 +1358,21 @@ function B:Detail()
                 if entry.position and A.Navigation:Navigate(entry) then A.UI.details:Hide();return end
                 self.message="当前无法导航至该副本入口";self:Detail()
             end,not A.char.paused and not A.state.dead and not A.state.onTaxi and not A.state.instanceEntryError)
+        end
+        local access
+        for _,entry in ipairs(A.DungeonAccessNotes or {}) do
+            if entry.instance==e.dungeon.instanceId or entry.place==e.title then access=entry;break end
+        end
+        for _,g in ipairs(A.AttunementCatalog or {}) do
+            if g.instance==e.dungeon.instanceId and A.Attunements.Find(g.id,A.state.faction) then
+                access=g;break
+            end
+        end
+        if access then
+            self:Action(5,access.steps and "开门任务" or "入口说明",function()
+                self.selection[12]=access.id
+                A.UI:SelectTab(12)
+            end)
         end
         self:DungeonDetail(e)
         return

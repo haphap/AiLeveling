@@ -225,7 +225,7 @@ function N:ClearManual(replan)
 end
 
 local function leveling(state)
-    return not (state.locked or state.regionTarget or state.preparingQuest or state.taskBatch or state.gearTarget or state.serviceStop or
+    return not (state.attunement or state.locked or state.regionTarget or state.preparingQuest or state.taskBatch or state.gearTarget or state.serviceStop or
         state.inInstance or state.dead or state.onTaxi)
 end
 
@@ -257,7 +257,15 @@ function N:TrackerPlan(plan,state)
 end
 
 local function plannedAction(self)
-    if A.state.dead then return end
+    if A.state.dead then
+        local plan=A.plan
+        if A.state.attunement=="shadowforge" and plan and plan.attunement=="shadowforge" and
+            not A.char.paused and UnitIsGhost and UnitIsGhost("player") then
+            local step=plan.fallback
+            if step and step.ghostGuide and not N.StaleAction(step,A.state,plan) then return step end
+        end
+        return
+    end
     if A.Transport and A.Transport.tram then return A.Transport.tram end
     local flight=A.Transport and A.Transport:FlightGate()
     if flight then return flight end
@@ -337,7 +345,7 @@ function N:LocalAction()
     if not (world and world.LocalObjective) then return action end
     local goal=action and (action.travelGoal or action.questAction or action)
     if not (A.indexReady and s.position) or
-        self.manual or A.char.paused or A.error or s.dead or s.onTaxi or s.inInstance or s.locked or
+        self.manual or A.char.paused or A.error or s.dead or s.onTaxi or s.inInstance or s.locked or s.attunement or
         s.taskBatch or s.preparingQuest or s.gearTarget or s.serviceStop or
         s.regionTarget and s.regionTarget.map~=s.position.map or
         goal and goal.kind~="accept" and goal.kind~="turnin" and goal.kind~="objective" and goal.kind~="taskReview" then

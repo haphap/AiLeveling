@@ -95,6 +95,7 @@ function A:NormalizeCharacter(char)
     local target=char.gearTarget
     if (type(target)~="string" or target=="") and (type(target)~="number" or target<=0 or target>=math.huge or target%1~=0) then char.gearTarget=nil end
     if type(char.gearBaseline)~="number" or char.gearBaseline<0 or char.gearBaseline>19 or char.gearBaseline%1~=0 then char.gearBaseline=nil;char.gearTarget=nil end
+    if type(char.attunement)~="string" then char.attunement=nil end
     local region=char.regionTarget
     if region and (type(region)~="table" or type(region.map)~="number" or type(region.title)~="string" or
         type(region.ids)~="table" or #region.ids==0) then char.regionTarget=nil end
@@ -667,6 +668,7 @@ SlashCmdList.AILEVELING = function(command)
     if A.startupError then A.UI:ShowStartupError(A.startupError);return end
     if not A.UI.frame then return end
     if command == "status" then A.UI:ShowText(A:Diagnostics(),"运行诊断")
+    elseif command=="keys" then A.UI.details:Show();A.UI:SelectTab(12)
     elseif command=="history" then A.UI:ShowText(A:QuestHistory(),"已完成任务")
     elseif command=="stats" and A.LevelingTracker then A.UI:ShowText(A.LevelingTracker:Report(),"练级统计")
     elseif command=="bags" then A.UI.Settings:ShowBags()

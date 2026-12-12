@@ -4,6 +4,7 @@ local S=A.Selection
 
 function S:Clear()
     A.char.itinerary,A.char.locked,A.char.taskBatch,A.char.regionTarget=nil,nil,nil,nil
+    A.char.attunement=nil
     if A.Dungeon then A.Dungeon.taskActivity=nil end
 end
 
