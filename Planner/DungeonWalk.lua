@@ -46,6 +46,11 @@ local questDrops={
     [94972]={[267104]=3449}, [94984]={[267104]=3449},
 }
 local localActions={
+    [78261]="在影牙城堡内打开华丽的箱子，拾取号角。",
+    [78676]="在血色修道院内寻找上锁的圣物箱，拾取波斯卡之眼。",
+    [80411]="在祖尔法拉克内开箱，拾取卡兹多尔护符。",
+    [79946]="进入大教堂，找到艾奥纳斯并交谈。",
+    [79963]="将艾奥纳斯治疗至满血，在原地交付并接后续。",
     [98]="找到斯塔文·密斯特曼托，拾取密斯特曼托家族戒指。",
     [92456]="去达拉然中央花园采集植物样本。",
     [95788]="沿途清理巨魔并拾取任务所需的神像。",
@@ -92,6 +97,25 @@ local function applyWalkOrder(path,d,ns)
     end
 end
 
+-- Illustration coordinates belong to this atlas only. Never feed them to
+-- the world waypoint API, even when the provider maps a dungeon to its gate.
+local atlasAliases={[3453]="War Handler Ashka",[3451]="Overlord Mugg"}
+local function atlasLocation(ns,d,record)
+    local atlas=record.wing or ns and ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[d.instanceId]
+    local positions=atlas and ns and ns.BossPos and ns.BossPos[atlas]
+    local markers=positions and (positions[record.alias] or positions[atlasAliases[record.id]])
+    local p=type(markers)=="table" and #markers==1 and markers[1]
+    if type(p)=="table" and type(p[1])=="number" and type(p[2])=="number"
+        and p[1]>=0 and p[1]<=100 and p[2]>=0 and p[2]<=100 then
+        return {atlas=atlas,floor=tonumber(p[3]) or 1,x=p[1]/100,y=p[2]/100}
+    end
+end
+local function atlasLabel(stop)
+    local p=stop and stop.illustration
+    if not p then return "" end
+    return string.format(" · 图册 %d 层 %.1f, %.1f",p.floor,p.x*100,p.y*100)
+end
+
 local function route(d,state)
     local catalog=A.DungeonCatalog
     if not d.instanceId or not catalog or not catalog.routeStops then return end
@@ -99,8 +123,9 @@ local function route(d,state)
     local key=d.instanceId..":"..diff
     local ns=_G.DF_NS
     local external=ns and ns.DungeonRoute
-    if paths[key] and paths[key].external==external then return paths[key] end
-    local path={stops={},npc={},name={},byId={},external=external}
+    local positions=ns and ns.BossPos
+    if paths[key] and paths[key].external==external and paths[key].positions==positions then return paths[key] end
+    local path={stops={},npc={},name={},byId={},external=external,positions=positions}
     local seen={}
     -- An exact difficulty replaces a wildcard encounter with the same name.
     for pass=1,2 do
@@ -110,9 +135,11 @@ local function route(d,state)
                 seen[boss.title]=true
                 local stop={id=record.id,name=boss.title,wing=record.wing,npc=record.npc,map=record.map,x=record.x,y=record.y,
                     rank=((wingOrder[record.wing] or 1)-1)*1000+(record.stop or index),atlasOrder=record.stop~=nil}
+                if not stop.map then stop.illustration=atlasLocation(ns,d,record) end
                 path.stops[#path.stops+1]=stop
                 path.name[stop.name]=stop
                 path.name[record.alias]=stop
+                if atlasAliases[stop.id] then path.name[atlasAliases[stop.id]]=stop end
                 path.byId[stop.id]=stop
                 if stop.npc then path.npc[stop.npc]=stop end
             end
@@ -252,7 +279,10 @@ function D.WalkCue(d,state,step)
             detail="走图书馆，在书架取"..(nameFor(db,"item",item) or goal and goal.text or "任务书籍").."。"
         end
         if interactions[qid] and not lootPending then detail=interactions[qid] end
-        detail=detail or p.travelHint or localActions[qid]
+        if qid==95036 and item==267361 then detail="在影牙城堡内收集附魔银锭。"
+        elseif qid==97179 and item==13180 then detail="沿途打开斯坦索姆补给箱，收集圣水。"
+        elseif qid==78261 and item==210183 then detail=localActions[qid] end
+        detail=detail or p.travelHint or (qid~=78261 and localActions[qid] or nil)
         if not detail and p.entityName then
             if p.entityKind=="object" then detail="与「"..p.entityName.."」互动。"
             elseif p.sourceKind=="vendor" then detail="向「"..p.entityName.."」购买任务物品。"
@@ -297,8 +327,9 @@ function D.WalkCue(d,state,step)
     if stop and not exact and detail then detail=stop.name.."附近 · "..detail end
     wing=stop and stop.wing or wing
     if not (detail or wing or stop) then return end
+    if exact and exact.illustration and detail then detail=detail..atlasLabel(exact) end
     local rank=stop and stop.rank or wing and (wingOrder[wing]-1)*1000+1
-    return {rank=rank,text=detail,door=D.wingLabels[wing],atlas=wing,encounter=stop and stop.id,along=along,count=count,
+    return {rank=rank,text=detail,door=D.wingLabels[wing],atlas=wing or exact and exact.illustration and exact.illustration.atlas,illustration=exact and exact.illustration,encounter=stop and stop.id,along=along,count=count,
         lootEncounter=lootEncounter,lootText=lootText,lootPending=lootPending,interaction=contactAction or step.kind=="objective" and interactions[qid]~=nil}
 end
 
@@ -449,7 +480,7 @@ function D.WalkSections(d,state,wings,other,section,guideWings)
             if label~=group then flush();label,lines=group,{} end
             local todo=tasks[stop.id]
             local done=defeated(d,state,stop.id)
-            lines[#lines+1]=stop.name..(done and "（本次已击败）" or "")..(todo and ("\n   "..table.concat(todo,"\n   ")) or "")
+            lines[#lines+1]=stop.name..atlasLabel(stop)..(done and "（本次已击败）" or "")..(todo and ("\n   "..table.concat(todo,"\n   ")) or "")
         end
     end
     flush()

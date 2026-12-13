@@ -247,6 +247,14 @@ test("详细面板各页共享拖动调整的尺寸，浏览内容为关闭按�
         eq(U.details:GetWidth(),1170);eq(U.details:GetHeight(),710)
         eq(U.sidebar:GetHeight(),710)
         assert(close:IsShown() and close:IsEnabled(),id)
+        if id==6 then
+            assert(U.diagnosticRows:IsShown() and not U.detailText:IsShown())
+            eq(U.diagnosticRows.rows[1].readout:GetText(),B:Diagnostics():match("^[^\n]+"))
+        elseif U.diagnosticRows then assert(not U.diagnosticRows:IsShown()) end
+        if id==7 then
+            eq(U.Services.kindText:GetText(),"旅店／设置炉石")
+            assert(U.Services.name:GetText()~="")
+        end
         if id==2 then eq(U.Chains.info:GetWidth(),1170-U.metrics.detailInset-U.metrics.guidePadding-30) end
         if U.Browser.frame:IsShown() then
             local header=U.Browser.questHeader
@@ -342,7 +350,7 @@ test("完整界面显示任务和详情，初始化失败显示可复制错误",
         eq(B.UI.tracker.activeCardSurface.light.color[4],0.08*math.min(1,alpha/0.4))
         eq(B.UI.tracker.activeCardBodySurface.fill.TOPLEFT.color[4],B.UI.hudMaterial.card[4]*math.min(1,alpha/0.4))
         eq(B.UI.tracker.thenCardSurface,nil)
-        eq(B.UI.Browser.goalsCard.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
+        eq(B.UI.Browser.goalsCard.fill.TOPLEFT.color[4],B.UI.colors.focusFill[4]*math.min(1,alpha/0.4))
         eq(B.UI.Browser.detailCard.fill.TOPLEFT.color[4],B.UI.colors.card[4]*math.min(1,alpha/0.4))
         eq(side.surface,nil);eq(B.UI.details.alpha,1)
         eq(B.UI.tracker.menu.surface[1].color[4],0)
@@ -694,6 +702,8 @@ test("原生任务对话自动接交同NPC任务，保留整组交付、多选�
     B:Replan(true);update();eq(builds,5)
     B.combat(true);update();x=0.6;B.combat(false);B.time(11.2);update()
     eq(builds,5);eq(B.jobs.plan,nil);eq(B.plan.revision,B.state.revision)
+    speed=7;hold=false;B:Replan(true);update();eq(builds,5)
+    B.time(11.6);update();eq(builds,6);eq(B.jobs.plan,nil)
     B.Planner,B.plan,GetUnitSpeed=oldPlanner,oldPlan,oldSpeed
     B.State.Position,B.state.position=oldPosition,oldPoint
     B.Navigation.SetPlan=nil;B.planningManual=nil;B.time(10);debugprofilestop=function() return 0 end

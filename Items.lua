@@ -80,14 +80,14 @@ local function tooltipDPS(text)
     return value and tonumber((value:gsub(",",".")))
 end
 
-local function effects(item,link,displayed)
+local function effects(item,link,displayed,background)
     local types=Enum and Enum.TooltipDataLineType
     local passive,flat,equipLines={},{},0
     if types and (displayed or C_TooltipInfo and C_TooltipInfo.GetHyperlink) then
         local ok,result=pcall(function()
             local data=displayed or C_TooltipInfo.GetHyperlink(link)
             if type(data)~="table" then return end
-            if not displayed and type(data.dataInstanceID)=="number" then
+            if not displayed and not background and type(data.dataInstanceID)=="number" then
                 I.tooltipData=I.tooltipData or {};I.tooltipData[data.dataInstanceID]=true
             end
             if type(data.lines)~="table" or #data.lines==0 then return end
@@ -159,7 +159,7 @@ local function effects(item,link,displayed)
     end
 end
 
-function I:Read(id,link,displayed)
+function I:Read(id,link,displayed,background)
     local item={id=id,link=link}
     local sets=A.ItemSets
     if sets and A.clientVersion==sets.version and A.interface==sets.interface then
@@ -180,12 +180,12 @@ function I:Read(id,link,displayed)
             if category and category>0 then item.uniqueCategory,item.uniqueLimit=category,limit end
         end
         if C_Item.GetItemSpell then item.useSpell=select(2,C_Item.GetItemSpell(fullLink)) end
-        if equipLoc and equipLoc~="" then effects(item,fullLink,displayed) end
+        if equipLoc and equipLoc~="" then effects(item,fullLink,displayed,background) end
     elseif C_Item.GetItemInfoInstant then
         local _,_,_,loc,texture,cls,sub=C_Item.GetItemInfoInstant(id)
         item.equipLoc,item.icon,item.classID,item.subClassID=loc,texture,cls,sub
     end
-    if not displayed and (not name or not item.stats) and not A.requestedItems[id] then
+    if not displayed and not background and (not name or not item.stats) and not A.requestedItems[id] then
         A.requestedItems[id]=true
         C_Item.RequestLoadItemDataByID(id)
     end

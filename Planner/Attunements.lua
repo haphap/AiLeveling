@@ -10,7 +10,8 @@ for _,guide in ipairs(A.AttunementCatalog) do
     end
 end
 
-function G.Find(id,faction)
+function G.Find(id,faction,state)
+    if id=="t05" and A.SetQuests then return A.SetQuests.Guide(state or A.state) end
     local guide=byId[id]
     if guide and (not guide.faction or guide.faction==faction) then return guide end
 end
@@ -31,7 +32,8 @@ function G.Snapshot(s)
         end
     end
     table.sort(key)
-    local guide=G.Find(A.char.attunement,s.faction)
+    if A.SetQuests then key[#key+1]=A.SetQuests.Snapshot(s) end
+    local guide=G.Find(A.char.attunement,s.faction,s)
     s.attunement=guide and guide.id
     return table.concat(key,",").."/"..(s.attunement or "")
 end
@@ -88,6 +90,8 @@ function G.Progress(g,s,data)
     for _,rows in ipairs(groups) do
         local candidate
         for _,row in ipairs(rows) do
+            -- A guide can contain several parallel tasks in a single checkpoint.
+            row.future=not row.done and not row.known and result.next~=nil
             result.rows[#result.rows+1]=row
             if row.done then result.count=result.count+1
             elseif not candidate or row.known and not candidate.known then candidate=row end
@@ -108,12 +112,22 @@ function G.Progress(g,s,data)
         result.status=ok and "待接取" or reason
         if not ok and reason=="等级不足" then result.status=(result.next.quest.requiredLevel or "?").." 级可接" end
     else result.status=result.next.status end
+    if g.set then A.SetQuests.Describe(g,result,s,data) end
     return result
 end
 
 function G.Start(id)
     local g=G.Find(id,A.state.faction)
     if not (g and A.ready and A.indexReady and A.state.completionKnown) then return false,"角色与任务资料正在载入" end
+    if g.set then
+        if A.state.level<58 then return false,"58 级可接" end
+        local p=G.Progress(g,A.state,A.Data)
+        if p.done then return false,"套装任务已完成" end
+        if not p.next then return false,"套装任务资料正在载入" end
+        if (A.state.skipped or {})[p.next.id] or (A.state.chainDeferred or {})[p.next.id] then
+            return false,"请先恢复「"..p.next.title.."」"
+        end
+    end
     if g.closed then return false,"当前阶段团本尚未开放" end
     A.Selection:Clear()
     A.char.gearTarget,A.char.gearBaseline,A.char.serviceStop=nil,nil,nil
@@ -151,7 +165,7 @@ local function itemAction(row,s,data,guide)
 end
 
 function G.Plan(s,data,options)
-    local g=G.Find(s.attunement,s.faction)
+    local g=G.Find(s.attunement,s.faction,s)
     local p=G.Progress(g,s,data)
     local result={revision=s.revision,origin=s.position,attunement=g.id,taskChoices={}}
     if s.serviceStop and A.Services then
@@ -173,11 +187,17 @@ function G.Plan(s,data,options)
         local allowed
         if q then allowed,why=A.Eligibility.Check(q,s,data)
         else why="任务资料尚未载入，查看游戏任务日志。" end
-        if q and not allowed and not (s.skipped or {})[id] then
+        if not g.set and q and not allowed and not (s.skipped or {})[id] then
             local frontier=A.Chains.Preparation(id,data,s,true)
             if frontier[1] and frontier[1]~=id then id,allowed=frontier[1],true end
         end
-        if allowed then
+        if g.set then
+            result.setSection=p.section
+            if allowed then
+                result.fallback=A.SetQuests.Action(g,p,s,data)
+                result.setTip=p.tip
+            end
+        elseif allowed then
             s.locked=id
             result.taskChoices=A.Planner.TaskChoices(s,data,{id},true,options)
             local c=result.taskChoices[1]

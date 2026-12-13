@@ -1,4 +1,22 @@
 return function(test,eq,F,A)
+test("六站交付按全程比较，保留全部交付收益",function()
+    local B={Navigation=F.Navigation,Travel=A.Travel,Progression=A.Progression}
+    for _,path in ipairs({"Flights","TaskGuide","TaskQueue","Planner"}) do
+        assert(loadfile("Planner/"..path..".lua"))("AiLeveling",B)
+    end
+    local s,q=F.State(),{}
+    s.position={map=1,x=.5,y=.5}
+    local points={{.1,.1},{.9,.9},{.5,.9},{.9,.1},{.1,.9},{.5,.1}}
+    for id,p in ipairs(points) do
+        s.quests[id]={ready=true}
+        local a={kind="turnin",questId=id,position={map=1,x=p[1],y=p[2],entityId=id,entityKind="npc"}}
+        q[id]={questId=id,status="turnin",stages={a},actions={a},stagesComplete=true,remainingXP=1000}
+    end
+    local _,result=B.Planner.TaskOrder(s,q)
+    eq(result.taskCount,6);eq(result.xp,6000)
+    -- Start at a corner, traverse both rows and bridge the two on one side.
+    assert(math.abs(result.seconds-(40*math.sqrt(2)+240))<0.001)
+end)
 local function timingFixture()
     local B={Travel=A.Travel,
         Estimates=setmetatable({},{__index=function() error("排序不得读取执行或掉率模型") end}),

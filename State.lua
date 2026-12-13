@@ -592,6 +592,10 @@ function State:Refresh(force, manual)
     end
     self:SnapshotBags(s,fingerprint)
     self:Position(s)
+    if A.Observations and s.inInstance and not previous.inInstance and previous.position and previous.level then
+        A.Observations.Add(previous,"enter",s.instanceId)
+    end
+    if A.Observations then A.Observations.Snapshot(s) end
     local gains
     for id,q in pairs(s.quests) do
         local old=previous.quests[id]
@@ -615,11 +619,14 @@ function State:Refresh(force, manual)
                 A.dirty=true
                 s.questProgressRevision=(previous.questProgressRevision or 0)+1
                 -- Only an observed gain counts. Loading a partially completed log is not activity.
-                if before and not done and not before.finished and before.type==o.type and before.targetId==o.targetId
+                if before and not before.finished and before.type==o.type and before.targetId==o.targetId
                     and before.numRequired==o.numRequired and before.numFulfilled and o.numFulfilled
-                    and o.numFulfilled>before.numFulfilled and s.position and not s.inInstance then
-                    gains=gains or {at=s.now,origin=s.position}
-                    gains[#gains+1]={id=id,index=index}
+                    and o.numFulfilled>before.numFulfilled and s.position then
+                    if A.Observations then A.Observations.Add(s,"objective",id,index,o.targetId) end
+                    if not done and not s.inInstance then
+                        gains=gains or {at=s.now,origin=s.position}
+                        gains[#gains+1]={id=id,index=index}
+                    end
                 end
             end
             local label=o.text and o.text:gsub("%d+%s*/%s*%d+", "#/#"):gsub("%d+[.,]?%d*%s*%%","#%%")

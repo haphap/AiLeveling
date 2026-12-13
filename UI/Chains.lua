@@ -77,8 +77,9 @@ function UI:Create(parent)
         self.preview=nil;A.UI:SelectTab(2)
     end)
     self.restore:SetPoint("TOPLEFT",494,0)
-    self.header=A.UI:Text(self.frame,"body")
-    self.header:SetPoint("TOPLEFT",0,-34);self.header:SetPoint("TOPRIGHT",-30,-34);self.header:SetMaxLines(2)
+    self.header=A.UI:Text(self.frame,"guideName")
+    self.header:SetPoint("TOPLEFT",0,-46);self.header:SetPoint("TOPRIGHT",-30,-46);self.header:SetMaxLines(2)
+    A.UI:BodyLeading(self.header)
     self.viewport,self.canvas=A.UI:ScrollPane(self.frame)
     self.viewport:SetPoint("TOPLEFT",self.header,"BOTTOMLEFT",0,-A.UI.metrics.gap);self.viewport:SetPoint("TOPRIGHT",self.header,"BOTTOMRIGHT",0,-A.UI.metrics.gap);self.viewport:SetHeight(190)
     self.canvas:SetSize(536,190)
@@ -126,8 +127,11 @@ function UI:Draw(graph)
         local card=self.cards[i]
         if not card then
             card=A.UI:Button(self.canvas,"",164,function() self:Focus(self.cards[i].questId) end)
-            card.text:ClearAllPoints();card.text:SetPoint("TOPLEFT",6,-6);card.text:SetWidth(152);card.text:SetMaxLines(1)
-            card.title=A.UI:Text(card,"caption");card.title:SetPoint("TOPLEFT",card.text,"BOTTOMLEFT",0,-A.UI.metrics.tight);card.title:SetWidth(152);card.title:SetMaxLines(2)
+            card.rail=card:CreateTexture(nil,"ARTWORK")
+            card.rail:SetPoint("TOPLEFT",0,-6);card.rail:SetPoint("BOTTOMLEFT",0,6)
+            card.rail:SetWidth(3);card.rail:SetColorTexture(unpack(A.UI.colors.gold))
+            card.text:ClearAllPoints();card.text:SetPoint("TOPLEFT",12,-8);card.text:SetWidth(140);card.text:SetMaxLines(1)
+            card.title=A.UI:Text(card,"guideAction");card.title:SetPoint("TOPLEFT",card.text,"BOTTOMLEFT",0,-6);card.title:SetWidth(140);card.title:SetMaxLines(2)
             card:HookScript("OnEnter",function(f)
                 GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(questName(f.node))
                 GameTooltip:AddLine(status[f.node.status] or f.node.status,1,1,1)
@@ -142,7 +146,8 @@ function UI:Draw(graph)
         card:ClearAllPoints();card:SetPoint("TOPLEFT",self.canvas,"TOPLEFT",node.x,-node.y*scale)
         card.text:SetText("#"..node.id.." · "..(node.deferredRoot and "整链暂缓" or node.skipped=="ignored" and "已忽略" or node.skipped and "已暂缓" or status[node.status]))
         card.title:SetText(questName(node))
-        card.baseColor=node.id==self.focus and A.UI.colors.selected or A.UI.colors.button
+        card.rail:SetShown(node.id==self.focus)
+        card.baseColor=node.id==self.focus and A.UI.colors.focusFill or A.UI.colors.button
         card:SetBackdropColor(unpack(card.baseColor))
         local tone=(node.deferredRoot or node.skipped) and A.UI.colors.muted or
             node.status=="ready" and A.UI.colors.turnin or node.status=="active" and A.UI.colors.objective or
@@ -172,9 +177,9 @@ function UI:Draw(graph)
         end
         line.label:ClearAllPoints();line.label:SetPoint("BOTTOM",self.canvas,"TOPLEFT",mx,-(sy+ty)/2+3)
         line.label:SetText(A.Chains.Label(edge))
-        line.label:SetShown(from.x~=to.x and math.abs(from.rank-to.rank)==1 and sy==ty)
+        line.label:SetShown(math.abs(tx-sx)>line.label:GetStringWidth()+8 and math.abs(from.rank-to.rank)==1 and sy==ty)
         line.arrow:ClearAllPoints();line.arrow:SetPoint("TOPLEFT",self.canvas,"TOPLEFT",tx+(right and -9 or 1),-ty+6)
-        line.arrow:SetText(right and ">" or "<");line.arrow:Show()
+        line.arrow:SetText(right and ">" or "<");line.arrow:SetShown(math.abs(tx-mx)>=10)
     end
     local focus=graph.byId[self.focus]
     local recenter=self.drawnFocus~=self.focus or self.drawnIndex~=A.Data.chainIndex
@@ -245,6 +250,7 @@ function UI:Refresh()
     self.back:SetEnabled(#self.history>0)
     local q=self.focus and A.ready and A.Data:GetQuest(self.focus) or nil
     self.lock:SetEnabled(q~=nil and not (node and (node.skipped or node.deferredRoot)) and not (q and not q.repeatable and node and node.status=="turnedIn"))
+    A.UI:StyleButton(self.lock,"primary",self.lock:IsEnabled())
     self.defer:SetEnabled(A.ready==true and A.Data.chainIndex~=nil and A.Data.chainIndex.nodes[self.focus]==true and node~=nil and not (A.char.deferredChains and A.char.deferredChains[self.focus]))
     self.defer.text:SetText(self.preview and "应用暂缓" or "暂缓整链")
     self.restore:SetEnabled(A.char.deferredChains~=nil and A.char.deferredChains[self.focus]==true)

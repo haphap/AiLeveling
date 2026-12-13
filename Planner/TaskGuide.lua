@@ -410,7 +410,7 @@ end
 function G.Timing(origin,choice,state,navigation,data)
     local route=travelTiming(origin,choice,state,navigation)
     if not A.CombatXP or not route or not route.seconds then return route end
-    local base,seconds,ledger=A.CombatXP.Project(choice,state,state.killLedger)
+    local base,seconds,ledger,uncertain=A.CombatXP.Project(choice,state,state.killLedger)
     if ledger==state.killLedger and seconds==0 then return route end
     local result=copy(route)
     result.baseKillXP,result.restBonus,result.killLedger=base,A.CombatXP.Bonus(base,state.restedBonus),ledger
@@ -435,6 +435,10 @@ function G.Timing(origin,choice,state,navigation,data)
     end
     result.combatSeconds=seconds
     result.seconds,result.low,result.high=route.seconds+seconds,route.low+seconds,route.high+seconds
+    if uncertain and uncertain>0 then
+        result.estimatedCombat=true
+        result.low,result.high=result.low-uncertain/2,result.high+uncertain
+    end
     result.movementOnly=seconds==0
     return result
 end
@@ -470,9 +474,8 @@ function G.IsClassQuest(q,state,data)
     return q and ((q.requiredClasses or 0)>0 or sorts[state.class] and sorts[state.class]==q.zoneOrSort)
 end
 
-function G.UnlockRecommendations(state,data,ids)
+local function unlocksFor(state,data,ids)
     local result={}
-    if state.locked or state.regionTarget or state.preparingQuest or state.gearTarget or state.taskBatch or state.inInstance then return result end
     local thread,main=coroutine.running()
     for index,id in ipairs(ids) do
         local q=data:GetQuest(id)
@@ -490,6 +493,91 @@ function G.UnlockRecommendations(state,data,ids)
         if thread and not main and index%100==0 then coroutine.yield() end
     end
     return result
+end
+
+function G.UnlockRecommendations(state,data,ids)
+    if state.locked or state.regionTarget or state.preparingQuest or state.gearTarget or state.taskBatch or state.inInstance then return {} end
+    return unlocksFor(state,data,ids)
+end
+
+-- Collect only this level's class starters, even when the selected region
+-- excludes them. A spell chain can start with an unrestricted prerequisite.
+function G.ClassOpenings(state,data,choices)
+    local ids=data.classStarts and data.classStarts[state.level]
+    if not ids or state.inInstance or state.taskBatch or state.completionKnown==false then return end
+    local byId,frontier={},{}
+    for _,choice in ipairs(choices or {}) do
+        if choice.questId then byId[choice.questId]=choice end
+        local unlock=choice.unlock
+        if unlock and unlock.kind=="class" and not frontier[unlock.questId] then
+            frontier[unlock.questId]=choice
+        end
+    end
+    -- A region plan does not normally collect skill chains outside its map.
+    if state.regionTarget or state.locked or state.gearTarget or not choices then
+        for start,unlock in pairs(unlocksFor(state,data,ids)) do
+            if unlock.kind=="class" and not frontier[unlock.questId] then
+                frontier[unlock.questId]={questId=start,unlock=unlock}
+            end
+        end
+    end
+    local rows,seen,claimed={},{},{}
+    local function branch(q)
+        if q then
+            local nextId=(q.nextQuestInChain or 0)>0 and q.nextQuestInChain or q.id
+            return q.title.."#"..nextId
+        end
+    end
+    for _,id in ipairs(ids) do
+        if state.quests[id] or state.completed[id] then
+            local key=branch(data:GetQuest(id,state))
+            if key then claimed[key]=true end
+        end
+    end
+    for _,id in ipairs(ids) do
+        local goal=data:GetQuest(id,state)
+        local first=frontier[id]
+        local start=first and first.questId or id
+        local choice=byId[start]
+        local q=start==id and goal or data:GetQuest(start,state)
+        if G.IsClassQuest(goal,state,data) and q and not claimed[branch(q)] and
+            state.locked~=id and state.locked~=start and not state.quests[id] and not state.completed[id] and
+            not state.quests[start] and not state.completed[start] and
+            not (choice and (choice.requireCheck or choice.entryBlocked)) and
+            A.Eligibility.InMask(goal.requiredClasses,state.classMask) and A.Eligibility.InMask(goal.requiredRaces,state.raceMask) and
+            A.Eligibility.Check(q,state,data) and (start==id or A.Eligibility.Check(goal,state,data,true)) then
+            local point,issue,item=data:Target(q,state)
+            local facts=goal.taskFacts or {}
+            local spells=facts.mountReward and {facts.mountReward} or facts.learnedSpells or {}
+            local spell=first and first.unlock.spell
+            for _,reward in ipairs(spells) do
+                if not (state.spells or {})[reward] then spell=reward;break end
+            end
+            if not issue and (point or item and item.held) and (#spells==0 or spell) and
+                not (q.taskFacts and q.taskFacts.hidden and not A.Eligibility.ConfirmedAt(start,state,point)) and
+                not A.Eligibility.UnconfirmedQuest(start,state) then
+                local distance=point and state.position and A.Navigation and A.Navigation.Distance and
+                    A.Navigation:Distance(state.position,point)
+                rows[#rows+1]={questId=start,goalId=id,title=q.title,point=point,spell=spell,
+                    branch=branch(q),distance=distance or math.huge,itemText=item and item.text,
+                    goalTitle=start~=id and goal.title~=q.title and goal.title or nil}
+            end
+        end
+    end
+    table.sort(rows,function(a,b)
+        if (a.spell~=nil)~=(b.spell~=nil) then return a.spell~=nil end
+        if a.distance~=b.distance then return a.distance<b.distance end
+        return a.questId<b.questId
+    end)
+    local offers={}
+    for _,row in ipairs(rows) do
+        if not seen[row.questId] and not claimed[row.branch] then
+            seen[row.questId]=true
+            if row.branch then claimed[row.branch]=true end
+            offers[#offers+1]=row
+        end
+    end
+    return offers
 end
 
 function G.UnlockText(unlock)

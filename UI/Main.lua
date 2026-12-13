@@ -14,7 +14,7 @@ UI.colors={
     rowHover={30/255,33/255,41/255,backgroundAlpha}, ghostHover={0.95,0.56,0.56,0.12},
     hud={11/255,12/255,15/255,panelAlpha},
     navigation={11/255,12/255,15/255,panelAlpha},
-    card={1,1,1,0.05}, cardBorder={1,1,1,0.08},
+    focusFill={.92,.66,.29,.105}, card={1,1,1,0.05}, cardBorder={1,1,1,0.08},
     cardActive={0.24,0.52,0.63,0.16}, cardActiveBorder={0.38,0.66,0.79,0.26},
     inputBorder={1,1,1,0.08},
     pillActive={0.49,0.77,0.98,0.16}, pillReady={0.43,0.91,0.66,0.16}, pillGold={0.95,0.79,0.42,0.16},
@@ -291,13 +291,7 @@ function UI.ObjectiveIcon(goal)
     if not goal then return end
     if goal.areaTriggerId and goal.areaTriggerId>0 then return "location" end
     local kind=goal.type or goal.objectiveType
-    -- Some conversations are logged as monster or event credit. Only use
-    -- the speech bubble when the objective itself calls for talking.
-    local text=goal.text
-    if type(text)=="string" and (kind=="monster" or kind=="event" or goal.targetKind=="npc" or goal.targetKind=="killcredit") and
-        (text:match("^与.-交谈") or text:match("^和.-交谈") or text:match("^与.-对话") or text:match("^[Ss]peak to ") or text:match("^[Tt]alk to ")) then
-        return "talk"
-    end
+    if A.ObjectiveAction then kind=A.ObjectiveAction(goal) end
     return objectiveIcons[kind] or objectiveIcons[goal.targetKind]
 end
 
@@ -752,8 +746,7 @@ end
 function UI:Button(parent, label, width, callback, fontSize)
     if inDetails(parent) then
         local button=self:ListButton(parent,label,width,callback,fontSize or "guideLabel")
-        button.baseColor=colors.button
-        button:SetBackdropColor(unpack(button.baseColor))
+        self:StyleButton(button,"secondary")
         return button
     end
     if self.daylight then
@@ -886,8 +879,19 @@ function UI:StyleButton(b,variant,enabled)
     end
 end
 
+-- The active task, service and access step share one visual hierarchy.
+function UI:FocusSurface(frame)
+    local card=self:CardSurface(frame,colors.focusFill,nil,"detailTransparency",8)
+    local rail=frame:CreateTexture(nil,"ARTWORK")
+    rail:SetColorTexture(unpack(colors.gold))
+    rail:SetPoint("TOPLEFT",0,-8)
+    rail:SetPoint("BOTTOMLEFT",0,8)
+    rail:SetWidth(3)
+    return card,rail
+end
+
 function UI:MarkChoice(button,active)
-    button.baseColor=active and colors.selected or colors.panel
+    button.baseColor=active and colors.elevated or colors.panel
     button:SetBackdropColor(unpack(button.baseColor))
     button.text:SetTextColor(unpack(active and colors.gold or colors.muted))
 end
@@ -999,6 +1003,12 @@ function UI:Create()
     self:SizeDetails()
     self.details:SetClampedToScreen(true)
     self.detailBackground=self:PanelBackground(self.details,colors.hud,"detailTransparency")
+    self.detailWash=self.details:CreateTexture(nil,"ARTWORK")
+    self.detailWash:SetPoint("TOPLEFT",170,0);self.detailWash:SetPoint("TOPRIGHT",-8,0)
+    self.detailWash:SetHeight(164);self.detailWash:SetTexture(media.."hero-warm.tga")
+    self:BindBackground(self.detailWash,colors.bg,"detailTransparency",function(t,_,_,_,alpha)
+        t:SetAlpha(0.16*alpha)
+    end)
     self.details:SetPoint("CENTER")
     local p=A.settings.detailPosition
     if p then self.details:ClearAllPoints();self.details:SetPoint(p[1],UIParent,p[2],p[3],p[4]) end
@@ -1028,7 +1038,7 @@ function UI:Create()
     brandRule:SetSize(side:GetWidth()-24,1)
     brandRule:SetColorTexture(unpack(colors.line))
     local pages={
-        {10,"练级区域","location"}, {4,"地下城","entry"}, {12,"开门任务","chain"}, {9,"职业任务","class"},
+        {10,"练级区域","location"}, {4,"地下城","entry"}, {12,"开门与套装","chain"}, {9,"职业任务","class"},
         {8,"专业任务","profession"}, {11,"坐骑任务","mount"},
         {2,"任务链","chain"}, {7,"附近服务","talk","附近服务"}, {5,"设置","settings"}, {6,"运行数据","xp","运行数据"},
     }
@@ -1268,15 +1278,63 @@ function UI:CreateDetailResize()
     grip:SetScript("OnHide",finish)
 end
 
+-- Keep the original, copyable diagnostics intact. The read-only view uses
+-- measured rows so long paths, add-on versions and translated values can wrap.
+local displayValues={["true"]="是",["false"]="否",["nil"]="未读取"}
+function UI:ShowDiagnostics()
+    if not self.diagnosticRows then
+        self.diagnosticRows=CreateFrame("Frame",nil,self.scrollChild)
+        self.diagnosticRows:SetPoint("TOPLEFT")
+        self.diagnosticRows.rows={}
+    end
+    local panel=self.diagnosticRows
+    self.detailText:Hide();panel:Show()
+    local width=self.scrollChild:GetWidth()
+    local scale=self:FontScale()
+    local column=math.min(240*scale,width*.38)
+    local y,i=self.LayoutRuns and self:LayoutRuns(panel,width,scale) or 0,0
+    for line in (A:Diagnostics().."\n运行 /ail audit 查看数据库覆盖情况。"):gmatch("[^\n]+") do
+        i=i+1
+        local row=panel.rows[i]
+        if not row then
+            row=CreateFrame("Frame",nil,panel)
+            row.key=self:Text(row,"guideLabel",colors.muted)
+            row.key:SetPoint("TOPLEFT",12,-7)
+            row.readout=self:Text(row,i==1 and "questHeading" or "guideBody")
+            row.line=row:CreateTexture(nil,"BACKGROUND")
+            row.line:SetColorTexture(unpack(colors.line))
+            row.line:SetPoint("BOTTOMLEFT");row.line:SetPoint("BOTTOMRIGHT");row.line:SetHeight(1)
+            panel.rows[i]=row
+        end
+        local key,value=line:match("^(.-):%s+(.*)$")
+        row:Show();row:SetPoint("TOPLEFT",0,-y)
+        row.key:SetWidth(column-24);row.key:SetText(key or "")
+        local x=key and column or 12
+        row.readout:SetPoint("TOPLEFT",x,-7);row.readout:SetWidth(width-x-12)
+        row.readout:SetTextColor(unpack(i==1 and colors.gold or key and colors.white or colors.muted))
+        if key=="最低装备耐久" and tonumber(value) then value=string.format("%.0f%%",tonumber(value)*100) end
+        row.readout:SetText(displayValues[value] or value or line)
+        local h=math.max(row.key:GetStringHeight(),row.readout:GetStringHeight())+16
+        row:SetSize(width,h)
+        y=y+h
+    end
+    for j=i+1,#panel.rows do panel.rows[j]:Hide() end
+    panel:SetSize(width,y)
+    self.scrollChild:SetHeight(y+12)
+end
+
 function UI:ShowText(text,heading)
+    if self.diagnosticRows then self.diagnosticRows:Hide() end
+    self.detailWash:Show()
     self.details:Show(); self.Settings.frame:Hide(); self.scroll:Show()
     self:SizeDetails()
     self.Browser.frame:Hide()
-    self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
+    self.scroll:ClearAllPoints()
     self.detailHeading:SetText(heading or "报告");self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding)
     self.Chains.frame:Hide()
     self.Services.frame:Hide()
     self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding)
+    self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
     self.exporting = true
     self.detailText:SetText(text)
     self:SizeReport();self.detailText:Hide()
@@ -1322,8 +1380,10 @@ function UI:SelectTab(index,reuse)
     self.detailHeading:SetText(selected and selected.heading or "任务详情")
     local browse=questDetail or index==4 or index>=8
     local width=self:SizeDetails()
+    self.detailWash:SetShown(index~=4 and index~=12)
+    if self.diagnosticRows then self.diagnosticRows:Hide() end
     if not browse then self:LayoutDetailRule(self.details:GetWidth()-metrics.detailInset-2*metrics.guidePadding) end
-    self.scroll:SetPoint("BOTTOMRIGHT",-36,18);self.scrollChild:SetWidth(width-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
+    self.scroll:ClearAllPoints();self.scrollChild:SetWidth(width-metrics.detailInset-40);self.detailText:SetWidth(self.scrollChild:GetWidth())
     self.Settings.frame:SetShown(index==5)
     self.Chains.frame:SetShown(index==2)
     self.Services.frame:SetShown(index==7)
@@ -1333,16 +1393,17 @@ function UI:SelectTab(index,reuse)
     end
     self.Browser.frame:SetShown(browse)
     self.scroll:SetShown(not browse and index~=5 and index~=2)
-    self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding*self:FontScale()-(index==7 and 84 or 0))
+    self.scroll:SetPoint("TOPLEFT",self.detailRule,"BOTTOMLEFT",0,-metrics.guidePadding*self:FontScale()-(index==7 and self.Services.bodyOffset or 0))
+    self.scroll:SetPoint("BOTTOMRIGHT",-36,18)
     if browse then
         self.Browser:Refresh(index,reuse,not reuse)
         return
     end
     if index == 5 then self.Settings:Refresh(); return end
     if index == 2 then self.Chains:Refresh();return end
-    local lines={}
-    if index==7 then self.Services:Refresh();lines=self.Services:Lines()
-    else lines[1]=A:Diagnostics();lines[2]="运行 /ail audit 查看数据库覆盖情况。" end
+    if index==6 then self:ShowDiagnostics();return end
+    self.Services:Refresh()
+    local lines=self.Services:Lines()
     self:BodyLeading(self.detailText)
     self:FlowText(self.detailText,table.concat(lines, "\n\n"),self.detailText:GetWidth())
     self.scrollChild:SetHeight(math.max(380, self.detailText:GetStringHeight() + 20))

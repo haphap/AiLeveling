@@ -5,6 +5,9 @@ local function collect(item, text, instance, npc, object, point)
     return { item=item, text=text, instance=instance, npc=npc, object=object, point=point }
 end
 local note=collect(11446,"在黑石深渊击败怒炉守卫或步兵，拾取弄皱的便笺。",230,8891)
+note.heading="拾取弄皱的便笺"
+note.instruction="击败怒炉守卫或怒炉步兵，拾取便笺后在背包中使用。"
+note.place="黑石深渊"
 local ingotA=collect(267138,"在要塞铁匠区击败吞克，拾取铸模并从背包接取任务。",3039,259256)
 local ingotH=collect(267137,ingotA.text,3039,259256)
 local skulls={parallel={6582,6583,6584}}

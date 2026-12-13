@@ -118,7 +118,15 @@ function C.Snapshot(s)
     local tent=C.Tent(s)
     s.tentPercent=tent and tent.percent
     local epoch=tostring(s.clientBuild)..":"..s.level
-    if A.char.combatEpoch and epoch~=A.char.combatEpoch then A.char.combatHistory=nil end
+    if A.char.combatEpoch and epoch~=A.char.combatEpoch then
+        -- Keep nearby levels for visit estimates. Never import samples from another build.
+        for key in pairs(type(A.char.combatHistory)=="table" and A.char.combatHistory or {}) do
+            local build,level=tostring(key):match("^(%d+):(%d+):")
+            if build~=tostring(s.clientBuild) or not level or math.abs(tonumber(level)-s.level)>2 then
+                A.char.combatHistory[key]=nil
+            end
+        end
+    end
     A.char.combatEpoch=epoch
     C.AfterSnapshot(s)
     -- Records are replaced, never edited while a planner coroutine reads its snapshot.
@@ -185,10 +193,14 @@ function C.AfterSnapshot(s)
     if A.settings.learn==false or A.char.paused then C.drop,C.entered,C.visit,C.pull,C.site=nil,nil,nil,nil,nil;return end
     drops(s)
     if C.entered and s.inInstance and s.instanceType=="party" and not C.visit then
-        C.visit={instance=s.instanceId,key=currentKey(s),start=GetTime(),xp=0}
+        C.visit={instance=s.instanceId,key=currentKey(s),start=GetTime(),xp=0,
+            group=s.group and s.group.members,size=s.groupSize,role=s.role,tree=s.talentTree,difficulty=s.instanceDifficultyId}
     end
     C.entered=nil
-    if C.visit and (s.dead or C.visit.key~=currentKey(s) or UnitIsAFK and UnitIsAFK("player")) then C.visit.invalid=true end
+    local v=C.visit
+    if v and (s.dead or UnitIsAFK and UnitIsAFK("player") or s.inInstance and
+        (v.instance~=s.instanceId or v.group~=(s.group and s.group.members) or v.size~=s.groupSize or
+         v.role~=s.role or v.tree~=s.talentTree or v.difficulty~=s.instanceDifficultyId)) then v.invalid=true end
 end
 
 local advanced,ordinary=288185,279978
@@ -309,7 +321,7 @@ function C.Event(event,...)
         learn(key..":mob:"..name,base,1)
         if C.pull and C.pull.key==key then C.pull.count=C.pull.count+1;C.pull.base=C.pull.base+base end
         if C.drop and C.drop.context==key and C.drop.name==name then C.drop.kills=C.drop.kills+1 end
-        if C.visit and C.visit.key==key then C.visit.xp=C.visit.xp+base end
+        if C.visit and s.inInstance and C.visit.instance==s.instanceId then C.visit.xp=C.visit.xp+base end
         C.pendingBonus=(C.pendingBonus or 0)+bonus
         C.settleAt=now+0.35
     elseif event=="ENCOUNTER_END" then

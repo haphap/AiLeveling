@@ -42,6 +42,9 @@ function I:Error(errorId,message)
     if name=="TRANSFER_ABORT_TOO_MANY_INSTANCES" or
         (TRANSFER_ABORT_TOO_MANY_INSTANCES and message==TRANSFER_ABORT_TOO_MANY_INSTANCES) then
         self.entryError="客户端提示近期进入实例次数过多，待限制解除后重新检查"
+        if A.DungeonRuns then
+            A.DungeonRuns:Notice("入场受限 · "..A.DungeonRuns:Recent(),"近期进入实例次数过多","请稍后重试，或先完成本外任务。")
+        end
         A:RequestRefresh()
     end
 end

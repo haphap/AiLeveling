@@ -320,7 +320,9 @@ local function plannedAction(self)
                 end
             end
         end
-        if nearest then return nearest end
+        -- While recomputing, keep the task at the arrival point or one the
+        -- player is actively advancing ahead of an unrelated remote hand-in.
+        if arrivedQuest and arrivedQuest.kind=="objective" then return arrivedQuest end
         local choices=plan and plan.taskOrder
         if changedZone then choices=regionChoices(plan,position.map) or choices end
         for _,choice in ipairs(choices or {}) do
@@ -329,11 +331,15 @@ local function plannedAction(self)
             if step and step.position and step.position.map==position.map and
                 not (step.expected or step.position.areaOnly or choice.itemShortage or choice.entryBlocked or
                 choice.lowValue or choice.revisitLevel or N.StaleAction(step,state,plan)) then
-                if quest and not quest.ready and step.kind=="objective" then return step end
-                if changedZone and not quest and step.kind=="accept" and not (choice.requireCheck or choice.acceptBlocked or
+                if quest and not quest.ready and step.kind=="objective" then
+                    local range=self:Distance(position,step.position,true)
+                    if not nearest or range and range<=80 and best>15 then return step end
+                end
+                if not nearest and changedZone and not quest and step.kind=="accept" and not (choice.requireCheck or choice.acceptBlocked or
                     A.Supplies and A.Supplies.AcceptIssue(state)) then return step end
             end
         end
+        if nearest then return nearest end
     end
     return action or arrivedQuest
 end

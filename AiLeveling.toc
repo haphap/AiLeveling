@@ -4,7 +4,7 @@
 ## Notes-zhCN: 根据角色状态衔接任务、导航与任务物品。开发构建。
 ## Notes: Adaptive leveling assistant (development build).
 ## Author: AiLeveling
-## Version: 0.1.381-dev
+## Version: 0.1.391-dev
 ## Dependencies: QuestieDB, HereBeDragons
 ## OptionalDeps: WaypointUI, DaylightUI, ShortestPathForever, DungeonsForever
 ## SavedVariables: AiLevelingDB
@@ -19,6 +19,7 @@ Transport.lua
 Hearth.lua
 Instances.lua
 LevelingTracker.lua
+DungeonRuns.lua
 Party.lua
 Data/Dangers.lua
 Data/TaskFacts.lua
@@ -31,6 +32,7 @@ Data/Trainers.lua
 Data/Dungeons.lua
 Data/DungeonPaths.lua
 Data/DungeonLoot.lua
+Data/RaidLoot.lua
 Data/Flights.lua
 Data/PublicTransit.lua
 Data/QuestTitles_zhCN.lua
@@ -40,6 +42,8 @@ Planner/Eligibility.lua
 Planner/Chains.lua
 Planner/Travel.lua
 Planner/Flights.lua
+Planner/Objective.lua
+Planner/Observations.lua
 Planner/CombatXP.lua
 Camping.lua
 Planner/TaskGuide.lua
@@ -57,6 +61,8 @@ Planner/DungeonWalk.lua
 Planner/DungeonTasks.lua
 Data/Attunements.lua
 Planner/Attunements.lua
+Planner/Endgame.lua
+Planner/SetQuests.lua
 Planner/Planner.lua
 Planner/Selection.lua
 Planner/ShortestPath.lua
@@ -69,6 +75,9 @@ Dangers.lua
 Talents.lua
 UI/Main.lua
 UI/Tracker.lua
+UI/LevelAlerts.lua
+UI/RunSummary.lua
+UI/Endgame.lua
 UI/Plan.lua
 UI/Services.lua
 UI/Chains.lua

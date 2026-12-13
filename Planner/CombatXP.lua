@@ -69,7 +69,7 @@ function C.Describe(stage,s,data)
     if not id then return end
     local npc=data.db.Npc.Get
     local name=npc(id,"name")
-    if not name or name=="" or A.UI and A.UI.ObjectiveIcon and A.UI.ObjectiveIcon(stage)=="talk" then return end
+    if not name or name=="" or A.ObjectiveAction and A.ObjectiveAction(stage)=="talkto" then return end
     local friendly=npc(id,"friendlyToFaction")
     if friendly=="AH" or friendly=="A" and s.faction=="Alliance" or friendly=="H" and s.faction=="Horde" then return end
     local lo,hi,rank=npc(id,"minLevel"),npc(id,"maxLevel"),npc(id,"rank")
@@ -86,8 +86,8 @@ function C.Describe(stage,s,data)
         levelSum=s.partyLevelSum,instance=not not instance}
     mob.unit=xp and xp.mean or estimateUnit(mob,s.level)
     local yield=drop and history[key..":drop:"..id..":"..drop]
-    mob.perItem=yield and yield.mean
-    mob.seconds=cost or (mob.unit and (rank==1 and 45 or 20)*1.16^math.max(-5,math.min(5,hi-s.level))/math.sqrt(size) or nil)
+    mob.perItem=yield and yield.mean>0 and yield.mean or nil
+    mob.seconds=cost and cost>0 and cost or (rank==1 and 45 or 20)*1.16^math.max(-5,math.min(5,hi-s.level))/math.sqrt(size)
     return mob
 end
 
@@ -95,7 +95,7 @@ end
 -- A shared drop must be looted again when its physical items are reserved for another hand-in.
 function C.Project(choice,s,prior)
     local kills,accepted,used=prior and prior.kills,prior and prior.accepted,prior and prior.used
-    local base,seconds=0,0
+    local base,seconds,uncertain=0,0,0
     local level,rest=s.level,s.restedBonus or 0
     local nextLevelXP=not s.xpUncertain and s.maxXP and s.maxXP>0 and s.maxXP-(s.xp or 0)
     local curve
@@ -104,7 +104,14 @@ function C.Project(choice,s,prior)
         local questId=stage.questId or choice.questId
         if stage.kind=="accept" and kills and questId then
             accepted=copy(accepted);accepted[questId]=kills
-        elseif mob and mob.unit and mob.seconds and (not mob.drop or mob.perItem) then
+        elseif mob and mob.seconds and (not mob.unit or mob.drop and not mob.perItem) then
+            -- Charge effort even with no drop history. Use a provisional two attempts
+            -- per item, without promising XP, consuming rest or sharing unobserved kills.
+            local need=stage.itemGain or math.max(0,(stage.need or 0)-(stage.have or 0))
+            local estimate=need*(mob.perItem or (mob.drop and 2 or 1))*mob.seconds
+            uncertain=uncertain+estimate
+            seconds=seconds+estimate
+        elseif mob and mob.unit and mob.seconds then
             local need=stage.itemGain or math.max(0,(stage.need or 0)-(stage.have or 0))
             local priorKills=kills and kills[mob.key] or 0
             local start=accepted and accepted[questId]
@@ -145,7 +152,7 @@ function C.Project(choice,s,prior)
     if (kills or accepted or used) and (not prior or kills~=prior.kills or accepted~=prior.accepted or used~=prior.used) then
         ledger={kills=kills,accepted=accepted,used=used}
     end
-    return math.floor(base+0.5),seconds,ledger
+    return math.floor(base+0.5),seconds,ledger,uncertain
 end
 
 function C.Bonus(base,rest)
@@ -177,8 +184,7 @@ function C.CampScenario(s,base,total,percent,aggregateOnly)
 end
 
 -- Only XP up to level 60 can be used, including on the final kill or hand-in.
-function C.CampDifference(s,direct,rested)
-    if rested<=direct then return 0 end
+function C.UsableXP(s,rested)
     local limit=s.maxXP-(s.xp or 0)
     local curve
     for level=s.level+1,59 do
@@ -187,7 +193,12 @@ function C.CampDifference(s,direct,rested)
         if not (curve and curve[level]) then return 0 end
         limit=limit+curve[level]
     end
-    return math.max(0,math.min(rested,limit)-direct)
+    return math.min(rested,limit)
+end
+
+function C.CampDifference(s,direct,rested)
+    if rested<=direct then return 0 end
+    return math.max(0,C.UsableXP(s,rested)-direct)
 end
 
 local function dungeonObjectives(plan)
@@ -324,5 +335,37 @@ end
 
 function C.Run(s,instance)
     local sample=s.combatHistory and s.combatHistory[C.Context(s,instance)..":visit"]
-    return sample and sample.seconds>0 and sample or nil
+    if sample and sample.seconds>0 then return sample end
+    if not s.combatHistory then return end
+    -- Borrow only from comparable runs. Keep the observed personal XP, without
+    -- inferring additional XP at a higher level or extrapolating across roles.
+    local prefix,_,suffix=C.Context(s,instance):match("^([^:]*):(%d+):([^:]*:[^:]*):")
+    if not prefix then return end
+    local ending=":"..instance..":"..(C.Context(s,instance):match(":(%d+)$") or "1")..":visit"
+    local best,delta
+    for key,row in pairs(s.combatHistory) do
+        if key:sub(-#ending)==ending and row.seconds and row.seconds>0 then
+            local build,lvl,role,size=key:match("^([^:]*):(%d+):([^:]*:[^:]*):(%d+)")
+            if build==prefix and role==suffix and tonumber(size)==(s.groupSize or 1) then
+                local gap=math.abs(tonumber(lvl)-s.level)
+                if gap<=2 and (s.groupSize or 1)>1 then
+                    -- Same-sized groups can still have very different XP shares.
+                    local levels=key:match("@([%d,]+):")
+                    local members,highest=0,0
+                    for level in (levels or ""):gmatch("%d+") do
+                        members=members+1
+                        highest=math.max(highest,tonumber(level))
+                    end
+                    if members~=s.groupSize or not s.partyLevelSum or not s.highestGroupLevel or
+                        math.abs(highest-s.highestGroupLevel)>2 then gap=math.huge end
+                end
+                if gap<=2 and (not delta or gap<delta or gap==delta and key<best) then best,delta=key,gap end
+            end
+        end
+    end
+    if best then
+        local estimate=copy(s.combatHistory[best])
+        estimate.estimated=true
+        return estimate
+    end
 end

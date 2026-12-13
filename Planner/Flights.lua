@@ -122,6 +122,10 @@ local function routeWithoutHearth(origin,target,state,navigation)
         local key=pointKey(from)..">"..pointKey(to)
         if walks[key]~=nil then return walks[key] or nil end
         local seconds=A.Travel.Walk(from,to,state,navigation)
+        if seconds and state.walkSearch and A.ShortestPath then
+            local terrain=A.ShortestPath:WalkSeconds(from,to,state,seconds)
+            if terrain then seconds=math.max(seconds,terrain) end
+        end
         local result=seconds and {kind="walk",from=from,to=to,seconds=seconds,coarse=seconds>0}
         walks[key]=result or false;return result
     end

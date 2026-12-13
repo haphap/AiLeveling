@@ -98,6 +98,8 @@ local function widget()
     w.EnableMouseWheel=function() end
     w.SetHorizontalScroll=function(self,x) self.x=x end;w.SetVerticalScroll=function(self,y) self.y=y end
     w.GetVerticalScroll=function(self) return self.y or 0 end
+    w.IsEnabled=function(self) return self.enabled end
+    w.GetStringWidth=function(self) return #(self.textValue or "")*5 end
     w.GetStringHeight=function(self) return #(self.textValue or "")/4 end
     w.CreateTexture=function() return widget() end
     return w
@@ -105,6 +107,8 @@ end
 local function uiFixture(quests)
     local B=fixture(quests or linked(5));B.settings={fontScale=1}
     assert(loadfile("UI/Main.lua"))("AiLeveling",B);B.UI.RegisterFont=nil
+    B.UI.BodyLeading=function() end
+    B.UI.StyleButton=function(_,b,style,enabled) b.style=enabled and style or nil end
     B.UI.Text=function() return widget() end;B.UI.Input=function() return widget() end
     B.UI.Button=function(_,parent,label,width,callback)
         local b=widget();b.text=widget();b.text:SetText(label);b.callback=callback;return b
@@ -126,7 +130,7 @@ test("原生图形任务链入口显示节点关系并沿点击聚焦返回",fun
     eq(U.graph,graph);eq(U.drawnScale,1.2)
     local second
     for _,card in ipairs(U.cards) do if card.questId==2 then second=card end end
-    assert(second);second.callback();eq(U.focus,2);eq(U.history[1],1)
+    assert(second);eq(second.rail.shown,false);second.callback();eq(U.focus,2);eq(U.history[1],1);eq(second.rail.shown,true)
     U.back.callback();eq(U.focus,1)
     U.input:SetText("5");U.input.scripts.OnEnterPressed();eq(U.focus,5)
     assert(U.lock.enabled);U.lock.callback();eq(B.char.locked,5)

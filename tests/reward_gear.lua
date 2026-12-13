@@ -28,6 +28,255 @@ end
 local function find(p,id) for _,c in ipairs(p.taskChoices) do if c.questId==id then return c end end end
 local balanced={minutes=60,gearPreference="balanced",dungeons=false,role="DAMAGER"}
 
+test("满级副本比较同槽装等及双项收益，区分备选、降级和过渡装",function()
+    local B,s=fixture()
+    for _,file in ipairs({"Data/Dungeons.lua","Data/DungeonLoot.lua","Data/RaidLoot.lua","Planner/Dungeon.lua","Planner/DungeonRoute.lua","Planner/Endgame.lua"}) do
+        assert(loadfile(file))("AiLeveling",B)
+    end
+    local journal=DF_NS
+    DF_NS={InstanceMap={inst={[2974]="test_hold"}},DungeonLoot={test_hold={{"Boss","测试首领","",123,{{99910},{99911}}}}}}
+    local function ring(id,ilvl,single,group)
+        return {id=id,name="指环"..id,quality=3,itemLevel=ilvl,equipLoc="INVTYPE_FINGER",usable=true,
+            stats={ITEM_MOD_STRENGTH_SHORT=single,ITEM_MOD_STAMINA_SHORT=group}}
+    end
+    s.level,s.clientVersion=60,"1.60.1"
+    s.gearSpec={key="prot_warrior",role="tank"}
+    s.gearSnapshot={spec=s.gearSpec,level=60,weights={STRENGTH=1},groupWeights={STAMINA=1}}
+    s.equipment={[11]=ring(1,67,10,10),[12]=ring(2,55,10,10)}
+    local candidates={
+        [13340]=ring(13340,60,10,10), [13345]=ring(13345,60,11,8),
+        [13361]=ring(13361,72,9,9), [13529]=ring(13529,54,11,12),
+        [10798]=ring(10798,60,11,11), [278216]=ring(278216,62,8,11),
+        [278217]=ring(278217,56,12,12), [99910]=ring(99910,60,15,15),
+        [99911]=ring(99911,60,13,13),
+    }
+    candidates[99911].usable=false
+    local function read(id) return candidates[id] end
+    local rows=B.Endgame.Compare(s,read)
+    local found={}
+    for _,group in ipairs({rows.party,rows.raid}) do
+        for _,v in ipairs(group) do found[v.item.id]=v.upgrade end
+    end
+    eq(found[13340].slot,12);eq(found[13340].levelDelta,5);eq(found[13340].alternative,"仅装等")
+    eq(found[13345].alternative,"偏单体");eq(found[278216].alternative,"偏群体")
+    assert(not found[13361] and not found[99911])
+    assert(found[10798] and found[99910] and found[13529] and found[278217])
+    eq(found[13529].alternative,nil);eq(found[13529].levelDelta,-1)
+    local groups=B.Endgame.Groups(rows)
+    eq(groups.raid[1].options,1);assert(not B.Gear.IsImprovement(found[13345]))
+    s.equipment[12].itemLevel=60
+    local after=B.Endgame.Compare(s,read)
+    for _,v in ipairs(after.party) do assert(v.item.id~=13340 and v.item.id~=13345) end
+    DF_NS=journal
+end)
+test("满级收益按同槽最佳掉落的期望计分，套装、盾牌和武器加权，备选不冲高排名",function()
+    local B,s=fixture()
+    assert(loadfile("Planner/Endgame.lua"))("AiLeveling",B)
+    local E=B.Endgame
+    B.DungeonCatalog={entries={},recommendedLevels={}}
+    B.RaidLoot={deeps={},summit={},onyxia={}}
+    local groups={}
+    for id=1,2 do
+        local key="reference:"..id
+        B.DungeonCatalog.entries[key]={id=key,instanceId=id,title=key}
+        B.DungeonCatalog.recommendedLevels[id]={50,60}
+    end
+    groups[1]={{name="甲",items={1,4},rates={[1]=50,[4]=90}},{name="乙",items={2},rates={[2]=50}}}
+    groups[2]={{name="丙",items={3},rates={[3]=50}},{name="丁",items={3},rates={[3]=50}}}
+    B.Dungeon={DropGroups=function(id) return groups[id] end}
+    E.Index()
+    local rows={party={},raid={}}
+    for id,delta in ipairs({10,6,10,100}) do
+        local site=id==3 and "2" or "1"
+        rows.party[id]={source=E.sites[site][id][1],item={id=id},upgrade={slot=1,delta=delta,role="tank",
+            alternative=id==4 and "偏单体" or nil}}
+    end
+    local function rank(set)
+        return E.Groups(rows,set,s).party
+    end
+    local g=rank()
+    eq(g[1].key,"2");eq(g[1].gain,7.5);eq(g[2].gain,6.5);eq(g[2].options,1)
+    eq(rank({setItems={{id=2}}})[1].gain,16.5)
+    rows.party[1].item.equipLoc="INVTYPE_SHIELD";rows.party[1].upgrade.slot=17
+    eq(rank()[1].gain,9.75)
+    rows.party[1].upgrade.role="healer";eq(rank()[1].gain,8)
+    rows.party[1].item.equipLoc="INVTYPE_WEAPON";rows.party[1].upgrade.slot=16
+    eq(rank()[1].gain,9)
+    E.costs["1"].bosses=20
+    eq(rank()[1].key,"2")
+end)
+test("满级排序随组队、钥匙和个人刷本耗时刷新，个人门槛与队伍开门分开处理",function()
+    local B,s=fixture()
+    for _,file in ipairs({"Data/Dungeons","Data/Attunements","Data/DungeonLoot","Data/RaidLoot","Planner/Dungeon","Planner/DungeonRoute","Planner/Endgame"}) do
+        assert(loadfile(file..".lua"))("AiLeveling",B)
+    end
+    local E=B.Endgame
+    E.Index()
+    B.settings={waitMinutes=30}
+    s.groupSize,s.group,s.role,s.faction,s.accessItems=1,nil,"TANK","Alliance",{}
+    local function group(key,gain)
+        local _,sources=next(E.sites[key])
+        return {key=key,source=sources[1],gain=gain}
+    end
+    local a,b,c=group("289",10),group("onyxia",1000),group("summit",1)
+    local groups={party={a},raid={b,c}}
+    E.Rank(groups,s)
+    eq(groups.raid[1],c);assert(b.blocked and b.hourly==0 and not a.blocked and a.delay>0)
+    local initial,run=a.hourly,a.run
+    s.accessItems[16309]="bank"
+    s.groupSize,s.group=5,{online=5,tank=1,healer=1}
+    E.Rank(groups,s)
+    eq(a.wait,0);assert(a.hourly>initial and b.blocked)
+    local noKey=a.hourly
+    s.accessItems[13704],s.accessItems[16309]="held","held"
+    local good={id=289,bosses=E.costs["289"].bosses,difficulty=1,seconds=run*90}
+    B.char.dungeonRuns={{id=289,bosses=1,difficulty=1,seconds=360},
+        {id=289,bosses=good.bosses,difficulty=201,seconds=360},good}
+    B.DungeonRuns={active=good}
+    E.Rank(groups,s)
+    eq(a.samples,0);eq(a.run,run);eq(a.delay,0);assert(a.hourly>noKey)
+    eq(groups.raid[1],b);assert(not b.blocked)
+    B.DungeonRuns.active=nil
+    E.Rank(groups,s)
+    eq(a.samples,1);assert(a.run>run)
+    B.settings.runStats=false
+    E.Rank(groups,s);eq(a.run,run)
+    assert(math.abs(E.sites["329"][13529][1].chance-.186)<.0001)
+end)
+test("整本追踪合并套装和多来源装备，拾取后保留同本其余目标",function()
+    local B,s,d=fixture()
+    for _,file in ipairs({"Data/Dungeons.lua","Data/DungeonLoot.lua","Data/RaidLoot.lua","Planner/Dungeon.lua","Planner/DungeonRoute.lua","Planner/DungeonTasks.lua","Planner/DungeonWalk.lua","Planner/Endgame.lua"}) do
+        assert(loadfile(file))("AiLeveling",B)
+    end
+    s.clientVersion,s.level,s.role="1.60.1",60,"TANK"
+    d.maps={[139]=1423,[28]=1422}
+    local reads={}
+    local rows=B.Endgame.Compare(s,function(id)
+        if id~=16671 and id~=18681 and id~=13361 and id~=13529 and id~=278216 and id~=278217 then return end
+        assert(not reads[id]);reads[id]=true
+        local v=item(id,12)
+        v.quality=3;s.items[id]=v;return v
+    end)
+    local groups=B.Endgame.Groups(rows,{setItems={{id=16671,name="大地之怒护腕"},{id=16722,name="光铸护腕"}}})
+    eq(#groups.party,2);eq(#groups.raid,1)
+    local scholo,strat=groups.party[1],groups.party[2]
+    eq(scholo.key,"289");eq(scholo.setCount,2);eq(#scholo.items,3)
+    assert(scholo.byItem[16671].upgrade and scholo.byItem[16671].set and not scholo.byItem[16722].upgrade)
+    eq(strat.key,"329");eq(strat.setCount,1);eq(#strat.items,3)
+    assert(strat.byItem[16671].set)
+    assert(B.Endgame.Track(strat))
+    local first=plan(s,d,balanced,B).fallback
+    eq(first.kind,"dungeonEnter");eq(first.position.map,1423)
+    assert(first.title:find("3 件") and first.text:find("奈鲁布恩坎") and first.text:find("瑞文戴尔男爵"))
+    s.bags[16671]=1;B.Gear:SyncTarget(s)
+    local second=plan(s,d,balanced,B).fallback
+    eq(second.position.x,41.45/100);assert(second.title:find("后门"))
+    s.inInstance,s.instanceId=true,329
+    s.equipment[1]=s.items[13529];B.Gear:SyncTarget(s)
+    local last=plan(s,d,balanced,B).fallback
+    eq(last.kind,"dungeonRun");assert(last.text:find("瑞文戴尔男爵") and not last.text:find("奈鲁布恩坎"))
+    s.bags[13361]=1;B.Gear:SyncTarget(s)
+    assert(not s.gearTarget and not B.char.gearTarget)
+    s.inInstance,s.instanceId=false,nil
+    assert(B.Endgame.Track(groups.raid[1]))
+    local raid=plan(s,d,balanced,B).fallback
+    eq(raid.position.map,2482);assert(raid.text:find("腐朽古树 × 2"))
+    s.bags[278216]=1;B.Gear:SyncTarget(s)
+    eq(#B.Gear.GetSource(s.gearTarget).run,1)
+end)
+test("满级野外按实穿装备比较副本与团本，目标覆盖满级默认状态并在拾取后释放",function()
+    local B,s,d=fixture()
+    for _,file in ipairs({"Data/Dungeons.lua","Data/DungeonLoot.lua","Data/RaidLoot.lua","Planner/Dungeon.lua","Planner/DungeonRoute.lua","Planner/DungeonTasks.lua","Planner/DungeonWalk.lua","Planner/Endgame.lua"}) do
+        assert(loadfile(file))("AiLeveling",B)
+    end
+    s.clientVersion,s.level,s.role="1.60.1",60,"TANK"
+    s.equipment[1].itemLevel=55
+    s.equipment[4]={id=777,itemLevel=1};s.equipment[19]={id=888,itemLevel=2}
+    eq(B.Endgame.ItemLevel(s),55)
+    s.equipment[4],s.equipment[19]=nil,nil
+    eq(plan(s,d,balanced,B).complete,true)
+    local count=0
+    for _,list in pairs(B.RaidLoot) do for _,row in ipairs(list) do count=count+#row.items end end
+    eq(count,290)
+    local function read(id)
+        if id~=13361 and id~=278216 and id~=278658 then return end
+        local v=item(id,12)
+        v.quality=3;s.items[id]=v;return v
+    end
+    local rows=B.Endgame.Compare(s,read)
+    eq(#rows.party,1);eq(#rows.raid,2)
+    -- The background scan is sliced and never publishes a partial ranking.
+    local oldItem,oldClock,oldCombat=C_Item,debugprofilestop,InCombatLockdown
+    local reads=0
+    C_Item={GetItemInfo=function() return "测试" end}
+    debugprofilestop=function() return 0 end
+    InCombatLockdown=function() return false end
+    B.jobs,B.indexReady={},true
+    B.Queue=function(self,key,fn) self.jobs[key]=coroutine.create(fn) end
+    B.Items={Key=function(v) return v.id end,Read=function(_,id) reads=reads+1;return read(id) end}
+    B.Endgame.Tick()
+    assert(coroutine.resume(B.jobs.endgame))
+    eq(reads,10);eq(B.Endgame.rows,nil)
+    s.inInstance=true;B.Endgame.Tick();eq(B.jobs.endgame,nil)
+    s.inInstance=false;B.Endgame.Tick()
+    while coroutine.status(B.jobs.endgame)~="dead" do assert(coroutine.resume(B.jobs.endgame)) end
+    eq(#B.Endgame.rows.raid,2);eq(#B.Endgame.rows.party,1)
+    C_Item,debugprofilestop,InCombatLockdown=oldItem,oldClock,oldCombat
+    local src=rows.party[1].source
+    eq(src.wing,"后门")
+    d.maps={[139]=1423,[51]=1427,[46]=1428,[28]=1422,[357]=1444}
+    for _,entry in pairs(B.DungeonCatalog.entries) do
+        for _,door in ipairs(entry.entrances or {}) do d.maps[door[1]]=d.maps[door[1]] or door[1] end
+    end
+    s.accessItems={[16309]="held"}
+    for id,bosses in pairs(B.DungeonCatalog.dropsByInstance) do
+        for _,boss in ipairs(bosses) do
+            for _,itemId in ipairs(boss.items) do
+                if not (boss.beta and boss.beta[itemId]) then
+                    assert(B.Endgame.sites[tostring(id)][itemId],"缺失掉落 "..id.."/"..itemId)
+                end
+            end
+        end
+    end
+    local checked={}
+    for _,drop in ipairs(B.Endgame.all) do
+        local k=drop.site..(drop.wing or "")
+        if not checked[k] then
+            local entry=B.Endgame.Plan(drop,s,d,balanced).fallback
+            assert(entry.kind=="dungeonEnter" and entry.position,k)
+            if drop.instanceId==329 and drop.wing=="正门" then eq(entry.position.x,26.52/100) end
+            s.inInstance,s.instanceName=true,drop.site
+            eq(B.Endgame.Plan(drop,s,d,balanced).fallback.kind,"dungeonRun")
+            s.inInstance,s.instanceName=false,nil
+            checked[k]=true
+        end
+    end
+    assert(checked["黑石塔上层"] and checked["黑石塔下层"] and checked["通灵学院"] and checked["黑石深渊"])
+    assert(checked["斯坦索姆正门"] and checked["厄运之槌西区"] and checked["厄运之槌北区"] and checked["厄运之槌东区"])
+    assert(checked["奥妮克希亚的巢穴"] and checked["海加尔峰"] and checked["深穴"])
+    eq(B.Gear:SetTarget(src.id),true)
+    local p=plan(s,d,balanced,B)
+    assert(p.gearPlan);eq(p.fallback.kind,"dungeonEnter")
+    eq(p.fallback.position.map,1423);eq(p.fallback.position.x,41.45/100);assert(p.fallback.text:find("瑞文戴尔男爵"))
+    s.inInstance,s.instanceId=true,329
+    eq(plan(s,d,balanced,B).fallback.kind,"dungeonRun")
+    s.inInstance,s.instanceId=false,nil
+    s.bags[13361]=1;B.Gear:SyncTarget(s);eq(s.gearTarget,nil)
+    eq(#B.Endgame.Compare(s,read).party,0)
+    for _,v in ipairs(rows.raid) do
+        eq(B.Gear:SetTarget(v.source.id),true)
+        local r=plan(s,d,balanced,B)
+        eq(r.fallback.position.map,2482)
+        eq(r.fallback.position.x,(v.item.id==278216 and 89.81 or 68.87)/100)
+        s.now=100;s.instanceLockouts={{name=v.source.site,resetAt=110}}
+        assert(plan(s,d,balanced,B).fallback.text:find("已有进度"))
+        s.instanceLockouts=nil
+    end
+    s.faction="Alliance";s.accessItems={}
+    local _,guide=B.Endgame.Access({raid="onyxia"},s);eq(guide,"onyxia-a")
+    s.accessItems[16309]="bank";assert(B.Endgame.Access({raid="onyxia"},s):find("银行"))
+    s.accessItems[16309]="held";eq(B.Endgame.Access({raid="onyxia"},s),nil)
+end)
 test("同构建首领掉落进入比较与手选导航，击败不当作拿到装备且版本失配保留选择",function()
     local B,s,d=fixture()
     for _,file in ipairs({"Data/Dungeons.lua","Planner/Dungeon.lua","Planner/DungeonTasks.lua"}) do assert(loadfile(file))("AiLeveling",B) end

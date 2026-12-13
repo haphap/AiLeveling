@@ -43,6 +43,8 @@ function D:EncounterEvent(event,id,name,difficulty,groupSize,success)
     end
     if not visit.kills[id] and visit.count<64 then
         local title=type(name)=="string" and name~="" and name or record and record.title or ("首领 #"..id)
+        if A.Observations then A.Observations.Add(A.state,"boss",id) end
+        if A.DungeonRuns then A.DungeonRuns:Kill(instanceId,difficulty,id) end
         visit.kills[id]=title:gsub("|","||")
         visit.count=visit.count+1
     end

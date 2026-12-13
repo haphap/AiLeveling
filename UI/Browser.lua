@@ -166,9 +166,9 @@ function B:Create(parent)
     self.questKPIs={}
     for i,label in ipairs({"预计经验","路程与耗时","交付对象"}) do
         local box=CreateFrame("Frame",nil,self.questHeader)
-        A.UI:CardSurface(box,colors.card,colors.cardBorder,"detailTransparency")
+        A.UI:CardSurface(box,colors.surface,nil,"detailTransparency")
         box.label=A.UI:Text(box,"guideNote",colors.muted);box.label:SetText(label)
-        box.metric=A.UI:Text(box,"guideAction",i==1 and colors.gold or i==3 and colors.blue or colors.white)
+        box.metric=A.UI:Text(box,i==3 and "guideName" or "guideStat")
         box.metric:SetMaxLines(1)
         box:Hide()
         self.questKPIs[i]=box
@@ -193,8 +193,10 @@ function B:Create(parent)
     self.detailWrap:Hide()
     self.detail=A.UI:Text(self.infoChild,"body",colors.white);self.detail:SetWidth(326)
     self.goalsWrap=CreateFrame("Frame",nil,self.infoChild)
-    self.goalsCard=A.UI:CardSurface(self.goalsWrap,colors.card,colors.cardBorder,"detailTransparency")
+    self.goalsCard=A.UI:FocusSurface(self.goalsWrap)
     self.goalsWrap:Hide()
+    self.entryHeading=A.UI:Text(self.goalsWrap,"guideLabel",colors.gold)
+    self.entryBody=A.UI:Text(self.goalsWrap,"guideBody",colors.white)
     self.goals=CreateFrame("Frame",nil,self.goalsWrap)
     self.goalHeading=A.UI:Text(self.infoChild,"caption",colors.muted);self.goalHeading:SetText("任务目标")
     self.buttons={}
@@ -567,7 +569,7 @@ function B:Refresh(mode,reuse,opening)
     for i,row in ipairs(rows) do if row.key==key then selectedIndex=i;break end end
     local previousKey=self.selected and self.selected.key
     self.selected=rows[selectedIndex]
-    local summary=#rows..(mode==10 and " 个练级区域" or mode==4 and " 个地下城" or mode==12 and " 项门禁与钥匙" or " 项任务")
+    local summary=#rows..(mode==10 and " 个练级区域" or mode==4 and " 个地下城" or mode==12 and " 项指引" or " 项任务")
     if mode==10 and #rows==0 and #self.entries==0 then
         summary=A.error and "区域资料不可用" or not A.indexReady and "正在载入区域目录…" or "暂无区域资料"
     elseif #rows==0 and self.query and self.query~="" then
@@ -576,7 +578,7 @@ function B:Refresh(mode,reuse,opening)
     self.summary:SetText(summary)
     local frameWidth=A.UI.details:GetWidth()-metrics.detailInset-metrics.guidePadding
     local listWidth=mode==4 and math.min(184,math.max(156,156*scale)) or 256
-    if mode==12 then listWidth=math.max(210,math.min(320,math.floor(frameWidth*.29))) end
+    if mode==12 then listWidth=math.max(210,math.min(276,math.floor(frameWidth*.26))) end
     self.directoryFill:SetWidth(listWidth+2*metrics.guidePadding)
     self.summary:SetWidth(listWidth)
     local headingHeight=A.UI.detailHeading:GetStringHeight()
@@ -633,14 +635,18 @@ function B:Refresh(mode,reuse,opening)
     self:Detail()
 end
 
+local function plainList(entry)
+    return entry.dungeon~=nil or entry.guide~=nil or entry.accessNote~=nil or entry.catalogZone~=nil or entry.region~=nil
+end
+
 local function markRow(row,selected)
-    row.baseColor=selected and (row.entry.dungeon and colors.elevated or colors.selected) or colors.panel
+    row.baseColor=selected and (plainList(row.entry) and colors.elevated or colors.selected) or colors.panel
     row:SetBackdropColor(unpack(row.baseColor))
     row.marker:SetShown(selected)
-    row.marker:SetWidth(row.entry.dungeon and 3 or 2.5)
-    row.innerGold:SetShown(selected and row.entry.dungeon)
-    if row.selectRim then row.selectRim:SetShown(selected and not row.entry.dungeon) end
-    if row.line then row.line:SetShown(not selected and not row.entry.dungeon) end
+    row.marker:SetWidth(plainList(row.entry) and 3 or 2.5)
+    row.innerGold:SetShown(selected and plainList(row.entry))
+    if row.selectRim then row.selectRim:SetShown(selected and not plainList(row.entry)) end
+    if row.line then row.line:SetShown(not selected and not plainList(row.entry)) end
 end
 
 function B:DrawRows(offset)
@@ -690,7 +696,7 @@ function B:DrawRows(offset)
                 self:Detail()
             end)
             row:HookScript("OnEnter",function(f)
-                f:SetBackdropColor(unpack(f.entry.dungeon and colors.elevated or colors.rowHover))
+                f:SetBackdropColor(unpack(plainList(f.entry) and colors.elevated or colors.rowHover))
                 GameTooltip:SetOwner(f,"ANCHOR_RIGHT");GameTooltip:SetText(f.entry.questId and A.UI.QuestName(f.entry.title,f.entry.dimmed) or f.entry.title)
                 GameTooltip:AddLine(f.entry.sub or "",0.85,0.9,1,true);GameTooltip:Show()
             end)
@@ -702,10 +708,17 @@ function B:DrawRows(offset)
             row.questId,row.candidate,row.revision=entry.questId,entry.choice,A.plan and A.plan.revision
             row.deferred=entry.questId and ((A.state.skipped or {})[entry.questId] or (A.state.chainDeferred or {})[entry.questId])
             local pad=metrics.padding*scale
-            local inset=entry.dungeon and pad or pad+(21+metrics.iconGap)*scale
+            local inset=plainList(entry) and pad or pad+(21+metrics.iconGap)*scale
             local pillW=0
             local tag=questStatuses[entry.statusKind]
-            if tag and not entry.dimmed then
+            if entry.progress and entry.guide and not entry.guide.closed then
+                row.pill:SetText(entry.progress.count.." / "..entry.progress.total)
+                row.pill:SetTextColor(unpack(entry.progress.done and colors.green or colors.muted))
+                pillW=math.ceil(row.pill:GetStringWidth())+2
+                row.pillBg:SetSize(pillW,row.pill:GetStringHeight())
+                row.pill:ClearAllPoints();row.pill:SetPoint("CENTER",row.pillBg,"CENTER")
+                row.pillBg:Hide();row.pill:Show()
+            elseif tag and not entry.dimmed then
                 row.pill:SetText(tag[1])
                 pillW=math.ceil(row.pill:GetStringWidth())+2*metrics.iconGap*scale
                 row.pillBg:SetTint(tag[2])
@@ -722,7 +735,7 @@ function B:DrawRows(offset)
             local level=entry.questId and ((A.state.quests[entry.questId] or {}).level or (entry.q or {}).questLevel or choice and choice.level)
             row.levelBg:SetShown(level~=nil and level>0)
             row.levelBg:SetSize(21*scale,21*scale)
-            row.icon:SetShown(not entry.dungeon)
+            row.icon:SetShown(not plainList(entry))
             row.icon:SetText(row.levelBg:IsShown() and tostring(level) or A.UI:Icon(entry.icon,metrics.icon))
             row.sub:SetText(entry.sub or "")
             row.sub:ClearAllPoints();row.sub:SetPoint("TOPLEFT",row.text,"BOTTOMLEFT",0,-metrics.tight*scale);row.sub:SetWidth(math.max(1,width-inset-pad))
@@ -738,7 +751,7 @@ function B:DrawRows(offset)
             row.pillBg:ClearAllPoints();row.pillBg:SetPoint("TOPRIGHT",-pad,-top+(row.pillBg:GetHeight()-titleHeight)/2)
             row.line:ClearAllPoints();row.line:SetPoint("BOTTOMLEFT",pad,0);row.line:SetPoint("BOTTOMRIGHT",-pad,0)
             row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*pitch);row:SetSize(width,pitch)
-            A.UI:FadeMark(row.marker,entry.questId and colors.gold or colors.accent)
+            A.UI:FadeMark(row.marker,colors.gold)
             markRow(row,entry==self.selected)
         elseif row.marker:IsShown()~=(entry==self.selected) then
             markRow(row,entry==self.selected)
@@ -840,14 +853,14 @@ end
 local function newProgressChart(self,parent,states,labels,onFilter)
     local chart=CreateFrame("Frame",nil,parent)
     chart.states=states
-    chart.compact=onFilter~=nil
+    chart.splitUnits=onFilter~=nil
     chart.cards,chart.labels,chart.values,chart.segments,chart.legend={},{},{},{},{}
     for i,label in ipairs(labels) do
         local box=CreateFrame("Frame",nil,chart)
-        A.UI:CardSurface(box,chart.compact and colors.surface or colors.card,colors.cardBorder,"detailTransparency")
+        A.UI:CardSurface(box,colors.surface,colors.cardBorder,"detailTransparency")
         chart.cards[i]=box
-        chart.labels[i]=A.UI:Text(box,"guideNote",chart.compact and colors.quiet or colors.muted);chart.labels[i]:SetText(label)
-        chart.values[i]=A.UI:Text(box,chart.compact and "guideStat" or "guideMetric",not chart.compact and i==3 and colors.gold or colors.white)
+        chart.labels[i]=A.UI:Text(box,"guideNote",colors.muted);chart.labels[i]:SetText(label)
+        chart.values[i]=A.UI:Text(box,"guideStat",colors.white)
     end
     chart.barTrack=chart:CreateTexture(nil,"BACKGROUND")
     chart.barTrack:SetColorTexture(1,1,1,0.08)
@@ -873,8 +886,8 @@ local function newProgressChart(self,parent,states,labels,onFilter)
             chart.filter=chart.filter~=key and key or nil
             if onFilter then onFilter() else self.info:SetVerticalScroll(0) end
             self:Detail()
-        end,"guideLabel",chart.compact and 12)
-        if chart.compact then b.rim=A.UI:Hairline(b,{1,1,1,0.2},12);b.rim:SetShown(false) end
+        end,"guideLabel",12)
+        b.rim=A.UI:Hairline(b,{1,1,1,0.2},12);b.rim:SetShown(false)
         b:HookScript("OnEnter",function(button)
             GameTooltip:SetOwner(button,"ANCHOR_RIGHT")
             GameTooltip:SetText(chart.filter==key and "清除筛选" or not button:IsEnabled() and "暂无"..status.label.."任务" or "只看"..status.label.."任务")
@@ -898,12 +911,12 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
     local padX,padY=10*scale,7*scale
     local cardWidth=math.floor((width-2*gap)/3)
     chart:SetPoint("TOPLEFT",0,-top);chart:SetWidth(width);chart:Show()
-    local bottom=chart.compact and 46*scale or 0
+    local bottom=46*scale
     for i,value in ipairs(values) do
         local box,label,number=chart.cards[i],chart.labels[i],chart.values[i]
         label:ClearAllPoints();number:ClearAllPoints()
         local unit
-        if chart.compact then
+        if chart.splitUnits then
             local digits,suffix=value:match("^([%d.,%%]+)%s*(.*)$")
             if digits and suffix~="" then
                 box.unit=box.unit or A.UI:Text(box,"guideLabel",colors.muted)
@@ -916,7 +929,7 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
         label:SetWidth(0);number:SetWidth(0)
         local labelWidth=math.ceil(label:GetStringWidth())+1
         local valueWidth=math.ceil(number:GetStringWidth())+1+(unit and unit:GetStringWidth()+4*scale or 0)
-        if chart.compact and labelWidth+padX+valueWidth<=cardWidth-2*padX then
+        if labelWidth+padX+valueWidth<=cardWidth-2*padX then
             label:SetWidth(labelWidth);number:SetWidth(cardWidth-3*padX-labelWidth);number:SetJustifyH("LEFT")
             label:SetPoint("LEFT",padX,0);number:SetPoint("LEFT",label,"RIGHT",padX,0)
             bottom=math.max(bottom,2*padY+math.max(label:GetStringHeight(),number:GetStringHeight()))
@@ -946,9 +959,9 @@ local function drawProgressChart(chart,top,width,counts,total,values,note)
             segment:SetPoint("TOPLEFT",offset,-barY);segment:SetSize(span,barHeight);offset=offset+span
         end
         button:SetPoint("TOPLEFT",(i-1)*width/#chart.states,-barY-barHeight-metrics.tight*scale)
-        button:SetSize(width/#chart.states-(chart.compact and metrics.tight or 0),metrics.hit*scale);button.text:SetText(status.label.."  "..count)
+        button:SetSize(width/#chart.states-metrics.tight,metrics.hit*scale);button.text:SetText(status.label.."  "..count)
         A.UI:MarkChoice(button,chart.filter==status.key)
-        if chart.compact then
+        do
             local selected=chart.filter==status.key
             local enabled=count>0 or selected
             button:SetEnabled(enabled);button:SetAlpha(count>0 and 1 or 0.4)
@@ -1046,16 +1059,14 @@ function B:Detail()
     for _,section in ipairs(self.regionSections or {}) do section:Hide() end
     self.detail:Show()
     if self.dungeonDetail then self.dungeonDetail:Hide() end
+    self.entryHeading:Hide();self.entryBody:Hide()
     self.goals:Hide();self.goalsWrap:Hide();self.goalHeading:Hide();self.detailWrap:Hide();if self.meta then self.meta:Hide() end
     for _,box in ipairs(self.questKPIs or {}) do box:Hide() end
     local e=self.selected
     self.hero:Hide()
-    if self.accessBar then
-        self.accessBar:Hide();self.accessCaption:Hide()
-        for _,line in ipairs(self.accessSteps) do line.title:Hide();line.status:Hide() end
-    end
+    if self.access then self.access:Hide();self.access.place:Hide();self.access.accessType:Hide();self.access.crest:Hide() end
     if self.closeDivider then self.closeDivider:Hide() end
-    self.title=e and e.dungeon and self.dungeonTitle or self.pageTitle
+    self.title=e and (e.dungeon or e.guide or e.catalogZone or e.region) and self.dungeonTitle or self.pageTitle
     self.dungeonTitle:SetShown(self.title==self.dungeonTitle)
     self.pageTitle:SetShown(self.title==self.pageTitle)
     local quest=e and e.choice
@@ -1193,24 +1204,50 @@ function B:Detail()
             recipient=p and p.entityName
         end
         local kpiValues={
-            e.choice.remainingXP and ("+"..e.choice.remainingXP.." XP") or "待确认",
-            timing and timing.seconds and A.UI.ClockText(timing.seconds) or "待估算",
-            recipient or "待确认",
+            e.choice.remainingXP and ("+"..e.choice.remainingXP.." XP"),
+            timing and timing.seconds and A.UI.ClockText(timing.seconds),
+            recipient,
         }
+        -- A catalog entry may have no route estimate until it is selected.
+        -- In that case use the known eligibility and objective details below.
+        local metricCount=0
+        for i=1,3 do if kpiValues[i] then metricCount=metricCount+1 end end
         local kpiGap=metrics.gap*scale
-        local kpiW=math.floor((self.info:GetWidth()-2*kpiGap)/3)
+        local kpiW=math.floor((self.info:GetWidth()+kpiGap)/math.max(1,metricCount))-kpiGap
         local kpiPadX,kpiPadY=metrics.padding*scale,metrics.cardY*scale
-        local kpiH=0
-        for i,box in ipairs(self.questKPIs) do
-            box.label:ClearAllPoints();box.label:SetPoint("TOPLEFT",kpiPadX,-kpiPadY);box.label:SetWidth(kpiW-2*kpiPadX)
-            box.metric:ClearAllPoints();box.metric:SetPoint("TOPLEFT",box.label,"BOTTOMLEFT",0,-3*scale);box.metric:SetWidth(kpiW-2*kpiPadX)
-            box.metric:SetText(kpiValues[i])
-            kpiH=math.max(kpiH,2*kpiPadY+box.label:GetStringHeight()+3*scale+box.metric:GetStringHeight())
+        local kpiH=46*scale
+        local function measureMetric(box,i)
+            local label,value=box.label,box.metric
+            local room=kpiW-2*kpiPadX
+            label:ClearAllPoints();value:ClearAllPoints()
+            label:SetWidth(0);value:SetWidth(0);value:SetText(kpiValues[i])
+            value:SetTextColor(unpack(i==1 and colors.gold or i==3 and colors.blue or colors.white))
+            local inset=math.ceil(label:GetStringWidth())+kpiGap
+            label:SetWidth(math.min(room,inset-kpiGap+1))
+            if inset+value:GetStringWidth()+2<=room then
+                value:SetWidth(room-inset)
+                label:SetPoint("LEFT",kpiPadX,0)
+                value:SetPoint("LEFT",kpiPadX+inset,0)
+            else
+                label:SetPoint("TOPLEFT",kpiPadX,-kpiPadY)
+                value:SetPoint("TOPLEFT",label,"BOTTOMLEFT",0,-3*scale)
+                value:SetWidth(room)
+                kpiH=math.max(kpiH,2*kpiPadY+label:GetStringHeight()+3*scale+value:GetStringHeight())
+            end
         end
-        for i,box in ipairs(self.questKPIs) do
-            box:ClearAllPoints();box:SetPoint("TOPLEFT",(i-1)*(kpiW+kpiGap),-headerTop);box:SetSize(kpiW,kpiH);box:Show()
+        if metricCount>0 then
+            for i,box in ipairs(self.questKPIs) do
+                if kpiValues[i] then measureMetric(box,i) end
+            end
+            local left=0
+            for i,box in ipairs(self.questKPIs) do
+                if kpiValues[i] then
+                    box:ClearAllPoints();box:SetPoint("TOPLEFT",left,-headerTop);box:SetSize(kpiW,kpiH);box:Show()
+                    left=left+kpiW+kpiGap
+                end
+            end
+            headerTop=headerTop+kpiH+metrics.gap*scale
         end
-        headerTop=headerTop+kpiH+metrics.gap*scale
         detailTop=0
         local db=A.Data.db and A.Data.db.Quest
         local description,objective
@@ -1218,6 +1255,7 @@ function B:Detail()
         if not objective and not active and db then
             objective=table.concat(db.Get(e.questId,"objectivesText") or {},"\n")
         end
+        local showRequirements=not active and q and (self.mode==8 or self.mode==9 or self.mode==11)
         local sourceLink=color(blue,"|Hailquesturl:"..e.questId.."|h[复制 Wowhead 链接]|h")
         lines[#lines+1]=color(gold,"任务原文").."    "..sourceLink.."\n"..(description or color(muted,
             active and "请在任务日志中查看原文。" or "打开接任务对话后，可在这里回看原文。"))
@@ -1230,7 +1268,7 @@ function B:Detail()
                 lines[#lines+1]=skillName(skill).." "..rank.." 点已有任务记录，更低点数需向发布者确认。"
             elseif q.previewSkillRank then
                 lines[#lines+1]=skillName(skill).."接取点数待核。两份任务库分别记为 "..q.previewSkillRank.." 和 "..rank.."。"
-            else
+            elseif not showRequirements then
                 lines[#lines+1]="需要 "..skillName(skill).." "..rank
             end
         end
@@ -1247,7 +1285,28 @@ function B:Detail()
             addContact("接取于 ",A.Data:QuestContact(q.id,"startedBy",A.state),"accept")
             addContact("交付给 ",A.Data:QuestContact(q.id,"finishedBy"),"pending")
         end
-        if active and active.objectives and #active.objectives>0 then
+        if showRequirements then
+            local requirements={}
+            if q.requiredLevel and q.requiredLevel>0 then
+                requirements[#requirements+1]="需要 "..q.requiredLevel.." 级（当前 "..(A.state.level or "—").." 级）"
+            end
+            if q.requiredSkill and not (q.campSkill or q.observedSkillRank or q.previewSkillRank) then
+                local skill,rank=unpack(q.requiredSkill)
+                requirements[#requirements+1]=skillName(skill).." "..rank.." 点（当前 "..((A.state.skills or {})[skill] or 0).." 点）"
+            end
+            if e.reason then requirements[#requirements+1]=e.reason end
+            if #requirements>0 then
+                local pad,gap=metrics.padding*scale,metrics.iconGap*scale
+                local width=self.info:GetWidth()
+                self.goalsWrap:ClearAllPoints();self.goalsWrap:SetPoint("TOPLEFT",0,-detailTop)
+                self.entryHeading:SetPoint("TOPLEFT",pad,-pad);self.entryHeading:SetText("接取条件");self.entryHeading:Show()
+                self.entryBody:SetPoint("TOPLEFT",self.entryHeading,"BOTTOMLEFT",0,-gap)
+                self.entryBody:SetWidth(width-2*pad);self.entryBody:SetText(table.concat(requirements,"    ·    "));self.entryBody:Show()
+                self.goalsWrap:SetSize(width,2*pad+gap+self.entryHeading:GetStringHeight()+self.entryBody:GetStringHeight())
+                self.goalsWrap:Show()
+                detailTop=detailTop+self.goalsWrap:GetHeight()+metrics.padding
+            end
+        elseif active and active.objectives and #active.objectives>0 then
             self.goalHeading:ClearAllPoints();self.goalHeading:SetPoint("TOPLEFT",0,-detailTop);self.goalHeading:Show()
             detailTop=detailTop+self.goalHeading:GetStringHeight()+metrics.iconGap*scale
             local pad=metrics.padding*scale
@@ -1273,7 +1332,7 @@ function B:Detail()
         end
         if e.choice.lowValue then lines[#lines+1]=color(gold,e.choice.lowValue.suggestion).." · "..e.choice.lowValue.reason end
         if e.choice.entryBlocked then lines[#lines+1]=e.choice.entryBlocked end
-        if e.reason and not status:find(e.reason,1,true) then lines[#lines+1]=e.reason end
+        if e.reason and not showRequirements and not status:find(e.reason,1,true) then lines[#lines+1]=e.reason end
         local rewards=rewardLines(q)
         local copper=GetQuestLogRewardMoney and GetQuestLogRewardMoney(e.questId)
         if type(copper)=="number" and copper>0 then

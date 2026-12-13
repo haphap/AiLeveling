@@ -811,7 +811,10 @@ function G.GetSource(id,data,state)
     if id:match("^drop:") then
         local catalog=A.DungeonCatalog
         state=state or A.state
-        return state and catalog and state.clientVersion==catalog.version and catalog.loot and catalog.loot[id] or nil
+        if not state or not catalog or state.clientVersion~=catalog.version then return end
+        if A.Endgame and id:match("^drop:run:") then return A.Endgame.RunSource(id) end
+        if A.Endgame and id:match("^drop:end:") then return A.Endgame.Index()[id] end
+        return catalog.loot and catalog.loot[id] or nil
     end
     if not data or not data.GetQuest then return end
     local quest,item=id:match("^reward:(%d+):(%d+)$")
@@ -874,7 +877,10 @@ function G:SyncTarget(state)
     local id=A.char.gearTarget
     if not id then return end
     local source=G.GetSource(id,nil,state)
-    if source then
+    if source and source.run then
+        A.char.gearTarget=A.Endgame.Remaining(source,state)
+        if not A.char.gearTarget then A.char.gearBaseline=nil end
+    elseif source then
         local count=state.bags[source.itemId] or 0
         for _,item in pairs(state.equipment) do if item.id==source.itemId then count=count+1 end end
         if count>(A.char.gearBaseline or 0) then A.char.gearTarget,A.char.gearBaseline=nil,nil;state.gearAcquired=source.itemId

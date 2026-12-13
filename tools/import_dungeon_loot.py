@@ -1,4 +1,4 @@
-"""Build the browse-only equipment index from the pinned sources in docs/SOURCES.json."""
+"""Build the equipment index and Classic reference rates from the pinned sources."""
 import csv
 import hashlib
 import json
@@ -31,7 +31,9 @@ assert(loadfile("Bosses.lua"))("",data)
 for _,d in ipairs(data.Dungeons) do
     for _,b in ipairs(data.Bosses[d.key] or {}) do
         local ids={}
-        for _,drop in ipairs(b.loot or {}) do ids[#ids+1]=drop[1] end
+        for _,drop in ipairs(b.loot or {}) do
+            ids[#ids+1]=drop[1]..":"..(drop[2] or "")
+        end
         print(d.instanceID,d.part or "",b.name,b.npcID or "",b.kind or "",table.concat(ids,","))
     end
 end"""
@@ -49,7 +51,8 @@ end"""
 
     for line in raw.splitlines():
         instance, wing, name, npc, kind, ids = line.split('\t')
-        items = {int(i) for i in ids.split(',') if i} & gear
+        drops = {int(i): rate for i, rate in (entry.split(':') for entry in ids.split(',') if entry)}
+        items = drops.keys() & gear
         if not items:
             continue
         zone = int(instance)
@@ -57,7 +60,12 @@ end"""
         # The original Hall of Thanes guide uses the beta name of Infurnus.
         boss = 'infurnus' if zone == 3065 and name == 'Magmatus' else key(name)
         group_key = (wing, boss)
-        group = by_map[zone].setdefault(group_key, dict(name=name, npc=npc, items=set(), seen=set(), beta=set(), wing=wing))
+        group = by_map[zone].setdefault(group_key, dict(name=name, npc=npc, items=set(), seen=set(), beta=set(), wing=wing,
+                                                        kind=kind, rates={}))
+        for i in items:
+            # An absent or rounded-to-zero estimate isn't evidence of an impossible drop.
+            if drops[i] and 0 < float(drops[i]) <= 100:
+                group['rates'][i] = float(drops[i])
         if kind == 'trash':
             group['name'] = '普通敌人'
         group['items'].update(items)
@@ -99,6 +107,10 @@ end"""
             if g['wing']:
                 fields.append('wing=' + json.dumps(WINGS[g['wing']], ensure_ascii=False))
             fields.append('items={' + ','.join(map(str, sorted(g['items']))) + '}')
+            if g.get('kind'):
+                fields.append('kind=' + json.dumps(g['kind']))
+            if g.get('rates'):
+                fields.append('rates={' + ','.join(f'[{i}]={p:g}' for i, p in sorted(g['rates'].items())) + '}')
             for status, ids in [('observed', g['seen']), ('beta', g['beta'] - g['seen'])]:
                 if ids:
                     fields.append(status + '={' + ','.join(f'[{i}]=true' for i in sorted(ids)) + '}')

@@ -1,6 +1,15 @@
 local _,A=...
 A.UI.Services={kind="bind",index=1}
 local U=A.UI.Services
+U.bodyOffset=196
+
+local function location(row)
+    local p=row.position
+    if not p then return "" end
+    local map=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(p.map)
+    local place=string.format("%s · %.1f, %.1f",map and map.name or ("地图 #"..p.map),p.x*100,p.y*100)
+    return place..(row.distance and string.format("    ·    距离约 %.0f 码",row.distance) or "")
+end
 local labels={bind="旅店／设置炉石",train="训练师位置",learn="当前训练项目",unlockFlight="开通飞行点"}
 function U:Create(parent)
     self.frame=CreateFrame("Frame",nil,parent);self.frame:SetPoint("TOPLEFT",18,-94);self.frame:SetSize(570,72)
@@ -11,16 +20,28 @@ function U:Create(parent)
         end)
         tab:SetPoint("TOPLEFT",(i-1)*144,0);self.tabs[kind]=tab
     end
-    self.previous=A.UI:Button(self.frame,"上一项",84,function() self:Move(-1) end);self.previous:SetPoint("TOPLEFT",0,-38)
+    local focus=CreateFrame("Frame",nil,self.frame)
+    focus:SetPoint("TOPLEFT",0,-42)
+    focus:SetPoint("TOPRIGHT",0,-42)
+    focus:SetHeight(98)
+    A.UI:FocusSurface(focus)
+    self.kindText=A.UI:Text(focus,"guideLabel",A.UI.colors.gold)
+    self.kindText:SetPoint("TOPLEFT",18,-11)
+    self.name=A.UI:Text(focus,"questHeading")
+    self.name:SetPoint("LEFT",18,0)
+    self.place=A.UI:Text(focus,"guideLabel",A.UI.colors.muted)
+    self.place:SetPoint("BOTTOMLEFT",18,11)
+    for _,field in ipairs({self.name,self.place}) do field:SetMaxLines(1);field:SetWordWrap(false) end
+    self.previous=A.UI:Button(self.frame,"上一项",84,function() self:Move(-1) end);self.previous:SetPoint("TOPLEFT",0,-152)
     self.label=A.UI:Text(self.frame,"caption");self.label:SetPoint("LEFT",self.previous,"RIGHT",A.UI.metrics.gap,0);self.label:SetJustifyH("CENTER")
-    self.next=A.UI:Button(self.frame,"下一项",84,function() self:Move(1) end);self.next:SetPoint("TOPLEFT",166,-38)
+    self.next=A.UI:Button(self.frame,"下一项",84,function() self:Move(1) end);self.next:SetPoint("TOPLEFT",166,-152)
     self.label:SetPoint("RIGHT",self.next,"LEFT",-A.UI.metrics.gap,0)
-    self.choose=A.UI:Button(self.frame,"安排此服务",196,function()
+    self.choose=A.UI:Button(focus,"安排此服务",196,function()
         local ok,why=A.Services:Pick(self.preview,self.revision)
         self.message=ok and "已安排服务。" or why;A.UI:SelectTab(7)
-    end);self.choose:SetPoint("TOPLEFT",268,-38)
+    end);self.choose:SetPoint("RIGHT",-16,0);self.choose:SetHeight(36)
     self.cancel=A.UI:Button(self.frame,"取消服务，继续原任务",200,function() A.Services:Cancel();A.UI:SelectTab(7) end)
-    self.cancel:SetPoint("TOPLEFT",476,-38);self.frame:Hide()
+    self.cancel:SetPoint("TOPRIGHT",0,-152);self.frame:Hide()
 end
 function U:Move(delta)
     local count=#(self.rows or {});if count>0 then self.index=(self.index-1+delta)%count+1 end
@@ -34,7 +55,15 @@ function U:Refresh()
     self.previous:SetEnabled(#self.rows>1);self.next:SetEnabled(#self.rows>1)
     local ok,why=A.Services:CanPick(self.preview,self.revision);self.choose:SetEnabled(ok==true);self.blocked=not ok and why or nil
     self.choose.text:SetText(self.kind=="learn" and "安排学习此项后继续" or "安排此服务")
-    self.cancel:SetEnabled(A.ready==true and (A.char.serviceStop~=nil or A.Services.CurrentAutomatic()~=nil))
+    A.UI:StyleButton(self.choose,"primary",ok==true)
+    local active=A.ready==true and (A.char.serviceStop~=nil or A.Services.CurrentAutomatic()~=nil)
+    self.cancel:SetEnabled(active);self.cancel:SetShown(active)
+    local row=self.preview
+    self.kindText:SetText(labels[self.kind])
+    local width=math.max(100,self.frame:GetWidth()-248)
+    self.name:SetWidth(width);self.place:SetWidth(width)
+    self.name:SetText(row and row.title or (self.kind=="learn" and "尚未选择训练项目" or "附近暂无此类服务点"))
+    self.place:SetText(row and location(row) or "可切换上方服务类型")
 end
 function U:Lines()
     local s,row=A.state,self.preview
@@ -47,14 +76,11 @@ function U:Lines()
     if self.message or A.Services.message then lines[#lines+1]=self.message or A.Services.message end
     if self.blocked then lines[#lines+1]=self.blocked end
     if not row then
-        lines[#lines+1]=self.kind=="learn" and "与训练师交谈，选择要学习的项目。" or "附近暂无此类服务点。"
+        if self.kind=="learn" then lines[#lines+1]="与训练师交谈，选择要学习的项目。" end
         return lines
     end
-    lines[#lines+1]=row.title..(row.description and (" · "..row.description) or "")
+    if row.description then lines[#lines+1]=row.description end
     if row.trainingText then lines[#lines+1]=row.trainingText end
-    local p=row.position;local map=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(p.map)
-    lines[#lines+1]=string.format("%s · %.1f, %.1f",map and map.name or ("地图 #"..p.map),p.x*100,p.y*100)
-    if row.distance then lines[#lines+1]=string.format("当前位置距离约 %.0f 码",row.distance) end
     if row.resumeTitle then lines[#lines+1]="服务后继续："..row.resumeTitle end
     if row.bindingHub and row.bindingHub.deliveryCount>0 then
         lines[#lines+1]="有 "..row.bindingHub.deliveryCount.." 个已接任务完成后可在附近交付。"

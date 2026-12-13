@@ -562,13 +562,17 @@ function P.Build(state, data, options)
     -- Reuse immutable travel geometry within this snapshot; discard it after the build.
     state.travelCache={walks={},flights={},routes={}}
     if state.attunement then return A.Attunements.Plan(state,data,options) end
-    if state.level >= 60 and not state.regionTarget then return { revision = state.revision, complete = true } end
+    if state.level >= 60 and not (state.regionTarget or state.locked or state.taskBatch or state.gearTarget) then
+        return {revision=state.revision,complete=true,setOffer=A.SetQuests and A.SetQuests.Offer(state,data),
+            classOpenings=A.TaskGuide and A.TaskGuide.ClassOpenings and A.TaskGuide.ClassOpenings(state,data)}
+    end
     local gearSource=state.gearTarget and A.Gear.GetSource and A.Gear.GetSource(state.gearTarget,data,state)
     if type(state.gearTarget)=="string" and (state.gearTarget:match("^reward:") or state.gearTarget:match("^drop:")) and not gearSource then
         local reason="所选装备来源暂不可用；可恢复升级目标。"
         return {revision=state.revision,taskChoices={},selectionBlocked=reason,
             fallback={kind="selectionBlocked",title="装备目标暂不可用",text=reason}}
     end
+    if gearSource and gearSource.endgame then return A.Endgame.Plan(gearSource,state,data,options) end
     if gearSource and gearSource.reference and gearSource.kind=="quest" then state=copy(state);state.locked=gearSource.questId end
     local preparation,preparationReason
     if state.locked and A.Chains and A.Chains.Preparation then
@@ -741,15 +745,19 @@ function P.Build(state, data, options)
         result.fallback={kind="selectionBlocked",title=region.title.." · "..regionStatus,text="在练级区域页可结束区域规划，恢复自动练级。"}
     end
     if A.Dungeon.SuggestTaskBatch then
-        local suggested,choices,regions=A.Dungeon.SuggestTaskBatch(state,data,options)
-        result.regionDungeons=regions
+        local suggested,choices,regions,openings=A.Dungeon.SuggestTaskBatch(state,data,options)
+        result.regionDungeons,result.dungeonOpenings=regions,openings
         result.suggestedDungeon=result.suggestedDungeon or suggested
         result.dungeonChoices=choices
         local outdoor=result.taskQueue
         if suggested and suggested.runRate and outdoor and outdoor.xpKnown and outdoor.seconds>0 and
             suggested.runRate>A.TaskGuide.RouteRate(state,outdoor.seconds,outdoor.xp,outdoor.baseKillXP,outdoor.campGain) and suggested.priority==1 then
-            suggested.recommendation="按上次清怪收益，进本比当前野外路线快"
+            suggested.recommendation="计入任务、清怪、等队和往返，预计进本更快"
         end
+    end
+    if A.SetQuests and state.level==58 then result.setOffer=A.SetQuests.Offer(state,data) end
+    if A.TaskGuide and A.TaskGuide.ClassOpenings then
+        result.classOpenings=A.TaskGuide.ClassOpenings(state,data,result.taskChoices)
     end
     if A.Dungeon.TaskBatchWaitPlan then A.Dungeon.TaskBatchWaitPlan(result,state,data,options) end
     if A.Services then result.bindingChoices=A.Services.PlanBindings(result,state,data) end

@@ -1,4 +1,25 @@
 {
+  "set_quests": {
+    "edition": "World of Warcraft: Forever",
+    "scope": "T0.5, 29 steps per faction and class. Quest IDs, eligibility and T0 inputs replayed against QuestieDB 1.1.12. Drop hints use DungeonLoot.",
+    "wowhead": "https://www.wowhead.com/forever/guide/tier-05-dungeon-set-2-quest-locations-rewards",
+    "method": "https://www.method.gg/wow-forever/dungeon-tier-sets-and-full-tier-dungeon-set-quest-chain-guide-in-wow-forever",
+    "audit": "tools/check_set_quests.lua"
+  },
+  "endgame": {
+    "snapshot": "2026-12-13",
+    "raid_launch": "https://wow.blizzard.cn/news/24303009/",
+    "loot": "https://www.method.gg/wow-forever/all-wow-forever-phase-1-raid-loot-hyjal-summit-the-barrow-deeps-and-onyxias-lair",
+    "html_sha256": "6c654ce67a6d09aa8831801c7ee15a9577ab563fe1c9a2db0f8cc24416992fd0",
+    "importer": "tools/import_raid_loot.py",
+    "scope": "290 item-source pairs from 21 named tables including trash and non-equipment. Localized labels. Eligibility and stats resolved in-game. No probability or completeness assumed.",
+    "entrances": {
+      "summit": "https://www.icy-veins.com/wow-forever/hyjal-summit-overview",
+      "deeps": "https://www.icy-veins.com/wow-forever/barrow-deeps-overview",
+      "onyxia": "DungeonsForever DungeonEntry, Dustwallow Marsh 52.3 76.1"
+    },
+    "dungeons": "Data/DungeonLoot.lua except beta entries. Optional runtime-only Shaper's Terrace supplement from loaded DungeonsForever journal."
+  },
   "attunements": {
     "edition": "World of Warcraft: Forever",
     "catalog": "https://github.com/Polestar-Guides/polestar/blob/0201ee75f0564ed2a24792799c2e3c151cdb4b44/data/codex/attunements.json",
@@ -668,12 +689,13 @@
     },
     {
       "id": "Forever-dungeon-equipment-browser",
+      "normalGroupLimits": "https://wago.tools/db2/MapDifficulty/csv?build=1.60.1.70862&locale=zhCN",
       "atlas": "https://github.com/Pirson-s-Addons/DungeonQuestAtlas/tree/f3ec8b7e59d9980f0db40b711f46f03760ac7555/Data",
       "atlasVersion": "1.04, MIT, copyright 2025-2026 Pirson. Bundled notice: docs/LICENSE.DungeonQuestAtlas.txt. Later releases are excluded.",
       "observations": "https://github.com/JIVESCORP/eg-link-output-wowf/tree/06b4cc7b814c1cb16ff56b746181c2c62944fbc9/data/wowf",
       "credit": "Data from Efficient Games (https://efficient.games), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Extracted equipment rolls from live builds 70790, 70862, 70888 and 70938, and separately labelled beta rolls from wow_classic_beta builds 70338 and 70374.",
       "items": "https://wago.tools/db2/Item/csv?build=1.60.1.70938&locale=zhCN",
-      "transformation": "tools/import_dungeon_loot.py joins atlas dungeon and boss identities with observed encounter rolls and client equippable weapon/armor IDs. Atlas assignments include Classic and beta references. Only a live roll is shown as observed. No drop-rate estimate or quest rewards. This browse index is independent of route scoring."
+      "transformation": "tools/import_dungeon_loot.py joins atlas dungeon and boss identities with observed encounter rolls and client equippable weapon/armor IDs. Atlas assignments include Classic and beta references. Only a live roll is shown as observed. Atlas Classic percentages are retained as reference rates for endgame gear estimates only. Missing rates use the documented loot-pool approximation. Beta-only items do not enter the endgame comparison. No quest rewards."
     },
     {
       "id": "Forever-LevelExperience-1.60.1.70862",

@@ -3,10 +3,25 @@ local B={char={},settings={learn=true},Travel=A.Travel,Progression=A.Progression
     Merchant=A.Merchant,RequestRefresh=function() end,
     Flights={Itinerary=function() return {{seconds=10,low=10,high=10,hearths=0}} end},
     Navigation={Distance=function(_,a,b) return a and b and a.map==b.map and math.abs(a.x-b.x) or nil end}}
-for _,file in ipairs({"Planner/TaskGuide.lua","Planner/CombatXP.lua","Camping.lua","Planner/TaskQueue.lua"}) do
+for _,file in ipairs({"Planner/TaskGuide.lua","Planner/Objective.lua","Planner/CombatXP.lua","Camping.lua","Planner/TaskQueue.lua"}) do
     assert(loadfile(file))("AiLeveling",B)
 end
 local C=B.CombatXP
+test("地点证据在本地合并、限制长度，关闭学习后不再写入",function()
+    local addon={settings={learn=true},char={}}
+    assert(loadfile("Planner/Observations.lua"))("AiLeveling",addon)
+    local O,s=addon.Observations,F.State()
+    s.clientBuild="70862"
+    s.quests[1]={itemId=42,objectives={[2]={targetId=3,type="monster"}}}
+    for i=1,2 do O.Add(s,"objective",1,2,3) end
+    local rows=addon.char.siteObservations
+    eq(#rows,1);eq(rows[1].count,2);eq(rows[1].item,42)
+    O.Snapshot(s);eq(s.observedSites[1][2].entity,3)
+    s.clientBuild="70863";s.observedSites=nil;O.Snapshot(s);eq(s.observedSites,nil)
+    for i=1,400 do O.Add(s,"accept",i) end
+    eq(#rows,384);eq(rows[1].id,17)
+    addon.settings.learn=false;O.Add(s,"turnin",400);eq(rows[384].kind,"accept")
+end)
 local function state()
     return {level=45,xp=0,maxXP=117500,position={map=1,x=0,y=0},now=0,hearthReady=0,
         bags={},quests={},runSpeed=7,groupSize=1,group={},clientVersion="1.60.1",interface=16001,
@@ -31,7 +46,11 @@ test("拾取点和商人不计击杀，实测掉率允许不同物品共享一�
     local data={db={Npc={Get=function(_,k) return ({name="穴居人",rank=0,minLevel=45,maxLevel=45})[k] end}}}
     local stage={kind="objective",targetKind="item",targetId=42,position={map=1,entityKind="npc",entityId=1},need=4}
     local spec=C.Describe(stage,s,data);eq(spec.unit,270);eq(spec.perItem,nil)
-    stage.combat=spec;eq(C.Project({stages={stage}},s),0)
+    stage.combat=spec
+    local base,seconds,_,uncertain=C.Project({stages={stage}},s)
+    eq(base,0);eq(seconds,160);eq(uncertain,seconds)
+    eq(C.Describe({kind="objective",targetKind="npc",targetId=1,need=1,
+        text="与穴居人交谈",position=stage.position},s,data),nil)
     s.combatHistory={[C.Context(s)..":drop:1:42"]={mean=2}}
     stage.combat=C.Describe(stage,s,data)
     local xp,_,ledger=C.Project({questId=1,stages={stage}},s);eq(xp,2160)

@@ -69,51 +69,9 @@ function B:PaintDungeonHeader(instance,width,height)
     hero:Show()
 end
 
-local wings,wingLabels=A.Dungeon.atlasWings,A.Dungeon.wingLabels
-local function atlasIDs(instance,ns)
-    return wings[instance] or {ns and ns.InstanceMap and ns.InstanceMap.inst and ns.InstanceMap.inst[instance]}
-end
-
--- Keep the addon's sourced drops and supplement them with the installed Forever journal.
+local wingLabels,atlasIDs,dropGroups=A.Dungeon.wingLabels,A.Dungeon.AtlasIDs,A.Dungeon.DropGroups
 function B:DungeonDropGroups(instance)
-    local catalog=A.DungeonCatalog.dropsByInstance
-    local ns=_G.DF_NS
-    local journal=ns and ns.DungeonLoot
-    if not journal then return catalog and catalog[instance] or {} end
-    local cache=self.dropCatalog
-    if not cache or cache.journal~=journal or cache.catalog~=catalog then
-        cache={journal=journal,catalog=catalog,groups={}};self.dropCatalog=cache
-    end
-    if cache.groups[instance] then return cache.groups[instance] end
-    local groups,byNpc,byName,seen={},{},{},{}
-    local function source(name,npc,items,wing,base,alias)
-        local prefix=(wing or "").."/"
-        local g=npc and byNpc[npc] or byName[prefix..name] or alias and byName[prefix..alias]
-        if not g or npc and g.npc and npc~=g.npc then
-            g={name=name,npc=npc,wing=wing,observed=base and base.observed,beta=base and base.beta,items={}}
-            groups[#groups+1]=g;seen[g]={}
-        end
-        byName[prefix..name]=g
-        if alias then byName[prefix..alias]=g;g.name=name;g.alias=alias end
-        if npc then g.npc=npc;byNpc[npc]=g end
-        for _,item in ipairs(items) do
-            local id=base and item or item[1]
-            if type(id)=="number" and id>0 and not seen[g][id] then
-                seen[g][id]=true;g.items[#g.items+1]=id
-            end
-        end
-    end
-    for _,g in ipairs(catalog and catalog[instance] or {}) do source(g.name,g.npc,g.items,g.wing,g) end
-    for _,id in ipairs(atlasIDs(instance,ns)) do
-        for _,boss in ipairs(journal[id] or {}) do
-            if boss[5] and #boss[5]>0 then
-                local name=boss[1]=="Trash mobs" and "普通敌人" or boss[2] or boss[1]
-                source(name,tonumber(boss[4]),boss[5],wingLabels[id],nil,boss[1])
-            end
-        end
-    end
-    cache.groups[instance]=groups
-    return groups
+    return dropGroups(instance)
 end
 
 local statusKeys={"ready","active","open"}

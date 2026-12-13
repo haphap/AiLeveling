@@ -166,6 +166,7 @@ end
 
 function D:BuildIndex()
     self.byArea, self.byGiver, self.count = {}, {}, 0
+    self.classStarts={}
     self.requirements = {ranks = {}, skills = {}, reputations = {}, spells = {}, specializations = {}, startItems = {}, pickupItems = {}}
     for _,ids in pairs(skinSources) do
         for _,id in ipairs(ids) do indexThreshold(self.requirements.skills,{393,skinRank(self,id)}) end
@@ -184,6 +185,13 @@ function D:BuildIndex()
         if q and q.zoneOrSort and q.zoneOrSort>0 then
             self.byArea[q.zoneOrSort]=self.byArea[q.zoneOrSort] or {}
             table.insert(self.byArea[q.zoneOrSort],id)
+        end
+        if q and A.TaskGuide and A.TaskGuide.IsClassQuest and A.TaskGuide.IsClassQuest(q,A.state or {},self) then
+            local level=(q.requiredLevel or 0)>1 and q.requiredLevel or q.questLevel
+            if level and level>1 then
+                self.classStarts[level]=self.classStarts[level] or {}
+                table.insert(self.classStarts[level],id)
+            end
         end
         self.count = self.count + 1
         local function get(key) return q and q[key] end
@@ -2531,13 +2539,22 @@ function D:ObjectiveTargets(q,state,liveNpc)
                 point=self:ObservedObjectiveTarget(q,state,identity,o) or point
             end
             -- Some instance mobs are also plotted on the outdoor entrance map by the provider.
-            if point and inside and A.Dungeon.TaskInstance(point,state,self)~=inside then point=nil end
+            local targetArea=areas and identity and identity.kind and identity.id and areas[identity.kind..":"..identity.id]
+            local required=inside or targetArea and A.Dungeon and A.Dungeon.TaskInstance and
+                A.Dungeon.TaskInstance(nil,state,self,targetArea)
+            if point and required and A.Dungeon.TaskInstance(point,state,self)~=required then point=nil end
             local unmapped=not point and self:UnmappedTargetArea(q,state,index)
             if not point and not unmapped then point=self:QuestAreaTarget(q,state) end
             if pin and not pin.ready and not inside and not unmapped and (not point or point.areaOnly) and matchesSourceMap(pin,point) then
                 point={map=pin.map,x=pin.x,y=pin.y,label="客户端任务标记"}
             end
             if not point or point.areaOnly then point=scriptedLandmark(self,q.id,state,o,index) or point end
+            local observations=state.observedSites and state.observedSites[q.id]
+            local site=observations and observations[index]
+            if site and not required and not unmapped and not liveNpc and not state.inInstance and
+                (not point or point.areaOnly and point.map==site.map) and state.position and state.position.map==site.map then
+                point={map=site.map,x=site.x,y=site.y,approximate=true,sourceKind="observation",label="上次取得进度附近"}
+            end
             if point and campHosts[q.id] and point.siteName=="营火" and o.criteriaTreeId then
                 point.travelHint=campActions[index] or point.travelHint
             end
@@ -2705,9 +2722,7 @@ function D:UnmappedTargetArea(q,state,objectiveIndex)
                     if spawns[preferred] then return preferred,index end
                 end
             end
-            local area=areaOf(lists)
-            if area then return area,index end
-            area=entry and objectiveAreas and objectiveAreas[entry.kind..":"..entry.id]
+            local area=entry and objectiveAreas and objectiveAreas[entry.kind..":"..entry.id] or areaOf(lists)
             if area then return area,index end
             -- A missing source still has the quest's area; retain it when that area has no UI map.
             local material=entry and entry.kind=="item" and (craftByItem[entry.id] or skinSources[entry.id]

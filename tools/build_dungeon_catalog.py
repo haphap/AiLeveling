@@ -9,6 +9,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# External class chains and phases checked against the Forever provider and
+# Polestar v0.4.5.2 data/codex/journal-quests.json. Never re-add 93604
+# (moved outdoors). A post-run craft alone does not justify another entry.
+JOURNAL_LINKS = {
+    33: {78261: ('both', {'item:210183': 209}), 95036: ('Horde', {'item:267361': 209})},
+    36: {95036: ('Horde', {})},
+    90: {2948: ('Alliance', {}), 2950: ('Horde', {})},
+    189: {78676: ('both', {'item:210953': 796}),
+          79946: ('Alliance', {'objective': 796, 'turnin': 796}),
+          79963: ('Alliance', {'accept': 796, 'objective': 796, 'turnin': 796}),
+          79970: ('Alliance', {'accept': 796})},
+    209: {80411: ('both', {'item:217609': 978})},
+    329: {97179: ('Horde', {'item:13180': 2017})},
+    429: {7643: ('Alliance', {'turnin': 2557})},
+    2994: {95454: ('Horde', {'accept': 16620, 'turnin': 16620}),
+           96369: ('Horde', {'accept': 16620, 'turnin': 16620}),
+           96376: ('Horde', {'item:274041': 16620})},
+}
+
 # Game level ranges checked against Undying 0.33.0; provenance in docs/SOURCES.json.
 RECOMMENDED_LEVELS = {
     33: (20, 30), 34: (24, 32), 36: (17, 26), 43: (15, 24),
@@ -71,6 +90,9 @@ def render():
                 refs[int(qid)] = 'inside'
             for qid in preparation.get(m['mapId'], {}).get(faction, []):
                 refs[qid] = 'preparation'
+            for qid, (side, _) in JOURNAL_LINKS.get(m['mapId'], {}).items():
+                if side in ('both', faction):
+                    refs[qid] = 'followup' if qid in (2948, 2950) else 'inside'
             pairs = ','.join(f'[{qid}]="{kind}"' for qid, kind in sorted(refs.items()))
             lines.append(f'        {faction}={{{pairs}}},')
         lines.append('    }},')
@@ -86,6 +108,10 @@ def render():
     lines.append('A.DungeonCatalog.objectiveAreas={')
     for m in maps:
         areas = m.get('objectiveAreas', announced.get(m['mapId'], {}).get('objectiveAreas', {}))
+        areas = dict(areas)
+        for qid, (_, phases) in JOURNAL_LINKS.get(m['mapId'], {}).items():
+            if phases:
+                areas[str(qid)] = {**areas.get(str(qid), {}), **phases}
         for qid, targets in sorted(areas.items(), key=lambda row: int(row[0])):
             pairs = ','.join(f'[{json.dumps(key)}]={area}' for key, area in sorted(targets.items()))
             lines.append(f'    [{qid}]={{{pairs}}},')

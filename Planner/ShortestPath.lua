@@ -37,6 +37,75 @@ local function handins(goal,state)
     return ids,table.concat(ids,",")
 end
 
+-- The public multi-target query returns walking yards, not seconds or map
+-- fractions. Never send navigation commands to price a candidate.
+local function walkKey(p)
+    return string.format("%d:%.5f:%.5f",p.map,p.x,p.y)
+end
+
+function P:BeginCosts(s)
+    local api=ShortestPathForever and ShortestPathForever.API
+    if s.inInstance or s.dead or s.onTaxi or A.char.paused or not (s.position and s.runSpeed and s.runSpeed>0 and api and api.EstimateWalks) then return end
+    local old=self.costs
+    local same=old and old.map==s.position.map and old.focus==s.routeFocus and
+        (s.now or 0)-old.at<45 and (A.Navigation:Distance(s.position,old.origin) or math.huge)<35
+    s.walkSearch={origin=s.position,map=s.position.map,at=s.now or 0,focus=s.routeFocus,
+        yards=same and old.yards or {},cached=same,seen={},points={}}
+end
+
+function P:WalkSeconds(a,b,s,direct)
+    local batch=s.walkSearch
+    if not batch or a.map~=b.map or a.map~=batch.map or direct<4 or
+        a.x~=batch.origin.x or a.y~=batch.origin.y or not s.runSpeed or s.runSpeed<=0 then return end
+    local key=walkKey(b)
+    local cost=batch.yards[key]
+    if cost then return cost/s.runSpeed end
+    if not batch.cached and cost==nil and not batch.seen[key] and #batch.points<256 then
+        batch.seen[key]=true
+        batch.points[#batch.points+1]={map=b.map,x=b.x,y=b.y}
+    end
+end
+
+function P:RequestCosts(batch)
+    local api=ShortestPathForever and ShortestPathForever.API
+    if not batch or #batch.points==0 or not (api and api.EstimateWalks)
+        or InCombatLockdown and InCombatLockdown() then return end
+    local pending=self.pendingCosts
+    if pending then
+        if batch.map==pending.map and batch.focus==pending.focus and batch.at-pending.at<10 and
+            (A.Navigation:Distance(batch.origin,pending.origin) or math.huge)<35 then return end
+        self.pendingCosts=nil
+        if type(pending.cancel)=="function" then pcall(pending.cancel) end
+    end
+    self.pendingCosts=batch
+    local function complete(values,reason)
+        if self.pendingCosts~=batch then return end
+        self.pendingCosts=nil
+        batch.cancel=nil
+        local s=A.state
+        if reason or type(values)~="table" or not s or s.routeFocus~=batch.focus or not s.position
+            or s.position.map~=batch.map or s.inInstance or s.dead or s.onTaxi or A.char.paused
+            or (A.Navigation:Distance(s.position,batch.origin) or math.huge)>=35 then return end
+        local yards,changed={},false
+        for i,p in ipairs(batch.points) do
+            local v=values[i]
+            if type(v)=="number" and v>0 and v<math.huge then
+                yards[walkKey(p)]=v
+                local direct=A.Navigation:Distance(batch.origin,p)
+                if direct and v>direct+10 then changed=true end
+            else yards[walkKey(p)]=false end
+        end
+        -- One bounded batch per origin. Never mix costs measured at different starts.
+        batch.yards=yards
+        self.costs=batch
+        if changed then A:Replan(true) end
+    end
+    local ok,cancel=pcall(api.EstimateWalks,owner..".Costs",batch.origin,batch.points,complete)
+    if self.pendingCosts==batch then
+        if ok and cancel then batch.cancel=cancel else self.pendingCosts=nil end
+    end
+end
+
 function P:Read()
     local api=self.api
     self.guidancePoint=nil

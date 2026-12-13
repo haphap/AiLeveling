@@ -404,4 +404,42 @@ def raid_star(poly, oval, line, base, shade, light):
 glyph('raid-skull', '#EF706B #551E23 #FCA5A5', raid_skull)
 glyph('raid-star', '#F6CF54 #986925 #FFF2A0', raid_star)
 
+
+# A faceted key stone with mirrored wings for the access-guide header.
+def access_crest():
+    scale = 4
+    image = Image.new('RGBA', (256 * scale, 128 * scale))
+    for y in range(128*scale):
+        for x in range(256*scale):
+            r = ((x/scale-128)/72)**2 + ((y/scale-63)/41)**2
+            image.putpixel((x,y), (210,113,32,round(80*math.exp(-r))))
+    pen = ImageDraw.Draw(image)
+    for start in (15, 195):
+        pen.arc((72*scale, 7*scale, 184*scale, 119*scale), start, start+150, (227,169,86,105), scale)
+    def stroke(points, alpha, width=1):
+        for sign in (-1, 1):
+            pen.line([((128 + x*sign)*scale, y*scale) for x,y in points],
+                     fill=(238,185,91,alpha), width=width*scale, joint='curve')
+    stroke([(0,5),(0,30)], 139)
+    stroke([(0,34),(16,71),(0,97)], 208, 2)
+    stroke([(0,49),(9,71),(0,88)], 164)
+    stroke([(0,59),(4,71),(0,79)], 245, 2)
+    stroke([(7,61),(28,37),(59,24),(105,18),(124,11),(95,39),(69,45),(44,62),(31,79),(7,75)], 179)
+    stroke([(15,61),(28,47),(45,39),(73,34),(105,18)], 144)
+    stroke([(12,75),(28,69),(48,53),(31,61),(23,61)], 138)
+    stroke([(95,39),(72,57),(42,68),(60,65),(34,82),(9,79)], 139)
+    stroke([(40,86),(20,90),(8,82),(18,98),(36,92)], 143)
+    stroke([(0,103),(0,122)], 139)
+    image.resize((256,128), Image.Resampling.LANCZOS).save(OUT / 'access-crest.tga')
+
+access_crest()
+
+def tent_icon():
+    tent = Image.new("RGBA", (32*S, 32*S))
+    draw = ImageDraw.Draw(tent)
+    for points in [[(2,27),(30,27)],[(12,3),(28,27)],[(20,3),(4,27)],[(11,27),(16,18),(21,27)]]:
+        draw.line([(x*S, y*S) for x,y in points], fill="#F5D378", width=2*S, joint="curve")
+    tent.resize((64,64), Image.Resampling.LANCZOS).save(OUT / 'hud-tent.tga')
+
+tent_icon()
 print('Generated UI textures in Media/')

@@ -18,6 +18,135 @@ local function ready(fullUI)
     B.UI:RenderTracker()
     return B
 end
+test("满级野外显示装等与两类掉落并翻页，手动任务和入本不被覆盖",function()
+    local B=ready(true)
+    for _,file in ipairs({"Planner/Gear.lua","Planner/Endgame.lua","UI/Endgame.lua"}) do assert(loadfile(file))("AiLeveling",B) end
+    local s,U=B.state,B.UI
+    s.level,s.role,s.class=60,"TANK","PALADIN"
+    s.equipment={[1]={id=1,itemLevel=63}};s.quests={}
+    B.action=nil;B.plan={complete=true,revision=s.revision}
+    local rows={party={},raid={},pending=0}
+    B.DungeonCatalog={entries={}}
+    B.Endgame.sites,B.Endgame.costs={},{}
+    for i=1,6 do
+        local key=tostring(math.max(1,i-3))
+        local v={source={order=i,siteKey=key,site="测试副本"..key,boss="首领",id="drop:end:"..i},item={id=i,quality=3,name="测试装备"..i,itemLevel=67},
+            upgrade={slot=1,delta=7,notes={}}}
+        rows.party[i]=v;rows.raid[i]={item=v.item,upgrade=v.upgrade,source={order=i,siteKey="raid",site="测试团本",raid="raid",boss="首领"}}
+        for _,src in ipairs({v.source,rows.raid[i].source}) do
+            local k=src.siteKey
+            src.chance,src.dungeonId=.15,k
+            B.DungeonCatalog.entries[k]={}
+            B.Endgame.costs[k]={bosses=5,extra=0}
+            B.Endgame.sites[k]=B.Endgame.sites[k] or {}
+            B.Endgame.sites[k][i]={src}
+        end
+    end
+    local up=rows.party[1].upgrade
+    up.levelDelta,up.alternative,up.singleDelta,up.groupDelta=5,"偏单体",9,-2
+    B.Endgame.rows=rows
+    B.plan.setOffer={title="T0.5 · 1/4 · 护腕",body="热心的建议",hint="光铸护腕"}
+    B.Attunements={Start=function(id) B.setChoice=id;return true end}
+    U:RenderTracker()
+    U.tracker.loot.set.start:Click();eq(B.setChoice,"t05")
+    B.plan.setOffer=nil;U:RenderTracker();assert(not U.tracker.loot.set:IsShown())
+    local T=U.tracker
+    assert(T.showGear and T.loot:IsShown() and not T.progress:IsShown())
+    assert(U.title:GetText():find("63.0",1,true))
+    local party=T.loot.party
+    local first=party.rows[1]
+    eq(first.name:GetText(),"测试副本1")
+    eq(first.count:GetText(),"4 件 · 展开")
+    assert(first.info:GetText():find("分/小时") and first.info:GetText():find("分钟"))
+    local previous=first.group.hourly
+    s.groupSize,s.group,s.revision=1,nil,(s.revision or 0)+1
+    B.settings.waitMinutes=60
+    U:RenderTracker()
+    assert(first.group.hourly<previous)
+    assert(not first.items[1]:IsShown())
+    first.header:Click();eq(first.items[1].name:GetText(),"测试装备1")
+    local detail=first.items[1].gain:GetText()
+    assert(first.info:GetText():find("高装等备选 1") and detail:find("62 → 67") and detail:find("偏单体") and detail:find("群体 -2.0",1,true))
+    first.more:Click();eq(first.items[1].name:GetText(),"测试装备4")
+    first.header:Click();assert(not first.items[1]:IsShown())
+    party.next:Click();eq(first.name:GetText(),"测试副本3")
+    eq(T.loot.raid.rows[1].name:GetText(),"测试团本")
+    B.Endgame.Track=function(group) B.chosen=group.key;return true end
+    first.track:Click();eq(B.chosen,"3")
+    s.locked=55;U:RenderTracker();assert(not T.loot:IsShown())
+    s.locked=nil;s.inInstance=true;U:RenderTracker();assert(not T.loot:IsShown())
+    s.inInstance=false;s.level=59;B.plan={};U:RenderTracker();assert(not T.loot:IsShown())
+end)
+test("满级刷本页脚、结算和运行数据共用同一份记录，收起不吞掉等级提醒",function()
+    local B=ready(true)
+    local clock,stamp=GetServerTime,date
+    GetServerTime=function() return 1000 end;date=os.date
+    B.Instances={}
+    for _,file in ipairs({"DungeonRuns.lua","UI/LevelAlerts.lua","UI/RunSummary.lua"}) do
+        assert(loadfile(file))("AiLeveling",B)
+    end
+    local U,R=B.UI,B.DungeonRuns
+    B.state.level=60;U.frame:Show();U.details:Hide()
+    local row={id=42,name="测试副本",difficulty=1,start=900,last=1000,seconds=100,deaths=1,bosses=2,xp=0,net=4200}
+    B.char.dungeonRuns={row};R.active=row
+    U:RenderTracker()
+    assert(U.tracker.pace:IsShown() and U.tracker.pace:GetText():find("01:40"))
+    assert(not U.tracker.progress:IsShown())
+    R.active=nil
+    R:Notice("已离本",row.name,"测试结算",42)
+    local L=U.LevelAlerts
+    L:Update();eq(L.frame.title:GetText(),row.name)
+    L.frame.later:Click();eq(B.char.alertDismissedLevel,nil)
+    R:Notice("已离本",row.name,"测试结算",42)
+    B.Diagnostics=function() return "运行诊断" end
+    L:Update();L.frame.start:Click();eq(U.selectedTab,6)
+    eq(U.runSummary.rows[1][2]:GetText(),row.name)
+    eq(U.runSummary.rows[1][3]:GetText(),"01:40")
+    for i=2,7 do B.char.dungeonRuns[i]=row end
+    U:ShowDiagnostics();U.runSummary.toggle:Click();assert(U.runSummary.rows[7]:IsShown())
+    U.runSummary.toggle:Click();assert(not U.runSummary.rows[7]:IsShown())
+    GetServerTime,date=clock,stamp
+end)
+test("58 级套装提醒与相同职业任务合并，点击开始进入套装指引",function()
+    local B=ready(true)
+    assert(loadfile("UI/LevelAlerts.lua"))("AiLeveling",B)
+    local L=B.UI.LevelAlerts
+    B.UI.frame:Show();B.UI.details:Hide()
+    B.state.level=58
+    B.plan.setOffer={set=true,questId=84150,title="T0.5 · 1/4 · 护腕",body="热心的建议",hint="缺光铸护腕"}
+    B.plan.classOpenings={{questId=84150,title="重复"}}
+    B.Attunements={Start=function(id) B.selectedSet=id;return true end}
+    L:Update();assert(L.frame:IsShown() and #L.rows==1)
+    L.frame.start:Click();eq(B.selectedSet,"t05");assert(not L.frame:IsShown())
+end)
+test("等级提醒避让战斗和飞行，稍后能找回，只有主动开始才切换路线",function()
+    local B=ready(true)
+    for _,file in ipairs({"Planner/Eligibility.lua","Planner/Supplies.lua","UI/LevelAlerts.lua"}) do
+        assert(loadfile(file))("AiLeveling",B)
+    end
+    local L,s=B.UI.LevelAlerts,B.state
+    B.UI.frame:Show();B.UI.details:Hide()
+    B.char.regionTarget={map=77}
+    B.plan.classOpenings={{questId=4,goalId=5,title="测试职业",point={entityName="训练师"}}}
+    B.plan.dungeonOpenings={{dungeonId="ref",title="测试副本",low=20,high=30,rewards={count=2,xp=3500,unknownXP=0}}}
+    B.combat(true);L:Update();eq(L.frame,nil)
+    B.combat(false);B.Transport.InFlight=function() return true end;L:Update();eq(L.frame,nil)
+    B.Transport.InFlight=function() return false end;L:Update()
+    local f=L.frame
+    assert(f:IsShown() and f.cycle:IsShown());eq(f.title:GetText(),"测试职业")
+    f.cycle:Click();eq(f.title:GetText(),"测试副本")
+    f.later:Click();L:Update();assert(not f:IsShown() and L:HasOffers())
+    eq(B.char.regionTarget.map,77)
+    L:Reopen();assert(f:IsShown())
+    local called
+    B.Dungeon.StartTaskBatch=function(_,id) called=id;return true end
+    s.revision=s.revision+1;f.start:Click();eq(called,nil)
+    B.plan.revision=s.revision;L:Update();f.start:Click();eq(called,"ref");assert(not f:IsShown())
+    B.settings.dungeonAlerts=false;L:Reopen();assert(not f.cycle:IsShown())
+    B.Data.GetQuest=function(_,id) return {id=id,requiredRaces=0,requiredClasses=1} end
+    s.questCount=s.questLimit;f.start:Click();eq(B.char.locked,nil);assert(f:IsShown())
+    s.questCount=3;f.start:Click();eq(B.char.locked,5);eq(B.char.regionTarget,nil);assert(not f:IsShown())
+end)
 test("路线外已接物件按实物、任务道具或日志提示，完成及忽略后撤下",function()
     local B=ready()
     local U,s=B.UI,B.state
@@ -532,7 +661,8 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
     eq(T.queueScroll.width,T.queuePanel.width);eq(T.currentChild.width,T.content.width)
     eq((B.UI.frame.width-T.currentChild.width)/2,B.UI.metrics.padding);assert(T.card.width<=360)
     local controls=T.menu:GetWidth()+T.collapse:GetWidth()+B.UI.metrics.tight+B.UI.metrics.iconGap
-    eq(T.location.width+T.placeIconBox:GetWidth()+B.UI.metrics.gap+controls,T.card.width)
+    assert(T.location.width+T.chapter.width+T.placeIconBox:GetWidth()+2*B.UI.metrics.gap+controls<=T.card.width)
+    eq(T.chapter.point[2],T.location);eq(T.experience.point[2],T.focusLabel)
     eq(T.placeIconBox.point[1],"RIGHT");eq(T.placeIconBox.point[2],T.location);eq(T.placeIconBox.point[3],"LEFT")
     eq(T.placeIconBox.point[4],-B.UI.metrics.gap);eq(T.placeIconBox.point[5],0)
     eq(T.career.width,T.currentChild.width)
@@ -542,8 +672,9 @@ test("步骤界面突出当前任务真实进度且后续列表去重可点击",
         eq(row.count.fontFlags,row.text.fontFlags);eq(row.count.point[1],"TOPRIGHT")
     end
     eq(goal.count.width,math.ceil(goal.count:GetStringWidth())+6)
-    eq(goal.text.width,goal.width-goal.count.width-20)
-    assert(T.footer.value:find("经验 1250",1,true));assert(T.footer.value:find("路程 2分15秒",1,true))
+    eq(goal.text.width,goal.width-goal.count.width-4)
+    eq(goal.text.fontEntry.size,16);eq(goal.icon.shown,false);eq(T.actionIcon.shown,false)
+    eq(T.footer.value,"1250 经验 · 2分15秒")
     assert(T.rows[1].metrics:find("经验 0",1,true));assert(T.rows[1].metrics:find("路程 0秒",1,true))
     assert(T.rows[2].metrics:find("路程 1小时01分",1,true))
     eq(T.rows[1].title.fontSize,12);eq(T.rows[1].progress.fontSize,11)

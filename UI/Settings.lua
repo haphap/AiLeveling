@@ -7,13 +7,22 @@ function S:Create(parent)
     self.frame:SetPoint("TOPLEFT",18,-94);self.frame:SetPoint("BOTTOMRIGHT",-18,18)
     self.groups,self.controls,self.groupTabs={},{},{}
     local names={"路线规划","界面显示","任务辅助","数据与兼容","背包整理","队伍协作","地图与导航"}
+    self.sectionTitle=A.UI:Text(self.frame,"questHeading")
+    self.sectionTitle:SetPoint("TOPLEFT",180,0)
+    self.sectionNote=A.UI:Text(self.frame,"guideLabel",A.UI.colors.muted)
+    self.sectionNote:SetPoint("TOPLEFT",180,-32)
+    self.sections=names
+    self.notes={"规划时长、组队职责和输出偏好","窗口、字体和背景透明度","接交任务、道具和交互提示",
+        "角色配置、统计和诊断工具","背包空间与物品处理","队友状态与任务共享","路线、地图标记和导航提示"}
     for tab,i in ipairs({1,2,7,3,4,5,6}) do
         local group=CreateFrame("Frame",nil,self.frame)
-        group:SetPoint("TOPLEFT",180,0);group:SetPoint("BOTTOMRIGHT")
         self.groups[i]=group
         local b=A.UI:ListButton(self.frame,names[i],158,function() self:SelectGroup(i) end,"body")
         b:SetPoint("TOPLEFT",0,-(tab-1)*36);b:SetHeight(34)
         b.text:ClearAllPoints();b.text:SetPoint("LEFT",12,0)
+        b.rail=b:CreateTexture(nil,"ARTWORK")
+        b.rail:SetColorTexture(unpack(A.UI.colors.gold))
+        b.rail:SetPoint("TOPLEFT",0,-6);b.rail:SetSize(3,22)
         self.groupTabs[i]=b;group:SetShown(i==1)
     end
     local function position(row,rows)
@@ -54,7 +63,10 @@ function S:Create(parent)
             for i,v in ipairs(values) do if A.settings[key]==v then index=i%#values+1;break end end
             selectValue(values[index])
         end)
-        b:SetHeight(34);b.text:SetWidth(260);b.text:SetMaxLines(2)
+        b:SetHeight(34);b.text:ClearAllPoints();b.text:SetPoint("LEFT",12,0)
+        b.text:SetWidth(120);b.text:SetJustifyH("LEFT");b.text:SetMaxLines(2)
+        b.readout=A.UI:Text(b,"guideLabel",A.UI.colors.gold)
+        b.readout:SetPoint("RIGHT",-12,0);b.readout:SetJustifyH("RIGHT");b.readout:SetWidth(124);b.readout:SetMaxLines(2)
         b:SetPoint("TOPLEFT",position(row))
         self.controls[#self.controls+1]={button=b,key=key,label=label,values=values,names=names}
     end
@@ -70,9 +82,13 @@ function S:Create(parent)
     auto:SetPoint("TOPLEFT",position(6))
     local hint=A.UI:Text(self.groups[1],"caption")
     hint:SetPoint("TOPLEFT",286,0);hint:SetWidth(268)
-    hint:SetText("在行程页选择任务组合与顺序，在任务链页锁定目标或暂缓整链。\n\n在副本页结束当前行程后，恢复自动升级。")
+    hint:SetText("在练级区域选择任务地点，在任务链页锁定目标或暂缓整链。\n\n在副本页结束当前行程后，恢复自动升级。")
     local talents=A.UI:Button(self.groups[1],"打开天赋方案",270,function() A.Talents:Show() end)
     talents:SetPoint("TOPLEFT",hint,"BOTTOMLEFT",0,-A.UI.metrics.padding)
+    check(1,"classAlerts","职业任务解锁时弹窗提醒",12)
+    check(1,"dungeonAlerts","副本达到推荐等级时弹窗提醒",13)
+    check(1,"runStats","记录小队副本统计",14)
+    check(1,"runAlerts","进出副本与重置提醒",15)
     choice(2,"fontScale","字号",{0.85,1,1.1,1.2},{"85%","标准（100%）","110%","120%"},0)
     choice(2,"scale","界面缩放",{0.75,0.85,1,1.15,1.3,1.5},{"75%","85%","100%","115%","130%","150%"},1)
     choice(2,"alpha","导航箭头与距离不透明度",{0.2,0.5,0.75,0.85,0.94,1},{"20%","50%","75%","85%","94%","100%"},2)
@@ -142,10 +158,12 @@ function S:Create(parent)
     local binding=A.UI:Text(self.groups[3],"caption")
     binding:SetPoint("TOPLEFT",0,-364);binding:SetWidth(554)
     binding:SetText("战斗外右键拖动物品图标，或左键拖动说明。目标按钮左键选中，右键标记，滚轮／中键切换。\n按住 Shift 临时手动操作，多选奖励由你选择。")
-    check(4,"learn","记录本地耗时统计",0)
+    check(4,"learn","本地记录耗时与任务地点",0)
     local reset=A.UI:Button(self.groups[4],"重置本地统计",270,function()
         A.char.samples={}
+        if A.DungeonRuns then A.DungeonRuns:Clear() end
         A.char.combatHistory=nil
+        A.char.siteObservations=nil
         if A.CombatXP then A.CombatXP.site,A.CombatXP.pull,A.CombatXP.drop,A.CombatXP.visit=nil,nil,nil,nil end
         A.Dungeon.runSample=nil;A.Dungeon.taskActivity=nil;A.Transport:InvalidateSample()
         if A.Hearth then A.Hearth:InvalidateSample() end
@@ -242,7 +260,16 @@ end
 
 function S:SelectGroup(index)
     self.group=index
+    local compact=A.UI.details:GetHeight()<620
+    self.sectionNote:SetShown(not compact)
+    local selected=self.groups[index]
+    selected:ClearAllPoints()
+    selected:SetPoint("TOPLEFT",180,compact and -38 or -68)
+    selected:SetPoint("BOTTOMRIGHT")
+    self.sectionTitle:SetText(self.sections[index])
+    self.sectionNote:SetText(self.notes[index])
     for i,group in ipairs(self.groups) do
+        self.groupTabs[i].rail:SetShown(i==index)
         group:SetShown(i==index);A.UI:MarkChoice(self.groupTabs[i],i==index)
     end
 end
@@ -300,7 +327,7 @@ function S:Refresh()
         if c.values then
             local value=tostring(A.settings[c.key])
             for i,v in ipairs(c.values) do if A.settings[c.key]==v then value=c.names[i] end end
-            c.button.text:SetText(c.label.."："..value)
+            c.button.text:SetText(c.label);c.button.readout:SetText(value)
         else c.button:SetChecked(A.settings[c.key]) end
     end
     self.summary:SetText("版本："..A.version.."\n已索引任务："..(A.Data.count or 0)..

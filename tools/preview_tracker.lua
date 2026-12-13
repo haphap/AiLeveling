@@ -631,19 +631,54 @@ if A.previewTab then
             if names[id] then return {id=id,title=names[id],requiredLevel=50} end
             return previous(self,id,...)
         end
+        assert(loadfile("Planner/SetQuests.lua"))("AiLeveling",A)
+        A.state.class,A.state.classMask="PALADIN",2
         A.UI.Browser.selection[12]="onyxia-a";A.previewTab=12
+        if arg[2]=="t05" then
+            A.state.level=60
+            A.state.quests={[8969]={title="瓦塔拉克饰品的左瓣"}}
+            A.state.completed={}
+            local guide=A.SetQuests.Guide(A.state)
+            local titles={"热心的建议","超自然的设备","灵质提纯器","猎取灵质","便携的能量源","小巧的商人",
+                "向德莉亚娜回复","小小的补偿","寻找安泰恩","死人的请求","生命的证据","安泰恩的奇怪请求",
+                "安泰恩的老朋友","法尔林的复仇","旗帜上的附魔","挑战","告别安泰恩","伯德雷的不幸",
+                "烈焰之王","重要的材料","瓦塔拉克饰品的左瓣","奥卡兹岛在你前方……","更多重要的材料",
+                "瓦塔拉克饰品的右瓣","最后的准备","瓦塔拉克公爵","向伯德雷回复","回到起点","最后的奖赏"}
+            for i,id in ipairs(guide.steps) do names[id]=titles[i] end
+            A.UI.Browser.selection[12]="t05"
+        end
     end
     if A.previewTab=="quest" then A.UI:QuestClick(12,"LeftButton") else A.UI:SelectTab(A.previewTab) end
-    if accessPreview then
+    if accessPreview and arg[2]=="t05" then
+        local a=A.UI.Browser.access
+        assert(a.current.id==8969 and a.focus.hint:GetText():find("通灵学院"))
+        assert(a.rows[1].quest==8970 and a.rows[8].quest==84198)
+    elseif accessPreview then
         local b=A.UI.Browser
-        assert(b.accessBar:IsShown() and b.selected.progress.next.step.item==11446)
-        local first=b.accessSteps[1]
-        assert(first.title:GetText():find("10   下一步",1,true) and first.status:GetText()=="待取得")
-        assert(first.title:GetWidth()+first.status:GetWidth()<b.info:GetWidth())
-        b.buttons[3].run()
-        assert(first.title:GetText():find("01   ",1,true) and b.accessSteps[17].status:IsShown())
-        b.buttons[3].run()
-        assert(not b.accessSteps[9].title:IsShown() and not b.accessSteps[9].status:IsShown())
+        local a=b.access
+        assert(a:IsShown() and a.fill:IsShown() and b.selected.progress.next.step.item==11446)
+        assert(a.focus.step:GetText()=="第 10 步  ·  黑石深渊" and a.focus.title:GetText()=="拾取弄皱的便笺")
+        assert(a.focus.title:GetWidth()<b.info:GetWidth() and b.buttons[1]:GetParent()==a.focus)
+        assert(a.focus:IsShown() and a.future:IsShown() and a.rows[1].quest==4264)
+        a.history:Click()
+        assert(a.rows[8].index:GetText()=="1" and a.rows[8].status:GetText():find("已"))
+        assert(a.rows[16]:IsShown() and not a.rows[7].status:GetText():find("待接取"))
+        a.history:Click()
+        assert(not a.rows[8]:IsShown() and a.rows[7]:IsShown())
+        local inventory=A.state.accessItems
+        A.state.accessItems={[11446]="held"}
+        b:Refresh(12)
+        assert(a.current.id==4264 and a.focus.title:GetText()=="弄皱的便笺" and b.buttons[2]:IsShown())
+        assert(not a.focus.hint:IsShown() and a.rows[1].quest==4282)
+        A.state.accessItems={[16309]="bank"}
+        b:Refresh(12)
+        assert(a.focus.hint:GetText():find("银行") and not a.future:IsShown() and not b.buttons[2]:IsShown())
+        A.state.accessItems={[16309]="held"}
+        b:Refresh(12)
+        assert(not a.focus:IsShown() and not b.buttons[1]:IsShown() and a.history:IsShown())
+        A.state.accessItems=inventory
+        b:Refresh(12)
+        assert(a.current.step.item==11446 and a.focus:IsShown() and a.rows[1].quest==4264)
     elseif dungeonPreview then
         local browser=A.UI.Browser
         local view=browser.dungeonDetail

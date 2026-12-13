@@ -38,6 +38,56 @@ local function run(name,fn)
         fn();C_Map=old;UnitIsAFK=afk
     end)
 end
+run("本级解锁复用副本准入与职业条件，合并同链起点，保留区域选择",function()
+    local B,s,data,q,d=fixture()
+    B.DungeonCatalog.recommendedLevels={[42]={20,26}}
+    s.regionTarget={map=1}
+    local function openings()
+        local co=coroutine.create(function() return B.Dungeon.SuggestTaskBatch(s,data,B.settings) end)
+        while true do
+            local ok,result,_,_,offers=coroutine.resume(co)
+            assert(ok,result)
+            if coroutine.status(co)=="dead" then eq(result,nil);return offers end
+        end
+    end
+    eq(openings()[1].dungeonId,d.id)
+    s.level=19;eq(#openings(),0);s.level=20
+    s.completed[2]=true;eq(openings()[1].rewards.count,1)
+    s.skipped[3]="ignored";eq(#openings(),0);s.skipped[3]=nil
+    data.classStarts={[20]={3,4,5}}
+    for _,id in ipairs({3,4}) do
+        q[id].requiredClasses=1;q[id].title="职业试炼";q[id].nextQuestInChain=99
+    end
+    s.position={map=1,x=.41,y=.3}
+    local offers=B.TaskGuide.ClassOpenings(s,data)
+    eq(#offers,1);eq(offers[1].questId,4)
+    s.classMask=2;eq(#B.TaskGuide.ClassOpenings(s,data),0)
+    s.classMask=1;s.quests[4]={};eq(#B.TaskGuide.ClassOpenings(s,data),0)
+    eq(s.regionTarget.map,1)
+end)
+run("副本实测收益计入任务、交通与等队，同队跨级借样本不跨职责",function()
+    local B,s,data,_,d=fixture()
+    assert(loadfile("Planner/CombatXP.lua"))("AiLeveling",B)
+    data.Recipient=function(_,q,p) return {entityId=p.entityId,entityKind=p.entityKind} end
+    s.position={map=1,x=.2,y=.3}
+    s.quests[2]={rewardXP=1200,rewardXPLevel=s.level,objectives={{text="目标",numFulfilled=0,numRequired=1}}}
+    local C=B.CombatXP
+    s.combatHistory={[C.Context(s,d.instanceId)..":visit"]={xp=6000,seconds=600,n=2}}
+    local function trip(wait)
+        B.settings.waitMinutes=wait
+        local co=coroutine.create(function() return B.Dungeon.SuggestTaskBatch(s,data,B.settings) end)
+        while true do
+            local ok,result=coroutine.resume(co)
+            assert(ok,result)
+            if coroutine.status(co)=="dead" then return result.trip end
+        end
+    end
+    eq(trip(0).rate,12);eq(trip(20).rate,4)
+    s.quests[2].rewardXP=12000
+    eq(trip(0).rate,30)
+    s.level=s.level+1;assert(C.Run(s,42).estimated)
+    s.role="HEALER";eq(C.Run(s,42),nil)
+end)
 run("任务信息区分副本多步前置、任选、阵营和普通后续",function()
     local B,s,data,q,d=fixture()
     q[3].preQuestSingle={4,5}

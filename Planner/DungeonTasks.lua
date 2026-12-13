@@ -344,10 +344,10 @@ local function taskRow(id,relation,state,data,localObjectives,deferGear)
             if D.TaskInstance(nil,state,data,area) then areaId,objectiveIndex=area,index end
         end
         local preparation=not allowed and group~=5 and A.Chains and A.Chains.Preparation and A.Chains.Preparation(id,data,state)
-        local recipient
+        local recipient,recipientPoint
         if active then
-            recipient=data:Target(q,{position=state.position,faction=state.faction,completed=state.completed,quests={[id]={ready=true}}})
-            if data.Recipient then recipient=data:Recipient(q,recipient) end
+            recipientPoint=data:Target(q,{position=state.position,faction=state.faction,completed=state.completed,quests={[id]={ready=true}}})
+            recipient=data.Recipient and data:Recipient(q,recipientPoint) or recipientPoint
         end
         local key=recipient and recipient.entityId and (recipient.entityKind..":"..recipient.entityId)
         local rewards={}
@@ -358,7 +358,7 @@ local function taskRow(id,relation,state,data,localObjectives,deferGear)
             gear=rewards.gear,gearSources=rewards.gearSources,
             requireCheck=not active and (unavailable or q.taskFacts and q.taskFacts.hidden and not A.Eligibility.ConfirmedAt(id,state,point)) or nil,
             lowValue=group~=5 and A.TaskGuide and A.TaskGuide.LowValue(q,state,data) or nil,
-            relation=relation,recipient=key,recipientName=recipient and recipient.entityName,
+            recipientPoint=recipientPoint,relation=relation,recipient=key,recipientName=recipient and recipient.entityName,
             status=group==1 and "可交付" or group==2 and "已接取" or group==3 and "未接取" or group==5 and "已交付" or "未接取",
             questLevel=q.questLevel,preparation=preparation and #preparation>0 and preparation or nil}
     end
@@ -424,7 +424,9 @@ end
 -- This encounter moved outside Razorfen Downs. Older logs and saved runs
 -- can still list it under the instance.
 local function outsideInstance(d,id)
-    return d.instanceId==129 and id==93604
+    -- Dalaran city quests can also carry the same header as the instance.
+    return d.instanceId==129 and id==93604 or
+        d.instanceId==2959 and (id==96609 or id==96812 or id==96603)
 end
 
 function D.Tasks(d,state,data,targets,deferGear,withSteps)
@@ -499,7 +501,7 @@ function D.CanContinueTask(row)
 end
 
 local function belongsInTrip(row,state)
-    return not row.lowValue and not row.requireCheck and
+    return row.relation~="followup" and not row.lowValue and not row.requireCheck and
         (row.allowed and state.quests[row.id]~=nil or D.CanContinueTask(row))
 end
 
@@ -516,7 +518,7 @@ local function outdoorSteps(rows,steps,state,data,visit)
     local first,pickup,direct
     for _,row in ipairs(steps) do
         local p=row.position
-        if row.allowed and not row.requireCheck and p and not p.areaOnly and
+        if row.relation~="followup" and row.allowed and not row.requireCheck and p and not p.areaOnly and
             not D.TaskInstance(p,state,data,row.areaId) and not D.TaskPvP(p,state,data,row.areaId) then
             local pre=required[row.id] and row.relation~="inside"
             if pre then first=first or row end
@@ -573,6 +575,7 @@ local function regionStops(maps,d,rows,state,data,appropriate)
             add(map,nextRow,pre,true)
         elseif not localStops[map] and inside then add(map,inside,false,false,true) end
     end
+    return steps
 end
 
 local function regionRank(x)
@@ -605,7 +608,7 @@ function D.TaskRewards(rows,baselines,choices)
             local choice=byId[row.id]
             local low=row.lowValue
             if baselines and levelingPenalty(low) then low=nil end
-            if low or choice and choice.lowValue then result.excluded=result.excluded+1
+            if row.relation=="followup" or low or choice and choice.lowValue then result.excluded=result.excluded+1
             elseif not row.requireCheck and (D.CanContinueTask(row) or baselines and row.allowed and row.group<=2) then
                 result.count=result.count+1
                 if row.xp==nil then result.unknownXP=result.unknownXP+1 else result.xp=result.xp+row.xp end
@@ -619,10 +622,93 @@ function D.TaskRewards(rows,baselines,choices)
     return result
 end
 
+-- Compare a complete, currently executable trip. Do not borrow locked
+-- follow-up XP. Unknown exits or rewards leave the catalogue ranking intact.
+function D.ProjectTrip(d,rows,entry,state,data,options,run)
+    if not (run and entry and state.position and A.Progression) or state.level>=60 then return end
+    local s={}
+    for k,v in pairs(state) do s[k]=v end
+    s.now=state.now or 0
+    local start=s.now
+    local pickups,returns,inside={},{},{}
+    for _,row in ipairs(rows) do
+        local q=data:GetQuest(row.id,state)
+        if not q or row.xp==nil then return end
+        if row.group==3 then
+            local instance=D.TaskInstance(row.position,s,data,row.areaId)
+            if instance and instance~=d then return end
+            if not instance then
+                if not row.position or row.position.areaOnly then return end
+                pickups[#pickups+1]={point=row.position}
+            end
+        elseif row.group==2 and D.TaskInstance(row.position,s,data,row.areaId)~=d then
+            return -- an outdoor objective or another wing still has to be priced
+        end
+        local dest=row.recipientPoint
+        local context=setmetatable({quests={[row.id]={ready=true}}},{__index=state})
+        if not dest then dest=data:Target(q,context) end
+        local area=not dest and data.UnmappedTargetArea and data:UnmappedTargetArea(q,context)
+        local instance=D.TaskInstance(dest,s,data,area)
+        local stop={point=dest,q=q}
+        if instance==d then inside[#inside+1]=stop
+        elseif instance or not dest or dest.areaOnly then return
+        else returns[#returns+1]=stop end
+    end
+    local total=0
+    local function credit(xp)
+        if s.level==60 then return true end
+        total=total+xp
+        local nextLevel=A.Progression.Advance(s,xp)
+        s.level,s.xp,s.maxXP=nextLevel.level,nextLevel.xp,nextLevel.maxXP
+        if nextLevel.level==60 then total=A.CombatXP.UsableXP(state,total) end
+        return not nextLevel.uncertain
+    end
+    local function turnin(stop)
+        local xp=s.level>=60 and 0 or A.TaskGuide.XP(stop.q,s.level,state)
+        return xp and credit(xp)
+    end
+    local origin=state.position
+    local function visit(stops)
+        while #stops>0 do
+            local best,index
+            for i,stop in ipairs(stops) do
+                if A.Flights and A.Flights.Routes then
+                    for _,leg in ipairs(A.Flights.Routes(origin,stop.point,s,A.Navigation) or {}) do
+                        if not best or leg.seconds<best.seconds then best,index=leg,i end
+                    end
+                else
+                    local time=A.Travel.Walk(origin,stop.point,s,A.Navigation)
+                    if time and (not best or time<best.seconds) then best,index={seconds=time},i end
+                end
+            end
+            if not best then return end
+            local stop=table.remove(stops,index)
+            origin=stop.point
+            s.now=s.now+best.seconds
+            s.hearthReady=best.hearthReady or s.hearthReady
+            if stop.q and not turnin(stop) then return end
+        end
+        return true
+    end
+    if not visit(pickups) or not visit({{point=entry}}) then return end
+    local approach=s.now-start
+    local wait=D.GroupStatus(d,state) and 0 or math.max(0,(options.waitMinutes or 0)*60-approach)
+    s.now=s.now+wait+run.seconds
+    local kills=run.xp+A.CombatXP.Bonus(run.xp,state.restedBonus)
+    if not credit(kills) then return end
+    kills=total
+    for _,stop in ipairs(inside) do if not turnin(stop) then return end end
+    if not visit(returns) then return end
+    local seconds=s.now-start
+    return {xp=total,killXP=kills,questXP=total-kills,wait=wait,approach=approach,
+        seconds=seconds,returnTime=seconds-approach-wait-run.seconds,estimated=run.estimated,
+        rate=A.TaskGuide.RouteRate(state,seconds,total,run.xp)}
+end
+
 -- Recommend a task group before the player opens the dungeon tab.
 function D.SuggestTaskBatch(state,data,options)
     if not options.dungeons or state.inInstance or state.taskBatch or state.gearTarget then return end
-    local candidates,targets,regions={},{},{}
+    local candidates,targets,regions,openings={},{},{},{}
     for _,d in pairs(D.Catalog()) do
         if d.reference then
             local range=A.DungeonCatalog.recommendedLevels and A.DungeonCatalog.recommendedLevels[d.instanceId]
@@ -633,12 +719,31 @@ function D.SuggestTaskBatch(state,data,options)
             local early=below or entryLocked
             local rows,current={},{}
             local ongoing=false
-            local insideTurnInXP=0
             local all=D.Tasks(d,state,data,targets,state.regionTarget~=nil)
-            regionStops(regions,d,all,state,data,not above and (not below or state.level>=range[1]-2))
+            local steps=regionStops(regions,d,all,state,data,not above and (not below or state.level>=range[1]-2))
+            -- An alert is a choice, never a route override. Reuse the classified
+            -- rows even when a manual region keeps this run out of the ranking.
+            if range and state.level==math.max(range[1],entryLevel or 0) and not above and not state.instanceEntryError then
+                local pickups,eligible={},{}
+                for _,row in ipairs(all) do
+                    if belongsInTrip(row,state) then
+                        eligible[row.id]=true
+                        for _,id in ipairs(row.preparation or {}) do eligible[id]=true end
+                    end
+                end
+                for _,row in ipairs(steps) do
+                    if eligible[row.id] and row.group==3 and not state.completed[row.id] and belongsInTrip(row,state) then
+                        pickups[#pickups+1]=row
+                    end
+                end
+                if #pickups>0 then
+                    openings[#openings+1]={dungeonId=d.id,title=d.title,rewards=D.TaskRewards(pickups),
+                        low=range[1],high=range[2]}
+                end
+            end
             -- An explicit region has its own route. Only collect hints for the map and HUD.
             for _,row in ipairs(not state.regionTarget and all or {}) do
-                if not row.lowValue and not row.requireCheck and row.group~=5 and D.CanContinueTask(row) then
+                if row.relation~="followup" and not row.lowValue and not row.requireCheck and row.group~=5 and D.CanContinueTask(row) then
                     local later=row.group~=1 and (row.questLevel or state.level)>state.level+2
                     local prepare=false
                     for _,id in ipairs(row.preparation or {}) do
@@ -661,7 +766,6 @@ function D.SuggestTaskBatch(state,data,options)
                         if (not early or insideDelivery) and not row.preparation and row.relation~="preparation" and
                             (row.group~=1 or insideDelivery) then
                             current[#current+1]=row
-                            if insideDelivery then insideTurnInXP=insideTurnInXP+(row.xp or 0) end
                         end
                     end
                 end
@@ -700,7 +804,8 @@ function D.SuggestTaskBatch(state,data,options)
                 local run=not early and not above and not preparationOnly and available.count>available.ready and
                     A.CombatXP and A.CombatXP.Run(state,d.instanceId)
                 local combatXP=run and run.xp+A.CombatXP.Bonus(run.xp,state.restedBonus)
-                candidates[#candidates+1]={killXP=combatXP,runRate=combatXP and seconds and A.TaskGuide.RouteRate(state,seconds+run.seconds,combatXP+insideTurnInXP,run.xp),
+                local trip=run and D.ProjectTrip(d,current,entry.position,state,data,options,run)
+                candidates[#candidates+1]={killXP=combatXP,trip=trip,runRate=trip and trip.rate,
                     id=d.id,kind="dungeon",reference=true,dungeonId=d.id,title=d.title,
                     requiresAcceptance=true,actions={entry},rewards=rewards,remainingXP=xp,
                     priority=priority,ongoing=ongoing or available.ready>0,nearby=nearby,recommendation=recommendation,
@@ -732,7 +837,11 @@ function D.SuggestTaskBatch(state,data,options)
         end
         if best>1 then table.insert(candidates,1,table.remove(candidates,best)) end
     end
-    return candidates[1],candidates,regions
+    table.sort(openings,function(a,b)
+        if a.rewards.count~=b.rewards.count then return a.rewards.count>b.rewards.count end
+        return a.dungeonId<b.dungeonId
+    end)
+    return candidates[1],candidates,regions,openings
 end
 
 function D:ContinueTask(d,id,currentOnly)

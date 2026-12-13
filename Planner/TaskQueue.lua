@@ -200,6 +200,10 @@ function Q.Evaluate(order,state,navigation,data,cache)
                             stepTiming.hearthReady,stepTiming.hearthCount=route.hearthReady,route.hearths
                             local work=timing.combatSeconds or 0
                             stepTiming.seconds,stepTiming.low,stepTiming.high=route.seconds+work,route.low+work,route.high+work
+                            if timing.estimatedCombat then
+                                stepTiming.low=stepTiming.low+(timing.low-timing.travelLow-work)
+                                stepTiming.high=stepTiming.high+(timing.high-timing.travelHigh-work)
+                            end
                             stepTiming.initial=route.initial
                         end
                         if not state.maxSeconds or path.seconds+stepTiming.seconds<=state.maxSeconds then
@@ -392,6 +396,95 @@ function Q.Interleave(order,state,navigation,data,cache,seedOrder,prefix)
     if changed then best.stagePlan=true;best.deliveryBatches=batched and groups or nil;return best end
 end
 
+-- Held-Karp on independent hand-ins. Collapse NPC stops, and let the full
+-- evaluator veto any shortcut that loses XP, violates stock or changes a lock.
+local function handinOrder(order,state,nav)
+    if #order<4 or not state.position or not A.Flights.Routes then return end
+    local stops,seen={},{}
+    for _,c in ipairs(order) do
+        local a=c.stages[1]
+        if #c.stages~=1 or a.kind~="turnin" or not (state.quests[c.questId] or {}).ready
+            or not a.position or not a.position.map or not a.position.x or not a.position.y
+            or c.orderHeld or c.stageIndex then return end
+        local p=a.position
+        local key=table.concat({p.map,p.x,p.y},":")
+        if not seen[key] then
+            local group={point=p,bit=2^#stops}
+            stops[#stops+1]=group
+            seen[key]=group
+        end
+        table.insert(seen[key],c)
+    end
+    local n=#stops
+    if n<3 then return end
+    -- Large batches use geographic clusters, then the usual full-route refinement.
+    if n>8 then
+        local result,origin={},state.position
+        while #stops>0 do
+            local best,cost
+            for i,row in ipairs(stops) do
+                local d=nav:Distance(origin,row.point,true)
+                if d and (not cost or d<cost) then best,cost=i,d end
+            end
+            if not best then return end
+            local group=table.remove(stops,best)
+            for _,c in ipairs(group) do result[#result+1]=c end
+            origin=group.point
+        end
+        return result
+    end
+    local costs={}
+    for i=0,n do
+        local origin=i==0 and state.position or stops[i].point
+        costs[i]={}
+        for j,row in ipairs(stops) do
+            if j~=i then
+                -- Hearth cooldown is path dependent. Here we price only repeatable
+                -- edges and restore all transport options on the final replay.
+                for _,leg in ipairs(A.Flights.Routes(origin,row.point,state,nav) or {}) do
+                    if (leg.hearths or 0)==0 then costs[i][j]=leg.seconds;break end
+                end
+                checkpoint()
+            end
+        end
+    end
+    local full=2^n-1
+    local dp={[0]={[0]={cost=0}}}
+    for mask=0,full-1 do
+        local states=dp[mask]
+        if states then
+            for i=0,n do
+                local prev=states[i]
+                if prev then
+                    for j,row in ipairs(stops) do
+                        local dt=costs[i][j]
+                        if dt and math.floor(mask/row.bit)%2==0 then
+                            local m=mask+row.bit
+                            dp[m]=dp[m] or {}
+                            if not dp[m][j] or prev.cost+dt<dp[m][j].cost then
+                                dp[m][j]={cost=prev.cost+dt,previous=prev,row=row}
+                            end
+                        end
+                    end
+                    checkpoint()
+                end
+            end
+        end
+    end
+    if not dp[full] then return end
+    local best
+    for i=1,n do
+        local last=dp[full][i]
+        if last and (not best or last.cost<best.cost) then best=last end
+    end
+    local result={}
+    while best and best.row do
+        for i=#best.row,1,-1 do table.insert(result,1,best.row[i]) end
+        best=best.previous
+    end
+    return result
+end
+
 function Q.Solve(order,state,navigation,data,prefix)
     operations,deadline=0,clock()+1
     if #order==0 or not A.Flights or not A.TaskGuide or not A.Travel then return end
@@ -416,6 +509,11 @@ function Q.Solve(order,state,navigation,data,prefix)
     local best=Q.Evaluate(base,state,navigation,data,cache)
     local seed={};for i,c in ipairs(base) do seed[i]=c end
     local first=math.max((state.locked or best and base[1].orderHeld) and 2 or 1,(prefix or 0)+1)
+    local candidate=first==1 and handinOrder(base,state,navigation)
+    if candidate then
+        local replay=Q.Evaluate(candidate,state,navigation,data,cache)
+        if better(replay,best,state) then base,best=candidate,replay end
+    end
     do
         -- Three-task rolling windows keep the existing short planning horizon; every trial funds the whole queue.
         for start=math.max(first,#base-2),first,-1 do

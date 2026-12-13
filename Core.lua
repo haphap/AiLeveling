@@ -2,7 +2,7 @@ local addonName, A = ...
 _G.AiLeveling = A
 A.name = addonName
 A.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName,"Version") or "dev"
-A.defaults = { minutes = 60, dungeons = true, role = "DAMAGER",
+A.defaults = { minutes = 60, dungeons = true, classAlerts=true, dungeonAlerts=true, runStats=true, runAlerts=true, role = "DAMAGER",
     scale = 1, alpha = 0.94, arrow = true, pins = true, items = true, highlight = true, worldHighlight = true, scanRares = true,
     combatFold = true, learn = true, waitMinutes = 10, damageStyle = "auto",
     fontScale=1,density="normal",lockWindow=false,trackerDocked=true,trackerWidth=0,trackerHeight=0,detailWidth=1280,detailHeight=800,detailSizeVersion=2,routes=true,minimapPins=true,mapTaskScope="all",waypointUI=true,maxSoulShards=100,
@@ -52,8 +52,11 @@ end
 
 function A:NormalizeCharacter(char)
     if self.LevelingTracker then self.LevelingTracker.Normalize(char) end
+    if self.DungeonRuns then self.DungeonRuns.Normalize(char) end
     if self.State and self.State.NormalizeQuestText then self.State.NormalizeQuestText(char) end
     if self.CombatXP and self.CombatXP.NormalizeHistory then self.CombatXP.NormalizeHistory(char) end
+    if self.Observations then self.Observations.Normalize(char) end
+    if type(char.alertDismissedLevel)~="number" or char.alertDismissedLevel<1 or char.alertDismissedLevel>60 then char.alertDismissedLevel=nil end
     char.ignoreRepair=char.ignoreRepair==true or nil
     if type(char.classReminderLevel)~="number" or char.classReminderLevel<1 or char.classReminderLevel>1000 then char.classReminderLevel=nil end
     if type(char.junk)~="table" then char.junk={} end
@@ -198,9 +201,11 @@ function A:Replan(force, manual)
     local map=self.state.position and self.state.position.map
     -- Progress updates share the running calculation; explicit choices and zone changes replace it.
     if self.jobs.plan and coroutine.status(self.jobs.plan)~="dead" and not force and self.planningMap==map then return end
+    if not self.jobs.plan or self.planningMap~=map then self.planMovingAt=nil end
     self.planningManual=manual==true
     if manual then self.planningResumeAt=nil end
     local snapshot,revision={},self.state.revision
+    self.planStartXP=self.state.xp
     for key,value in pairs(self.state) do snapshot[key]=value end
     local previous=self.plan
     snapshot.currentTask=previous and previous.routeFocus==snapshot.routeFocus and previous.unverified and previous.origin and previous.origin.map==map and
@@ -220,6 +225,7 @@ function A:Replan(force, manual)
             for k,v in pairs(pos) do snapshot.position[k]=v end
         end
         snapshot.runSpeed,snapshot.swimSpeed=self.state.runSpeed,self.state.swimSpeed
+        if self.ShortestPath and self.ShortestPath.BeginCosts then self.ShortestPath:BeginCosts(snapshot) end
         local result = self.Planner.Build(snapshot, self.Data, options)
         if inTransit() then return end
         if snapshot.routeFocus~=self.state.routeFocus or map~=(self.state.position and self.state.position.map) then
@@ -244,9 +250,12 @@ function A:Replan(force, manual)
             self.plan = result
             self.dirty = true
             self.Navigation:SetPlan(self.plan)
+            if fresh and snapshot.walkSearch then self.ShortestPath:RequestCosts(snapshot.walkSearch) end
         end
         -- Finish once, then rebuild from the latest snapshot instead of restarting on every kill.
-        if not fresh then self:Replan(true) end
+        if not fresh then self:Replan(true)
+        elseif snapshot.xp and self.state.xp and snapshot.maxXP and snapshot.maxXP>0 and
+            self.state.xp-snapshot.xp>=snapshot.maxXP*0.02 then self:Replan(true) end
     end)
 end
 
@@ -340,7 +349,7 @@ function A:Diagnostics()
         "角色决策版本: " .. tostring(self.state and self.state.revision),
         "已索引任务: " .. tostring(self.Data.count or 0),
         "参考服务 NPC: " .. tostring(self.Data.serviceCount or 0),
-        "地面移动估时: 直线距离 ÷ 当前跑速",
+        "地面移动估时: 同图步行寻路，缺少路径时按直线估算",
         "参考任务／奖励／经验模型: " .. (self.TaskGuide and table.concat({self.TaskGuide.Counts()},"／") or "0／0／0"),
         "副本锁定信息: " .. tostring(self.state and self.state.instanceLocksKnown),
         "原生保存进度条数: " .. tostring(self.state and self.state.instanceLockouts and #self.state.instanceLockouts or 0),
@@ -348,6 +357,7 @@ function A:Diagnostics()
         "通用背包空格: "..tostring(self.state and self.state.freeSlots),
         "最低装备耐久: "..tostring(self.state and self.state.durability),
         "原生飞行状态: "..tostring(self.state and self.state.onTaxi) }
+    if self.Observations then self.Observations.Report(lines) end
     local edge=self.Navigation and self.Navigation.edgePin
     lines[#lines+1]="AiLeveling 小地图方向箭头: "..(edge and edge.arrow:IsVisible() and "显示中" or "未显示")
     if self.Navigation and self.Navigation.WorldMarkerStatus then
@@ -445,10 +455,16 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if A.ready and A.CombatXP and event=="UNIT_SPELLCAST_SUCCEEDED" then A.CombatXP.Event(event,...) end
         return
     end
+    if event=="CHAT_MSG_SYSTEM" then
+        if A.ready and A.DungeonRuns then A.DungeonRuns:Event(event,...) end
+        return
+    end
     if A.ready and A.Party then A.Party:Event(event,...) end
     if A.ready and A.LevelingTracker and (event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_XP_UPDATE" and (...)=="player" or
         event=="PLAYER_FLAGS_CHANGED" and (...)=="player" or event=="PLAYER_LEVEL_UP" or event=="PLAYER_DEAD" or
         event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" or event=="PLAYER_LOGOUT") then A.LevelingTracker:Update(event) end
+    if A.ready and A.DungeonRuns and (event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_DEAD" or
+        event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST" or event=="PLAYER_LOGOUT") then A.DungeonRuns:Event(event) end
     if A.ready and A.State and A.State.QuestOffersEvent then A.State:QuestOffersEvent(event,...) end
     local hearthChanged=A.ready and A.Hearth and A.Hearth:Event(event,...)
     if hearthChanged then A.dirty=true end
@@ -477,7 +493,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         frame:RegisterEvent("ACTIVE_COMBAT_CONFIG_CHANGED")
         for _,name in ipairs({"TAXIMAP_OPENED","TAXIMAP_CLOSED","TAXI_NODE_STATUS_CHANGED","HEARTHSTONE_BOUND","UPDATE_INSTANCE_INFO","UI_ERROR_MESSAGE","UI_INFO_MESSAGE"}) do frame:RegisterEvent(name) end
         for _,name in ipairs({"TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","TRAINER_DESCRIPTION_UPDATE","TRAINER_SERVICE_INFO_NAME_UPDATE","CONFIRM_BINDER"}) do frame:RegisterEvent(name) end
-        for _,name in ipairs({"ENCOUNTER_START","ENCOUNTER_END"}) do frame:RegisterEvent(name) end
+        for _,name in ipairs({"ENCOUNTER_START","ENCOUNTER_END","CHAT_MSG_SYSTEM"}) do frame:RegisterEvent(name) end
         for _,name in ipairs({"UNIT_SPELLCAST_START","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_FAILED_QUIET","UNIT_SPELLCAST_INTERRUPTED"}) do
             frame:RegisterUnitEvent(name,"player")
         end
@@ -489,6 +505,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if C_TooltipInfo and (C_TooltipInfo.GetHyperlink or C_TooltipInfo.GetTrainerService) then frame:RegisterEvent("TOOLTIP_DATA_UPDATE") end
         if C_Spell and C_Spell.GetSpellDescription then frame:RegisterEvent("SPELL_TEXT_UPDATE") end
         A.Instances:Request()
+    elseif event=="PLAYER_LEVEL_UP" then
+        local level=...
+        -- UnitLevel may still reflect the old level when the event arrives.
+        if type(level)=="number" then A.awaitLevel=level;A.levelDeadline=GetTime()+5 end
+        A:RequestRefresh(true)
     elseif event=="ZONE_CHANGED" or event=="ZONE_CHANGED_INDOORS" or event=="PLAYER_UPDATE_RESTING" then
         local batch=A.state.taskBatch
         if event=="PLAYER_UPDATE_RESTING" or A.state.inInstance and A.state.instanceId==349 or batch and not (batch.entered or A.state.inInstance) then A:RequestRefresh() end
@@ -506,6 +527,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         A.Instances:Error(...)
     elseif event == "QUEST_ACCEPTED" then
         local id = ...
+        if A.Observations then A.Observations.Contact("accept",id) end
         if A.State.confirmed then A.State.confirmed[id] = nil end
         A:RequestRefresh()
     elseif event=="QUEST_DATA_LOAD_RESULT" then
@@ -516,6 +538,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         local before=A.char.turnIns[id] or 0
         A.State:TurnedIn(id)
         if (A.char.turnIns[id] or 0)>before then
+            if A.Observations then A.Observations.Contact("turnin",id) end
             if A.LevelingTracker then A.LevelingTracker:QuestTurnedIn() end
             if A.UI and A.UI.DungeonTurnedIn then A.UI:DungeonTurnedIn(id) end
         end
@@ -547,7 +570,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if (...)=="player" then
             A.state.xp,A.state.maxXP=UnitXP("player"),UnitXPMax("player")
             if A.UI and A.UI.UpdateTrackerXP then A.UI:UpdateTrackerXP(A.state) end
-            if UnitLevel("player")~=A.state.level then A:RequestRefresh() end
+            if UnitLevel("player")~=A.state.level then A:RequestRefresh()
+            elseif A.indexReady and A.planStartXP and A.state.maxXP>0 and
+                A.state.xp-A.planStartXP>=A.state.maxXP*0.02 then
+                -- Include XP earned away from quest objectives without restarting on every kill.
+                A:Replan()
+            end
         end
     elseif event=="TAXIMAP_OPENED" then
         A.Transport:CaptureTaxi(false,...);A:RequestRefresh()
@@ -596,7 +624,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if A.ready and A.QuestAssist and A.QuestAssist.DialogEvent then A.QuestAssist:DialogEvent(event) end
 end)
 
-local jobOrder={"index","plan","quest:dialog","service:bind"}
+local jobOrder={"index","plan","quest:dialog","service:bind","endgame"}
 local tick = 0
 frame:SetScript("OnUpdate", function(_, elapsed)
     if not A.ready then return end
@@ -604,6 +632,11 @@ frame:SetScript("OnUpdate", function(_, elapsed)
     if A.refreshAt and GetTime() >= A.refreshAt then
         A.refreshAt = nil
         A.State:Refresh()
+        if A.awaitLevel then
+            if (A.state.level or 0)<A.awaitLevel and GetTime()<A.levelDeadline then
+                A.refreshAt=GetTime()+0.4
+            else A.awaitLevel,A.levelDeadline=nil,nil end
+        end
         if A.redrawAfterRefresh then
             A.redrawAfterRefresh=nil;A.dirty=true
             local browser=A.UI.Browser
@@ -616,11 +649,23 @@ frame:SetScript("OnUpdate", function(_, elapsed)
     for _, key in ipairs(jobOrder) do
         if key=="plan" then
             local busy=A.jobs.plan and (InCombatLockdown() or GetUnitSpeed and GetUnitSpeed("player")>0)
-            if not A.jobs.plan then A.planningResumeAt=nil
+            if not A.jobs.plan then A.planningResumeAt,A.planMovingAt=nil,nil
             elseif not A.planningManual then
+                -- Debounce bursts, but do not reset the deadline every moving frame.
+                -- Keep a small budget until movement/combat ends.
                 if busy then
-                    if not A.planningResumeAt then A.dirty=true end
-                    A.planningResumeAt=GetTime()+0.3
+                    budget=0.7
+                    local now=GetTime()
+                    A.planMovingAt=A.planMovingAt or now+0.3
+                    if now<A.planMovingAt then
+                        if not A.planningResumeAt then A.dirty=true end
+                        A.planningResumeAt=A.planMovingAt
+                    elseif A.planningResumeAt then
+                        A.planningResumeAt=nil
+                        A.State:Position()
+                        local pos=A.state.position
+                        if A.planningMap~=(pos and pos.map) or A.planningRevision~=A.state.revision then A:Replan(true) end
+                    end
                 elseif A.planningResumeAt and GetTime()>=A.planningResumeAt then
                     A.planningResumeAt=nil
                     A.State:Position()
@@ -629,7 +674,7 @@ frame:SetScript("OnUpdate", function(_, elapsed)
                     A.dirty=true
                 end
             end
-            if A.jobs.plan and not A.planningResumeAt and not busy then budget=6 end
+            if A.jobs.plan and not A.planningResumeAt and not busy then A.planMovingAt=nil;budget=6 end
         end
         local job = A.jobs[key]
         if key=="plan" and A.planningResumeAt then job=nil end
@@ -659,11 +704,14 @@ frame:SetScript("OnUpdate", function(_, elapsed)
         if A.CombatXP then A.CombatXP.Tick() end
         A.Dungeon:UpdateTaskActivity(A.state)
         if A.LevelingTracker then A.LevelingTracker:Update() end
+        if A.DungeonRuns then A.DungeonRuns:Tick() end
+        if A.Endgame then A.Endgame.Tick() end
         A.Navigation:Update()
         if A.Party then A.Party:Update() end
         if A.Routes then A.Routes:Update() end
         if A.Dangers then A.Dangers:Update() end
         if A.dirty then A.UI:Render(); A.dirty = false end
+        if A.UI.LevelAlerts then A.UI.LevelAlerts:Update() end
     end
 end)
 
@@ -672,6 +720,8 @@ SlashCmdList.AILEVELING = function(command)
     if A.startupError then A.UI:ShowStartupError(A.startupError);return end
     if not A.UI.frame then return end
     if command == "status" then A.UI:ShowText(A:Diagnostics(),"运行诊断")
+    elseif command=="runs" then A.UI:ShowRuns()
+    elseif command=="t05" then A.UI:ShowSetQuests()
     elseif command=="keys" then A.UI.details:Show();A.UI:SelectTab(12)
     elseif command=="history" then A.UI:ShowText(A:QuestHistory(),"已完成任务")
     elseif command=="stats" and A.LevelingTracker then A.UI:ShowText(A.LevelingTracker:Report(),"练级统计")
